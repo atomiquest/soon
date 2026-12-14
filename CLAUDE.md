@@ -45,6 +45,10 @@ Until it prints `bytecode: PROVEN`, say the build is tested, not proven to match
 6. **Keep `NOTICE` current** when porting more of Percolator or taking code from the kit.
 7. **No real funds, no mainnet, no real keys.** Devnet and LiteSVM only. `keys/` is gitignored; keep it that way.
 8. Work on a branch per issue and open a pull request. Do not push to `main`.
+9. **Commits are authored by the repo owner, with Claude as co-author.** Author every commit as
+   `atomique <217944903+atomiquest@users.noreply.github.com>` (check `git config user.email` before the first
+   commit and set it for this repo if it differs), and end the message with a `Co-Authored-By:` line for Claude.
+   Never author a commit as Claude alone.
 
 ## Working from the roadmap
 

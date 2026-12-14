@@ -48,7 +48,9 @@ Written in Lean 4. Status: **v0, research code. Not audited. Do not use with rea
   directly. Allocate and `init` in one transaction.
 - `confirm`, `deny` and `delist` have LiteSVM tests but no theorem like `post_ok`, and nothing proves that
   `Program.lean` follows `Soon/Heat.lean`: the two state the same rules separately.
-- Nothing computes the heat index yet (the X scraper, bot filtering, claim extraction).
+- No playable game yet. `docs/lite-v1.md` is the plan for the first one (play money, off chain); not built.
+- Nothing computes the heat index yet. `docs/heat-index.md` is a draft specification of it (formula, listing,
+  settlement, oracle trust, data access); none of it is built, and the on-chain changes it needs are listed there.
 
 ## Build
 

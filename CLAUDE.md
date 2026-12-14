@@ -1,7 +1,7 @@
 # S👀N: notes for Claude Code
 
 S👀N is a perp market on rumors. A market's price is a rumor's heat index: how loud X is about one vague post.
-Everything is written in Lean 4. Read `README.md` first: it says what exists, what each theorem means and what is
+The engine and rules are written in Lean 4. Read `README.md` first: it says what exists, what each theorem means and what is
 not built or not proven.
 
 Status: v0 research code. Not audited. Never describe it as safe for real funds.
@@ -52,6 +52,11 @@ Until it prints `bytecode: PROVEN`, say the build is tested, not proven to match
 
 ## Working from the roadmap
 
-The roadmap is the repo's GitHub issues, labeled `roadmap`, numbered in the order to do them. Each has a "Done
+**What to build first is S👀N lite** (`docs/lite-v1.md`): a play-money game off chain, where the Lean engine runs
+as a binary behind a thin TypeScript server and web app. Its issues are labeled `lite`; do them in order, after
+issue #1. In lite, only the engine and rules are Lean; the server and web app never compute a price, balance or
+liquidation themselves. Issues #2 to #7 are the later on-chain version and wait until lite is playable.
+
+The roadmap is the repo's GitHub issues, labeled `roadmap` or `lite`, numbered in the order to do them. Each has a "Done
 when" list: the pull request is ready when every item on it is true and `lake build` and `lsk test` pass. If an
 issue turns out to be wrong or too big, say so in the issue instead of quietly doing something else.

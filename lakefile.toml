@@ -1,0 +1,24 @@
+name = "soon"
+version = "0.1.0"
+defaultTargets = ["Program", "Soon"]
+
+# lean-solana-kit: Kit (proven building blocks; it brings lean-svm, the compiler from Lean to sBPF), and the sBPF
+# semantics and automatic bytecode prover that `lsk prove` uses (nothing is built from them unless imported)
+[[require]]
+name = "lean-solana-kit"
+git = "https://github.com/Lean-Client/lean-solana-kit"
+rev = "v0.2.0"
+
+
+[[lean_lib]]
+name = "Program"
+
+# The risk engine and heat markets: pure Lean, with their proofs
+[[lean_lib]]
+name = "Soon"
+
+# Written by `lsk prove`: the build as a Lean definition, and the theorem that it refines Program.entrypoint
+[[lean_lib]]
+name = "Proof"
+globs = ["Proof.+"]
+moreLeanArgs = ["--tstack=1048576"]

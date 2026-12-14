@@ -1,0 +1,8 @@
+S👀N
+
+Soon/Engine.lean is a Lean port of parts of Percolator by Anatoly Yakovenko
+(https://github.com/aeyakovenko/percolator), licensed under the Apache License 2.0.
+
+Program.lean, lakefile.toml and tests/ began from the program template of lean-solana-kit by Lean Client
+(https://github.com/Lean-Client/lean-solana-kit), licensed under the Apache License 2.0, and build against it
+and against lean-svm (https://github.com/aeyakovenko/lean-svm).

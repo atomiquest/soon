@@ -1,0 +1,61 @@
+/-!
+# S👀N heat markets
+
+A market tracks one rumor. Its price is the rumor's heat index, posted by an oracle while the rumor is live.
+A rumor ends one of three ways: an official confirmation doubles the index, an official denial cuts it to a
+fifth, or the heat dies and the market is delisted at its last index. After any of these, nothing moves it.
+-/
+
+namespace Soon
+
+inductive Status where
+  | live | confirmed | denied | delisted
+deriving Repr, DecidableEq
+
+structure Market where
+  heat : Nat
+  status : Status
+  /-- Slots since the source post was listed. -/
+  age : Nat
+deriving Repr, DecidableEq
+
+def confirmMul : Nat := 2
+def denyDiv : Nat := 5
+/-- Roughly one hour of 400 ms slots. -/
+def youngSlots : Nat := 9000
+
+def post (m : Market) (heat : Nat) : Option Market :=
+  if m.status = .live then some { m with heat := heat } else none
+
+def confirm (m : Market) : Option Market :=
+  if m.status = .live then some { m with heat := m.heat * confirmMul, status := .confirmed } else none
+
+def deny (m : Market) : Option Market :=
+  if m.status = .live then some { m with heat := m.heat / denyDiv, status := .denied } else none
+
+def delist (m : Market) : Option Market :=
+  if m.status = .live then some { m with status := .delisted } else none
+
+/-- Initial margin: 5x at most, and 2x while a rumor is under an hour old, so whoever posted it cannot
+pile in with leverage before anyone else has seen it. -/
+def initialMarginBps (m : Market) : Nat := if m.age < youngSlots then 5000 else 2000
+
+theorem confirm_doubles {m m' : Market} (h : confirm m = some m') :
+    m'.heat = 2 * m.heat ∧ m'.status = .confirmed := by
+  unfold confirm at h; split at h <;> cases h; simp [confirmMul]; omega
+
+theorem deny_slashes {m m' : Market} (h : deny m = some m') :
+    5 * m'.heat ≤ m.heat ∧ m'.status = .denied := by
+  unfold deny at h; split at h <;> cases h; simp [denyDiv]; omega
+
+/-- A settled market is final: no post, confirmation, denial or delisting changes it. -/
+theorem settled_is_final {m : Market} (h : m.status ≠ .live) (heat : Nat) :
+    post m heat = none ∧ confirm m = none ∧ deny m = none ∧ delist m = none := by
+  simp [post, confirm, deny, delist, h]
+
+/-- Leverage never exceeds 5x, and never 2x on a young rumor. -/
+theorem margin_floor (m : Market) :
+    2000 ≤ initialMarginBps m ∧ (m.age < youngSlots → initialMarginBps m = 5000) := by
+  unfold initialMarginBps; split <;> simp_all
+
+end Soon

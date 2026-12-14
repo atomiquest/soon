@@ -52,6 +52,19 @@ export function serve(game: Game, clock: () => number, adminKey?: string): Serve
         const body = await readJson(req);
         return done(await game.signup(String(body.name ?? "")));
       }
+      if (route === "GET /api/admin/queue") {
+        if (!adminKey || token !== adminKey) return send(403, { ok: false, error: "Admins only." });
+        return send(200, game.queue(clock()));
+      }
+      if (route === "POST /api/admin/approve" || route === "POST /api/admin/reject") {
+        if (!adminKey || token !== adminKey) return send(403, { ok: false, error: "Admins only." });
+        const b = await readJson(req);
+        const id = wholeNumber(b.id);
+        if (id === undefined) return send(400, { ok: false, error: "Which post?" });
+        if (route.endsWith("/reject")) return done(await game.reject(id, clock()));
+        const given = b.replies !== undefined || b.reposts !== undefined || b.quotes !== undefined;
+        return done(await game.approve(id, given ? { replies: Number(b.replies), reposts: Number(b.reposts), quotes: Number(b.quotes) } : undefined, clock()));
+      }
       if (route === "POST /api/admin/reset") {
         if (!adminKey || token !== adminKey) return send(403, { ok: false, error: "Admins only." });
         return done(await game.reset(clock()));

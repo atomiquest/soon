@@ -30,6 +30,7 @@ the state. It must always be `true`; treat `false` as a fatal bug.
 | `trade` | `now`, `player`, `market`, `size` | `price` (the house quote: heat ± 0.5%), `seat`. Refused if the market is closed or margin is short. |
 | `liquidate` | `market`, `now` | `liquidated`: the players whose seats were under maintenance margin. Call after every `record`. |
 | `close_market` | `market`, `now` | `final_heat`, `wallets`. Only at or after `closes_at`. Closes every position at the last heat and pays every player. |
+| `void_market` | `market`, `now` | `settled_at`, `wallets`. Admin removal, at any time: closes every position at the current heat and pays every player what their seat is worth. Refused if already settled. |
 | `season_reset` | | `wallets`. Only when every market is closed. Everyone back to 10,000; markets cleared. |
 | `state` | `now` | `wallets`, `minted`, `burned`, `conserved`, `markets`, `leaderboard`. Changes nothing. |
 

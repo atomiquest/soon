@@ -100,6 +100,21 @@ test("a game from sign-up to payout, with every number taken from the engine", a
   assert.deepEqual(replayed.me, after.me);
   again.stop();
 
+  // An admin can take a market down while it is live; it settles at the heat of that moment, once.
+  assert.equal((await call("POST", "/api/submit", { post: "slow-burn" }, bob.token)).body.market, 1);
+  now += 3 * 3600;
+  await game.tick(now);
+  assert.equal((await call("POST", "/api/fund", { market: 1, amount: 500 * USDC }, bob.token)).status, 200);
+  assert.equal((await call("POST", "/api/admin/remove", { market: 1 }, bob.token)).status, 403, "players cannot remove");
+  const removed = await call("POST", "/api/admin/remove", { market: 1 }, "admin-key");
+  assert.equal(removed.status, 200);
+  assert.equal((await call("POST", "/api/admin/remove", { market: 1 }, "admin-key")).status, 400, "only once");
+  const gone = (await call("GET", "/api/state", undefined, bob.token)).body;
+  assert.equal(gone.markets[1].removed, true);
+  assert.equal(gone.markets[1].open, false);
+  assert.equal(gone.markets[1].vault, 0);
+  assert.equal((await call("POST", "/api/trade", { market: 1, size: 1000 }, bob.token)).status, 400, "no trading a removed market");
+
   // New season: everyone back to 10,000.
   assert.equal((await call("POST", "/api/admin/reset", {}, "admin-key")).status, 200);
   const fresh = (await call("GET", "/api/state", undefined, bob.token)).body;

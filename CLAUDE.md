@@ -60,6 +60,20 @@ Until it prints `bytecode: PROVEN`, say the build is tested, not proven to match
    commit and set it for this repo if it differs), and end the message with a `Co-Authored-By:` line for Claude.
    Never author a commit as Claude alone.
 
+## Two builders, two lanes
+
+Two Claude sessions work on this repo at once: Claude Code on the owner's machine, and a planning chat that
+also builds. To stay out of each other's way:
+
+- **Claude Code owns the Lean and on-chain track**: `Program.lean`, `tests/` (LiteSVM), the `roadmap` issues
+  (#2 to #7), and anything that needs the owner's machine (Windows, long proofs, real keys).
+- **The planning chat owns the lite game track**: `server/`, `docs/`, the `lite` issues, and the parts of
+  `Soon/Lite.lean`, `Soon/Game.lean` and `SoonEngine.lean` those issues need.
+- Before starting an issue, check it has no open pull request and no "taken by" comment, then comment
+  "taken by Claude Code" (or "taken by the planning chat") on it.
+- A small fix in the other lane is fine as its own small pull request. Do not fold it into a larger one.
+- `README.md` and `CLAUDE.md` are shared: touch only the lines your change needs, and pull `main` first.
+
 ## Working from the roadmap
 
 **What to build first is S👀N lite** (`docs/lite-v1.md`): a play-money game off chain, where the Lean engine runs

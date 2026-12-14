@@ -121,6 +121,10 @@ def step (g : Game) (j : Json) : Except String (Game × Json) := do
     let now ← nat j "now"; let k ← nat j "market"
     let final := (g.tables[k]?.map (finalHeat ·.market)).getD 0
     return step1 (closeTable g now k) (fun g' => [("final_heat", toJson final), ("wallets", toJson g'.wallets)])
+  | "void_market" =>
+    let now ← nat j "now"; let k ← nat j "market"
+    let heat := (g.tables[k]?.map (heatAt ·.market now)).getD 0
+    return step1 (voidTable g now k) (fun g' => [("settled_at", toJson heat), ("wallets", toJson g'.wallets)])
   | "season_reset" =>
     return step1 (seasonReset g) (fun g' => [("wallets", toJson g'.wallets)])
   | "state" =>

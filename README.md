@@ -11,8 +11,8 @@ Written in Lean 4. Status: **v0, research code. Not audited. Do not use with rea
 | `Soon/Engine.lean` | The risk engine: a Lean port of the core of [Percolator](https://github.com/aeyakovenko/percolator). Deposit, withdraw, mark-to-oracle settlement, trades against an LP, liquidation at the oracle. | 9 theorems, checked by Lean |
 | `Soon/Heat.lean` | Heat market rules: init (once), post, confirm (×2), deny (÷5), delist, the status words the chain stores, and the leverage caps (5x, 2x for the first hour). | 9 theorems, checked by Lean |
 | `Soon/Lite.lean` | The rules of S👀N lite, the play-money game ([docs/lite-v1.md](docs/lite-v1.md)): heat from a post's counters, the 48-hour market, the house quote, trading and closing against the engine, the spotter bonus and the season reset. | 34 theorems, checked by Lean |
-| `Soon/Game.lean` | The whole game: a wallet per player, one engine per market, moving money in and out, liquidation by house takeover, closing a market and paying out, season reset. | 29 theorems, checked by Lean |
-| `SoonEngine.lean` | `soon-engine`: the game as a process. One JSON command per line in, one JSON reply per line out. It only calls the functions in `Soon/`. | Tested: a scripted game in `tests/engine/` (28 replies), run by `scripts/engine-test.sh` |
+| `Soon/Game.lean` | The whole game: a wallet per player, one engine per market, moving money in and out, liquidation by house takeover, closing a market and paying out, season reset. | 32 theorems, checked by Lean |
+| `SoonEngine.lean` | `soon-engine`: the game as a process. One JSON command per line in, one JSON reply per line out. It only calls the functions in `Soon/`. | Tested: a scripted game in `tests/engine/` (37 replies), run by `scripts/engine-test.sh` |
 | `server/` | The lite game server (TypeScript, no dependencies): stub sign-in, HTTP API, fake posts with made-up engagement, a timer that feeds readings, the submission rules, an event log it replays on restart. It passes engine numbers through and computes none. | Tested: one end-to-end test against the real binary (`npm test` in `server/`) |
 | `Program.lean` | The on-chain heat oracle, compiled to Solana bytecode with [lean-solana-kit](https://github.com/Lean-Client/lean-solana-kit). One market account per rumor, created by `init`: 32 bytes of oracle authority, the heat, and a status word (0 uninitialized, 1 live, 2 confirmed, 3 denied, 4 delisted). | 2 theorems (`post_ok`, `init_ok`) + 29 LiteSVM tests |
 
@@ -66,7 +66,7 @@ replies + new reposts over the last 6 hours (since the market opened, if it is y
 
 - Every operation keeps it: `addPlayer_conserved`, `openTable_conserved`, `fund_conserved`,
   `defund_conserved`, `tradeG_conserved`, `recordG_conserved`, `liquidateG_conserved`, `closeTable_conserved`,
-  `seasonReset_conserved`.
+  `voidTable_conserved`, `seasonReset_conserved`. `settle_once`: a settled table cannot be paid out twice.
 - Each market has an engine of its own, so a player can lose at a table at most what they moved into it.
   `freshEngine_inv`, `addAccount_inv`, `fundTable_inv`, `takeOver_inv` and `closeAll_inv` show the table
   operations keep that engine's balance sheet (`Inv`).
@@ -96,8 +96,9 @@ replies + new reposts over the last 6 hours (since the market opened, if it is y
   no automated test beyond "the page is served". It shows what the server sends and does one calculation: the
   position size to ask for from an amount and a leverage, which the engine then accepts or refuses.
 - `server/` is tested, not proven. Sign-in is a stub (a name gets a token, nothing is verified). The judge is a
-  stand-in with a fixed verdict per fake post. An admin cannot remove a market: the engine has no operation to
-  void one. The 2-hour age limit and the follower check do not apply to fake posts.
+  stand-in with a fixed verdict per fake post. An admin can remove a live market (`voidTable`): it settles at
+  the heat of that moment, so players get what their seats are worth then, not what they put in. The 2-hour
+  age limit and the follower check do not apply to fake posts.
 - `SoonEngine.lean` is tested, not proven: parsing, printing, the liquidation sweep and the leaderboard order.
   It has no clock and no storage: the server supplies `now` and replays accepted commands to restore a game.
 - Lite, margin is isolated per market: a player moves money from a wallet into a market and gets it back when

@@ -1,0 +1,59 @@
+import Kit
+import Soon.Limbs
+
+/-!
+# A program that runs the limb arithmetic
+
+`Soon/Limbs.lean` is pure Lean. This program exists to show that lean-svm compiles it and that the compiled
+code computes what Rust's own 128-bit arithmetic computes: `tests/src/bin/limbs.rs` runs it in LiteSVM on edge
+cases and random values and compares every result with `u128`.
+
+It is a test program, not part of S👀N's on-chain program, and is never deployed.
+
+Account 0 (writable, owned by this program, 24 bytes of data): the result, as `lo`, `hi`, `flag`.
+Instruction data (40 bytes): a u64 tag, then `a.lo`, `a.hi`, `b.lo`, `b.hi`.
+
+    tag 0  add?    a + b, flag 1; or flag 0 if it does not fit in 128 bits
+    tag 1  sub?    a - b, flag 1; or flag 0 if b > a
+    tag 2  lt      flag = a < b
+    tag 3  le      flag = a ≤ b
+    tag 4  min     the smaller of a and b, flag 1
+    tag 5  isZero  flag = (a = 0)
+-/
+
+namespace LimbsProgram
+
+open LeanSVM Kit Soon.Limbs
+
+@[inline] def put (out : AccountView) (r : W128) (flag : UInt64) : SolanaM Unit := do
+  AccountView.writeDataU64 out 0 r.lo
+  AccountView.writeDataU64 out 8 r.hi
+  AccountView.writeDataU64 out 16 flag
+
+@[inline] def putOpt (out : AccountView) (r : Option W128) : SolanaM Unit :=
+  match r with
+  | some v => put out v 1
+  | none => put out ⟨0, 0⟩ 0
+
+@[inline] def putBool (out : AccountView) (b : Bool) : SolanaM Unit :=
+  put out ⟨0, 0⟩ (if b then 1 else 0)
+
+def entrypoint (input : Ptr) : SolanaM Unit := do
+  let (out, ix, progId) ← Input.parseStrict1 input
+  requireWritable out
+  requireOwner out progId Err.illegalOwner
+  let len ← AccountView.dataLen out
+  SolanaM.require (len == 24) Err.invalidAccountData
+  SolanaM.require (ix.len == 40) Err.invalidInstructionData
+  let tag ← loadU64 ix.ptr 0
+  let a : W128 := ⟨← loadU64 ix.ptr 8, ← loadU64 ix.ptr 16⟩
+  let b : W128 := ⟨← loadU64 ix.ptr 24, ← loadU64 ix.ptr 32⟩
+  if tag == 0 then putOpt out (W128.add? a b)
+  else if tag == 1 then putOpt out (W128.sub? a b)
+  else if tag == 2 then putBool out (W128.lt a b)
+  else if tag == 3 then putBool out (W128.le a b)
+  else if tag == 4 then put out (W128.min a b) 1
+  else if tag == 5 then putBool out (W128.isZero a)
+  else SolanaM.require false Err.invalidInstructionData
+
+end LimbsProgram

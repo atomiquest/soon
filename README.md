@@ -90,7 +90,11 @@ replies + new reposts over the last 6 hours (since the market opened, if it is y
   `Program.lean` follows `Soon/Heat.lean`: the two state the same rules separately.
 - No playable game yet. `docs/lite-v1.md` is the plan for the first one (play money, off chain). Its rules are
   in `Soon/Lite.lean` and `Soon/Game.lean` and run in the `soon-engine` binary, and `server/` plays them over
-  HTTP with fake heat. The web app, the judge and the X reader are not built: there is nothing to click yet.
+  HTTP with fake heat, with a web app at `/` (`server/public/index.html`). The judge and the X reader are not
+  built, so the only posts are six made-up ones.
+- The web app is one page of plain JavaScript, checked by hand in a browser at desktop and phone width; it has
+  no automated test beyond "the page is served". It shows what the server sends and does one calculation: the
+  position size to ask for from an amount and a leverage, which the engine then accepts or refuses.
 - `server/` is tested, not proven. Sign-in is a stub (a name gets a token, nothing is verified). The judge is a
   stand-in with a fixed verdict per fake post. An admin cannot remove a market: the engine has no operation to
   void one. The 2-hour age limit and the follower check do not apply to fake posts.
@@ -134,9 +138,11 @@ Needs Lean 4.36.0 (elan), Rust for tests, and a clone of lean-solana-kit for `ls
     lake build soon-engine
     cd server && SOON_SPEED=360 npm start     # a 48-hour market lasts 8 minutes
 
-Then talk to `http://localhost:8787`: `POST /api/signup {"name"}` gives a token; `GET /api/state` shows fake
-posts, markets, your wallet and the leaderboard; `POST /api/submit {"post"}`, `/api/fund {"market","amount"}`,
-`/api/trade {"market","size"}` with `Authorization: Bearer <token>`. Amounts and sizes are whole millionths.
+Then open `http://localhost:8787`: pick a name, submit one of the test posts, put money in and go long or
+short. Open it in a second browser profile to play against someone. The same actions are available as an API:
+`POST /api/signup {"name"}` gives a token; `GET /api/state`; `POST /api/submit {"post"}`,
+`/api/fund {"market","amount"}`, `/api/trade {"market","size"}` with `Authorization: Bearer <token>`. Amounts
+and sizes are whole millionths.
 It is play money and the engagement data is made up (`server/src/fixtures.ts` says which totals were observed).
 
 ## Credits

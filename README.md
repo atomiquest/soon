@@ -13,8 +13,8 @@ Written in Lean 4. Status: **v0, research code. Not audited. Do not use with rea
 | `Soon/Limbs.lean` | 128-bit arithmetic on two 64-bit words, the form lean-svm can compile. So far: unsigned add and subtract with overflow reported, compare, min. | 15 theorems, checked by Lean; and `LimbsProgram.lean`, a test program that runs them, compared with Rust's `u128` in LiteSVM on 4,801 cases per operation (`scripts/limbs-test.sh`) |
 | `Soon/Heat.lean` | Heat market rules: init (once), post, confirm (×2), deny (÷5), delist, the status words the chain stores, and the leverage caps (5x, 2x for the first hour). | 9 theorems, checked by Lean |
 | `Soon/Lite.lean` | The rules of S👀N lite, the play-money game ([docs/lite-v1.md](docs/lite-v1.md)): heat from a post's counters, the 12-hour market, the house quote, trading and closing against the engine, the spotter bonus and the season reset. | 34 theorems, checked by Lean |
-| `Soon/Game.lean` | The whole game: a wallet per player, one engine per market, moving money in and out, liquidation by house takeover, closing a market and paying out, season reset. | 32 theorems, checked by Lean |
-| `SoonEngine.lean` | `soon-engine`: the game as a process. One JSON command per line in, one JSON reply per line out. It only calls the functions in `Soon/`. | Tested: a scripted game in `tests/engine/` (37 replies), run by `scripts/engine-test.sh` |
+| `Soon/Game.lean` | The whole game: a wallet per player, one engine per market, moving money in and out, liquidation by house takeover, closing a market and paying out, season reset. | 35 theorems, checked by Lean |
+| `SoonEngine.lean` | `soon-engine`: the game as a process. One JSON command per line in, one JSON reply per line out. It only calls the functions in `Soon/`. | Tested: a scripted game in `tests/engine/` (48 replies), run by `scripts/engine-test.sh` |
 | `server/` | The lite game server (TypeScript, no dependencies): stub sign-in, HTTP API, fake posts with made-up engagement, a timer that feeds readings, the submission rules, an event log it replays on restart. It passes engine numbers through and computes none. | Tested: one end-to-end test against the real binary (`npm test` in `server/`) |
 | `Program.lean` | The on-chain heat oracle, compiled to Solana bytecode with [lean-solana-kit](https://github.com/Lean-Client/lean-solana-kit). One market account per rumor, created by `init`: 32 bytes of oracle authority, the heat, and a status word (0 uninitialized, 1 live, 2 confirmed, 3 denied, 4 delisted). | 2 theorems on what an instruction does (`post_ok`, `init_ok`), 5 on how the program is put together, 29 LiteSVM tests, and the build proven to match the source (`lsk prove`) |
 
@@ -92,12 +92,15 @@ replies + new reposts over the last 6 hours (since the market opened, if it is y
 
 - Every operation keeps it: `addPlayer_conserved`, `openTable_conserved`, `fund_conserved`,
   `defund_conserved`, `tradeG_conserved`, `recordG_conserved`, `liquidateG_conserved`, `closeTable_conserved`,
-  `voidTable_conserved`, `seasonReset_conserved`. `settle_once`: a settled table cannot be paid out twice.
+  `voidTable_conserved`, `cashOut_conserved`, `seasonReset_conserved`. `settle_once`: a settled table cannot be paid out twice.
 - Each market has an engine of its own, so a player can lose at a table at most what they moved into it.
   `freshEngine_inv`, `addAccount_inv`, `fundTable_inv`, `takeOver_inv` and `closeAll_inv` show the table
   operations keep that engine's balance sheet (`Inv`).
 - `takeOver_netPos`: when the house takes over a liquidated position, net open interest stays zero.
 - `payout_eq_equity`: a closed account is paid exactly what it was worth.
+- `realize_inv`: turning a flat account's profit into capital, so a player can cash out before the market
+  closes, changes nothing on the engine's balance sheet. `realize` is the game's own rule, not Percolator's,
+  which releases profit gradually.
 
 ### The build matches its source
 
@@ -169,16 +172,17 @@ inlining its key comparison past 4 uses and the prover knows only the inlined fo
   `Soon/Lite.lean`'s `paySpotter` and `seasonReset` (engine-level) are not used by the game, which pays the
   bonus into the wallet and resets wallets.
 - Lite, a market's heat measures growth over the last 6 hours, so a post that has gone quiet ends at the 1.0
-  floor: most markets close near the floor and a long held to the close loses nearly everything. This follows
-  from the plan's formula; whether it makes a good game is untested.
+  floor. Markets were shortened from 48 to 12 hours for this reason; over 12 hours the test posts close between
+  40% and 100% of their peak. Whether that makes a good game is untested with real players.
 - Lite, rules not in Lean yet: who may be posted about (100,000 followers, the blocklist), the judge that
   decides whether a post is a rumor or vague, one market per post, at most 20 live markets, a post under 2
   hours old, 3 submissions per player per hour, admin removal, the one-week season and the leaderboard order,
   and a maintenance margin number (the plan names none). `paySpotter` pays the bonus; nothing in Lean stops
   it being paid twice for one market or for a post that did not open one.
 - Lite, `closeAt` is not from Percolator: it is `liquidate`'s close-out without the margin test. A profit it
-  realizes stays in `pnl`, which `withdraw` never pays out (no PnL warmup is ported); for play money only the
-  account's value matters.
+  realizes stays in `pnl`; the game's `realize` moves it to capital when a player cashes out. Percolator
+  releases profit gradually (warmup) to blunt manipulation; that is not ported, so a player can take a profit
+  out at once. Fine for play money, not for real money.
 - Lite, heat is only as right as its readings: the proofs say nothing about what X returns, and nothing proves
   that readings arrive every 30 minutes.
 - Nothing computes the heat index yet. `docs/heat-index.md` is a draft specification of it (formula, listing,

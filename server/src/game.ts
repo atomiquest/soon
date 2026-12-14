@@ -19,6 +19,7 @@ type Event =
   | { t: "signup"; name: string; token: string }
   | { t: "submit"; player: number; fixture: string; now: number }
   | { t: "fund" | "defund"; player: number; market: number; amount: number; now: number }
+  | { t: "cashout"; player: number; market: number; now: number }
   | { t: "trade"; player: number; market: number; size: number; now: number }
   | { t: "tick"; now: number }
   | { t: "remove"; market: number; now: number }
@@ -104,6 +105,10 @@ export class Game {
   }
   defund(player: number, market: number, amount: number, now: number): Promise<Result> {
     return this.apply({ t: "defund", player, market, amount, now });
+  }
+  /** With no open position, take everything at a market back to the wallet, profit included. */
+  cashOut(player: number, market: number, now: number): Promise<Result> {
+    return this.apply({ t: "cashout", player, market, now });
   }
   trade(player: number, market: number, size: number, now: number): Promise<Result> {
     return this.apply({ t: "trade", player, market, size, now });
@@ -200,6 +205,8 @@ export class Game {
       case "fund":
       case "defund":
         return Game.pass(await this.engine.send({ cmd: event.t, now: this.at(event.now), player: event.player, market: event.market, amount: event.amount }));
+      case "cashout":
+        return Game.pass(await this.engine.send({ cmd: "cash_out", now: this.at(event.now), player: event.player, market: event.market }));
       case "trade":
         return Game.pass(await this.engine.send({ cmd: "trade", now: this.at(event.now), player: event.player, market: event.market, size: event.size }));
       case "tick": {

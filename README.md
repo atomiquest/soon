@@ -169,11 +169,20 @@ inlining its key comparison past 4 uses and the prover knows only the inlined fo
   in `Soon/Lite.lean` and `Soon/Game.lean` and run in the `soon-engine` binary, and `server/` plays them over
   HTTP with fake heat, with a web app at `/` (`server/public/index.html`). The X reader is not built, so the
   only posts are six made-up ones.
+- Real posts are one piece away. The server takes posts from "sources" (`server/src/sources.ts`); the test posts
+  are one, and X will be another, needing only `lookup` (the post behind a link) and `counters`. Everything
+  after that is built and tested with a stand-in source: the follower minimum, top-level only, the 2-hour age
+  limit, one market per post, 20 live, 3 submissions an hour, the account blocklist, the judge, and readings
+  that are skipped, not invented, when a post cannot be read. The link box in the web app appears only when a
+  real source and a judge are both connected.
 - The judge (`server/src/judge.ts`) is built but has never been run against a real model: there is no key here.
   Its tests use a stand-in model and check the plumbing (the post is passed only as data, a malformed answer or
   a failing model is a refusal). How well a real model follows the instructions, including on the injection
   attempts in the 34-post test set, is unmeasured; `npm run judge:eval` in `server/` measures it. No game path
-  calls the judge yet, because fake posts carry fixed verdicts. Admin override of a verdict is not built.
+  calls it with real input yet: test posts carry fixed verdicts, and there is no source of real posts. Admin
+  override of a verdict is not built.
+- The event log stores what a replay needs (which post, its counters at each reading, the verdict's score) and
+  not the post's text.
 - The web app is one page of plain JavaScript, checked by hand in a browser at desktop and phone width; it has
   no automated test beyond "the page is served". It shows what the server sends and does one calculation: the
   position size to ask for from an amount and a leverage, which the engine then accepts or refuses.

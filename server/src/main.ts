@@ -6,13 +6,16 @@
 //   SOON_ADMIN   key for POST /api/admin/reset     (default: admin routes off)
 import { defaultBinary } from "./engine.ts";
 import { Game } from "./game.ts";
+import { modelFromEnv } from "./judge.ts";
 import { serve } from "./http.ts";
 
 const binary = process.env.SOON_ENGINE ?? defaultBinary();
 const speed = Math.max(1, Number(process.env.SOON_SPEED ?? 1));
 const port = Number(process.env.SOON_PORT ?? 8787);
 
-const game = await Game.open(process.env.SOON_DATA ?? "data", binary);
+// The judge is connected only if its three variables are set (see judge.ts). There is no source of real posts
+// yet (issue L5), so for now it has nothing to judge.
+const game = await Game.open(process.env.SOON_DATA ?? "data", binary, { judgeModel: modelFromEnv() });
 
 // The game clock never goes backwards: after a restart it continues from the last recorded time.
 const base = game.lastNow;

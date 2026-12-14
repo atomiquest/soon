@@ -56,6 +56,10 @@ export function serve(game: Game, clock: () => number, adminKey?: string): Serve
         if (!adminKey || token !== adminKey) return send(403, { ok: false, error: "Admins only." });
         return done(await game.reset());
       }
+      if (route === "POST /api/admin/block") {
+        if (!adminKey || token !== adminKey) return send(403, { ok: false, error: "Admins only." });
+        return done(await game.block(String((await readJson(req)).author ?? "")));
+      }
       if (route === "POST /api/admin/remove") {
         if (!adminKey || token !== adminKey) return send(403, { ok: false, error: "Admins only." });
         const target = wholeNumber((await readJson(req)).market);
@@ -67,7 +71,7 @@ export function serve(game: Game, clock: () => number, adminKey?: string): Serve
 
       const body = await readJson(req);
       const market = wholeNumber(body.market);
-      if (route === "POST /api/submit") return done(await game.submit(player, String(body.post ?? ""), clock()));
+      if (route === "POST /api/submit") return done(await game.submit(player, String(body.link ?? ""), clock()));
       if (market === undefined) return send(400, { ok: false, error: "Which market?" });
       if (route === "POST /api/fund" || route === "POST /api/defund") {
         const amount = wholeNumber(body.amount);

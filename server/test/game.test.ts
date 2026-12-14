@@ -12,11 +12,12 @@ import { serve } from "../src/http.ts";
 const binary = process.env.SOON_ENGINE ?? defaultBinary();
 const USDC = 1_000_000;
 
-test("a game from sign-up to payout, with every number taken from the engine", async () => {
+test("a game from sign-up to payout, with every number taken from the engine", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "soon-"));
   const game = await Game.open(dir, binary);
   let now = 0;
   const server = serve(game, () => now, "admin-key").listen(0);
+  t.after(() => { server.close(); game.stop(); });
   const port = (server.address() as { port: number }).port;
   const call = async (method: string, path: string, body?: unknown, token?: string) => {
     const res = await fetch(`http://localhost:${port}${path}`, {
@@ -42,12 +43,12 @@ test("a game from sign-up to payout, with every number taken from the engine", a
   assert.equal((await call("POST", "/api/trade", { market: 0, size: 1 })).status, 401, "no token");
 
   // The stand-in judge refuses a plain announcement; a vague post opens a market and pays the spotter.
-  const refused = await call("POST", "/api/submit", { post: "announcement" }, ada.token);
+  const refused = await call("POST", "/api/submit", { link: "test:announcement" }, ada.token);
   assert.equal(refused.status, 400);
   assert.match(refused.body.error, /not a rumor/);
-  const opened = await call("POST", "/api/submit", { post: "spike" }, ada.token);
+  const opened = await call("POST", "/api/submit", { link: "test:spike" }, ada.token);
   assert.equal(opened.body.market, 0);
-  assert.equal((await call("POST", "/api/submit", { post: "spike" }, bob.token)).status, 400, "one market per post");
+  assert.equal((await call("POST", "/api/submit", { link: "test:spike" }, bob.token)).status, 400, "one market per post");
 
   // Past the first hour (2x cap) so 5x is allowed. Bob shorts hard just before the spike; Ada goes long.
   now = 2 * 3600;
@@ -94,14 +95,14 @@ test("a game from sign-up to payout, with every number taken from the engine", a
 
   // Restart: a new process replaying the event log lands on exactly the same state.
   const again = await Game.open(dir, binary);
+  t.after(() => again.stop());
   const replayed = await again.view(now, 0);
   assert.deepEqual(replayed.leaderboard, after.leaderboard);
   assert.deepEqual((replayed.markets as any[])[0].history, after.markets[0].history);
   assert.deepEqual(replayed.me, after.me);
-  again.stop();
 
   // An admin can take a market down while it is live; it settles at the heat of that moment, once.
-  assert.equal((await call("POST", "/api/submit", { post: "slow-burn" }, bob.token)).body.market, 1);
+  assert.equal((await call("POST", "/api/submit", { link: "test:slow-burn" }, bob.token)).body.market, 1);
   now += 3 * 3600;
   await game.tick(now);
   assert.equal((await call("POST", "/api/fund", { market: 1, amount: 500 * USDC }, bob.token)).status, 200);
@@ -116,7 +117,7 @@ test("a game from sign-up to payout, with every number taken from the engine", a
   assert.equal((await call("POST", "/api/trade", { market: 1, size: 1000 }, bob.token)).status, 400, "no trading a removed market");
 
   // Closing a position and cashing out puts everything, profit or loss included, back in the wallet at once.
-  assert.equal((await call("POST", "/api/submit", { post: "second-wind" }, ada.token)).body.market, 2);
+  assert.equal((await call("POST", "/api/submit", { link: "test:second-wind" }, ada.token)).body.market, 2);
   now += 2 * 3600;
   await game.tick(now);
   assert.equal((await call("POST", "/api/fund", { market: 2, amount: 400 * USDC }, ada.token)).status, 200);
@@ -144,6 +145,4 @@ test("a game from sign-up to payout, with every number taken from the engine", a
   assert.equal(fresh.me.wallet, 10_000 * USDC);
   assert.equal(fresh.markets.length, 0);
 
-  server.close();
-  game.stop();
 });

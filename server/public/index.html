@@ -84,6 +84,10 @@ td.num,th.num{text-align:right;font-family:'JetBrains Mono',monospace}
     <section aria-labelledby="h-spot">
       <h2 id="h-spot">Spot a post</h2>
       <p class="note">These are test posts with made-up engagement. Open a market on one and you get a 250 bonus. Only rumors and vague posts qualify.</p>
+      <form id="link-form" hidden>
+        <label for="link" class="mute">Paste a link to a post</label>
+        <div class="two" style="margin-top:6px"><input id="link" autocomplete="off" inputmode="url" style="flex:3"><button class="primary">Submit</button></div>
+      </form>
       <div id="posts"></div>
     </section>
   </div>
@@ -216,14 +220,15 @@ function render() {
   $("markets").replaceChildren(...live.slice().reverse().map((m) =>
     el("button", { class: "row", "aria-current": String(m.k === picked), onclick: () => { picked = m.k; render(); } },
       el("span", { class: "eyes", html: eyes(mood(m), 16), "aria-hidden": "true" }),
-      el("span", { class: "grow" }, el("b", {}, `$SOON-${m.fixture.toUpperCase()}`), el("br"), el("span", { class: "mute" }, m.open ? m.label : m.removed ? "Removed" : "Closed")),
+      el("span", { class: "grow" }, el("b", {}, `$SOON-${m.ticker}`), el("br"), el("span", { class: "mute" }, m.open ? m.label : m.removed ? "Removed" : "Closed")),
       el("span", { class: "mono" }, points(m.heat)))));
 
   $("posts").replaceChildren(...s.posts.map((p) =>
     el("div", { class: "row" },
       el("span", { class: "grow" }, p.label),
-      el("button", { ...(p.live || !s.me ? { disabled: "" } : {}), onclick: () => act(async () => { const r = await api("POST", "/api/submit", { post: p.id }); picked = r.market; toast("Market opened. Spotter bonus paid."); }) }, p.live ? "Live" : "Submit"))));
+      el("button", { ...(p.live || !s.me ? { disabled: "" } : {}), onclick: () => act(async () => { const r = await api("POST", "/api/submit", { link: p.link }); picked = r.market; toast("Market opened. Spotter bonus paid."); }) }, p.live ? "Live" : "Submit"))));
 
+  $("link-form").hidden = !s.real_posts || !s.me;
   $("board").replaceChildren(...s.leaderboard.map((r, i) =>
     el("tr", {}, el("td", { class: "mono" }, String(i + 1)), el("td", {}, r.name ?? "?"), el("td", { class: "num" }, money(r.worth)))));
 
@@ -231,7 +236,7 @@ function render() {
   $("mine").hidden = mine.length === 0;
   $("mine-rows").replaceChildren(...mine.map(({ mk, x }) =>
     el("tr", {},
-      el("td", {}, el("button", { style: "min-height:44px;border:0;padding:0;text-decoration:underline", onclick: () => { picked = mk.k; render(); window.scrollTo({ top: 0, behavior: "smooth" }); } }, `$SOON-${mk.fixture.toUpperCase()}`)),
+      el("td", {}, el("button", { style: "min-height:44px;border:0;padding:0;text-decoration:underline", onclick: () => { picked = mk.k; render(); window.scrollTo({ top: 0, behavior: "smooth" }); } }, `$SOON-${mk.ticker}`)),
       el("td", { class: x.pos > 0 ? "long" : x.pos < 0 ? "short" : "mute" }, x.pos > 0 ? "Long" : x.pos < 0 ? "Short" : "None"),
       el("td", { class: "num" }, (Math.abs(x.pos) / 1e6).toFixed(3)),
       el("td", { class: "num" }, x.pos !== 0 ? points(x.entry) : ""),
@@ -242,7 +247,7 @@ function render() {
   $("market").hidden = !m; $("welcome").hidden = !!m; $("ticket").hidden = !m || !s.me;
   if (!m) return;
   $("m-eyes").innerHTML = eyes(mood(m), 24);
-  $("m-title").textContent = `$SOON-${m.fixture.toUpperCase()}`;
+  $("m-title").textContent = `$SOON-${m.ticker}`;
   $("m-sub").textContent = `${m.label} · spotted by ${m.spotter ?? "?"}`;
   $("m-state").textContent = m.open ? (mood(m) === "wide" ? "HEAT CLIMBING" : "COOLING") : m.removed ? "REMOVED" : "CLOSED";
   $("m-heat").textContent = points(m.open ? m.heat : m.final_heat ?? m.heat);
@@ -295,6 +300,14 @@ function render() {
 async function refresh() { state = await api("GET", "/api/state"); render(); }
 
 $("logo-eyes").innerHTML = eyes("side", 22);
+$("link-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  act(async () => {
+    const r = await api("POST", "/api/submit", { link: $("link").value });
+    picked = r.market; $("link").value = "";
+    toast(`Market opened. Vagueness ${r.vagueness} of 100. Spotter bonus paid.`);
+  });
+});
 $("signup").addEventListener("submit", (e) => {
   e.preventDefault();
   act(async () => {

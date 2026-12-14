@@ -10,7 +10,8 @@ A checked operation returns `none` exactly when the true result does not fit, as
 
 So far: unsigned 128-bit values (`W128`): add and subtract with overflow reported, compare, min. Signed
 128-bit values (`S128`, two's complement): add, subtract, negate, sign test, compare, absolute value, each with
-overflow reported, and the conversions between the two.
+overflow reported, and the conversions between the two. The full product of two words, a word times a 128-bit
+value, division by 1,000,000, and from them the mark PnL.
 -/
 
 namespace Soon.Limbs
@@ -440,5 +441,323 @@ theorem toW?_none_iff (a : S128) : toW? a = none ↔ a.toInt < 0 := by
   cases h : isNeg a <;> simp
 
 end S128
+
+/-! # Multiply, and divide by 1,000,000
+
+The mark PnL is `(oracle − entry) × position / 1,000,000`, truncated toward zero. The price difference fits 65
+bits with its sign and the position is a signed 128-bit value, so the product can need 192 bits. It is formed
+on magnitudes, checked to fit a signed 128-bit value, divided, and given its sign back. -/
+
+/-- The full 128-bit product of two words, by 32-bit halves. -/
+@[inline] def mulWide (a b : UInt64) : W128 :=
+  let a0 := a % 4294967296
+  let a1 := a / 4294967296
+  let b0 := b % 4294967296
+  let b1 := b / 4294967296
+  let p00 := a0 * b0
+  let p01 := a0 * b1
+  let p10 := a1 * b0
+  let p11 := a1 * b1
+  let mid := p00 / 4294967296 + p01 % 4294967296 + p10 % 4294967296
+  ⟨p00 % 4294967296 + (mid % 4294967296) * 4294967296,
+   p11 + p01 / 4294967296 + p10 / 4294967296 + mid / 4294967296⟩
+
+private theorem half_mul (x y : UInt64) (hx : x.toNat < 4294967296) (hy : y.toNat < 4294967296) :
+    (x * y).toNat = x.toNat * y.toNat ∧ x.toNat * y.toNat ≤ 18446744065119617025 := by
+  have h : x.toNat * y.toNat ≤ 4294967295 * 4294967295 := Nat.mul_le_mul (by omega) (by omega)
+  refine ⟨?_, h⟩
+  rw [UInt64.toNat_mul]; exact Nat.mod_eq_of_lt (by omega)
+
+private theorem split_mul (a0 a1 b0 b1 : Nat) :
+    (a1 * 4294967296 + a0) * (b1 * 4294967296 + b0) =
+      a1 * b1 * 18446744073709551616 + (a0 * b1 + a1 * b0) * 4294967296 + a0 * b0 := by
+  have e : (18446744073709551616 : Nat) = 4294967296 * 4294967296 := by decide
+  rw [e, Nat.add_mul, Nat.mul_add, Nat.mul_add, Nat.add_mul]
+  simp only [Nat.mul_assoc, Nat.mul_comm 4294967296]
+  omega
+
+/-- `mulWide` is the product. -/
+theorem mulWide_toNat (a b : UInt64) : (mulWide a b).toNat = a.toNat * b.toNat := by
+  have ha := a.toNat_lt; have hb := b.toNat_lt
+  have ea : a.toNat = (a / 4294967296).toNat * 4294967296 + (a % 4294967296).toNat := by
+    simp only [UInt64.toNat_div, UInt64.toNat_mod, UInt64.reduceToNat]; omega
+  have eb : b.toNat = (b / 4294967296).toNat * 4294967296 + (b % 4294967296).toNat := by
+    simp only [UInt64.toNat_div, UInt64.toNat_mod, UInt64.reduceToNat]; omega
+  have a0 : (a % 4294967296).toNat < 4294967296 := by
+    simp only [UInt64.toNat_mod, UInt64.reduceToNat]; omega
+  have a1 : (a / 4294967296).toNat < 4294967296 := by
+    simp only [UInt64.toNat_div, UInt64.reduceToNat]; omega
+  have b0 : (b % 4294967296).toNat < 4294967296 := by
+    simp only [UInt64.toNat_mod, UInt64.reduceToNat]; omega
+  have b1 : (b / 4294967296).toNat < 4294967296 := by
+    simp only [UInt64.toNat_div, UInt64.reduceToNat]; omega
+  obtain ⟨e00, l00⟩ := half_mul _ _ a0 b0
+  obtain ⟨e01, l01⟩ := half_mul _ _ a0 b1
+  obtain ⟨e10, l10⟩ := half_mul _ _ a1 b0
+  obtain ⟨e11, l11⟩ := half_mul _ _ a1 b1
+  have key := split_mul (a % 4294967296).toNat (a / 4294967296).toNat (b % 4294967296).toNat (b / 4294967296).toNat
+  rw [← ea, ← eb] at key
+  rw [key]
+  rw [← e00] at l00 ⊢; rw [← e01] at l01 ⊢; rw [← e10] at l10 ⊢; rw [← e11] at l11 ⊢
+  show (W128.mk _ _).toNat = _
+  generalize a % 4294967296 * (b % 4294967296) = p00 at *
+  generalize a % 4294967296 * (b / 4294967296) = p01 at *
+  generalize a / 4294967296 * (b % 4294967296) = p10 at *
+  generalize a / 4294967296 * (b / 4294967296) = p11 at *
+  simp only [W128.toNat, UInt64.toNat_add, UInt64.toNat_mul, UInt64.toNat_div, UInt64.toNat_mod,
+    UInt64.reduceToNat, Nat.reducePow]
+  omega
+
+/-- A word times a 128-bit value, when the product fits 128 bits. -/
+@[inline] def mulWord? (d : UInt64) (p : W128) : Option W128 :=
+  let m0 := mulWide d p.lo
+  let m1 := mulWide d p.hi
+  let mid := m0.hi + m1.lo
+  if m1.hi == 0 && decide (m0.hi ≤ mid) then some ⟨m0.lo, mid⟩ else none
+
+private theorem mulWord_sum (d : UInt64) (p : W128) :
+    d.toNat * p.toNat = (mulWide d p.hi).toNat * 2 ^ 64 + (mulWide d p.lo).toNat := by
+  rw [mulWide_toNat, mulWide_toNat, W128.toNat, Nat.mul_add, Nat.mul_assoc]
+
+theorem mulWord?_ok {d : UInt64} {p r : W128} (h : mulWord? d p = some r) : r.toNat = d.toNat * p.toNat := by
+  have e := mulWord_sum d p
+  have h0 := (mulWide d p.lo).lo.toNat_lt; have h1 := (mulWide d p.lo).hi.toNat_lt
+  have h2 := (mulWide d p.hi).lo.toNat_lt; have h3 := (mulWide d p.hi).hi.toNat_lt
+  simp only [mulWord?] at h
+  split at h
+  · rename_i hc; cases h
+    simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq, UInt64.le_iff_toNat_le, UInt64.toNat_add,
+      ← UInt64.toNat_inj, UInt64.reduceToNat] at hc
+    simp only [W128.toNat, UInt64.toNat_add] at e ⊢
+    omega
+  · cases h
+
+/-- The product fails exactly when it does not fit 128 bits. -/
+theorem mulWord?_none_iff (d : UInt64) (p : W128) : mulWord? d p = none ↔ 2 ^ 128 ≤ d.toNat * p.toNat := by
+  have e := mulWord_sum d p
+  have h0 := (mulWide d p.lo).lo.toNat_lt; have h1 := (mulWide d p.lo).hi.toNat_lt
+  have h2 := (mulWide d p.hi).lo.toNat_lt; have h3 := (mulWide d p.hi).hi.toNat_lt
+  generalize d.toNat * p.toNat = T at e ⊢
+  simp only [mulWord?]
+  split
+  · rename_i hc
+    simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq, UInt64.le_iff_toNat_le, UInt64.toNat_add,
+      ← UInt64.toNat_inj, UInt64.reduceToNat] at hc
+    simp only [W128.toNat] at e
+    simp only [reduceCtorEq, false_iff]
+    omega
+  · rename_i hc
+    simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq, UInt64.le_iff_toNat_le, UInt64.toNat_add,
+      ← UInt64.toNat_inj, UInt64.reduceToNat, not_and] at hc
+    simp only [W128.toNat] at e
+    simp only [true_iff]
+    by_cases z : (mulWide d p.hi).hi.toNat = 0
+    · have := hc z; omega
+    · omega
+
+/-- A 128-bit value divided by 1,000,000, rounded down: long division in base `2^32`, which needs only 64-bit
+divisions because the divisor is below `2^32`. -/
+@[inline] def div1e6 (a : W128) : W128 :=
+  let qhi := a.hi / 1000000
+  let r1 := a.hi % 1000000
+  let t1 := r1 * 4294967296 + a.lo / 4294967296
+  let q1 := t1 / 1000000
+  let r2 := t1 % 1000000
+  let t2 := r2 * 4294967296 + a.lo % 4294967296
+  ⟨q1 * 4294967296 + t2 / 1000000, qhi⟩
+
+theorem div1e6_toNat (a : W128) : (div1e6 a).toNat = a.toNat / 1000000 := by
+  have hl := a.lo.toNat_lt; have hh := a.hi.toNat_lt
+  have et1 : (a.hi % 1000000 * 4294967296 + a.lo / 4294967296).toNat =
+      a.hi.toNat % 1000000 * 4294967296 + a.lo.toNat / 4294967296 := by
+    simp only [UInt64.toNat_add, UInt64.toNat_mul, UInt64.toNat_div, UInt64.toNat_mod, UInt64.reduceToNat]
+    omega
+  show (W128.mk _ _).toNat = _
+  generalize a.hi % 1000000 * 4294967296 + a.lo / 4294967296 = t1 at *
+  have et2 : (t1 % 1000000 * 4294967296 + a.lo % 4294967296).toNat =
+      t1.toNat % 1000000 * 4294967296 + a.lo.toNat % 4294967296 := by
+    simp only [UInt64.toNat_add, UInt64.toNat_mul, UInt64.toNat_mod, UInt64.reduceToNat]
+    omega
+  generalize t1 % 1000000 * 4294967296 + a.lo % 4294967296 = t2 at *
+  have eq : (t1 / 1000000 * 4294967296 + t2 / 1000000).toNat =
+      t1.toNat / 1000000 * 4294967296 + t2.toNat / 1000000 := by
+    simp only [UInt64.toNat_add, UInt64.toNat_mul, UInt64.toNat_div, UInt64.reduceToNat]
+    omega
+  simp only [W128.toNat, eq, UInt64.toNat_div, UInt64.reduceToNat]
+  omega
+
+/-- A magnitude and a sign as a signed 128-bit value, when it fits: below `2^127`, or exactly `2^127` when
+negative. -/
+@[inline] def ofSignMag? (neg : Bool) (m : W128) : Option S128 :=
+  if neg then
+    if decide (m.hi < 0x8000000000000000) || (m.hi == 0x8000000000000000 && m.lo == 0) then
+      some (S128.ofBits (W128.subB ⟨0, 0⟩ m).1)
+    else none
+  else if m.hi < 0x8000000000000000 then some (S128.ofBits m) else none
+
+theorem ofSignMag?_ok {neg : Bool} {m : W128} {r : S128} (h : ofSignMag? neg m = some r) :
+    r.toInt = if neg then -(m.toNat : Int) else (m.toNat : Int) := by
+  have z := S128.zero_sub_toNat m
+  have := m.lo.toNat_lt; have := m.hi.toNat_lt
+  unfold ofSignMag? at h
+  cases neg <;> simp only [↓reduceIte, Bool.false_eq_true] at h ⊢
+  · split at h
+    · rename_i hc; cases h
+      simp only [UInt64.lt_iff_toNat_lt, UInt64.reduceToNat] at hc
+      rcases S128.sign_cases_ofBits m with ⟨_, _, er⟩ | ⟨_, hm, _⟩
+      · exact er
+      · simp only [W128.toNat] at hm; omega
+    · cases h
+  · split at h
+    · rename_i hc; cases h
+      simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq, UInt64.lt_iff_toNat_lt,
+        ← UInt64.toNat_inj, UInt64.reduceToNat] at hc
+      have hm : m.toNat ≤ 2 ^ 127 := by simp only [W128.toNat]; omega
+      rcases S128.sign_cases_ofBits (W128.subB ⟨0, 0⟩ m).1 with ⟨_, _, er⟩ | ⟨_, _, er⟩ <;>
+        (split at z <;> omega)
+    · cases h
+
+/-- It fails exactly when the signed value is outside `[-2^127, 2^127)`. -/
+theorem ofSignMag?_none_iff (neg : Bool) (m : W128) :
+    ofSignMag? neg m = none ↔ if neg then 2 ^ 127 < m.toNat else 2 ^ 127 ≤ m.toNat := by
+  have := m.lo.toNat_lt; have := m.hi.toNat_lt
+  unfold ofSignMag?
+  cases neg <;> simp only [↓reduceIte, Bool.false_eq_true]
+  · split
+    · rename_i hc
+      simp only [UInt64.lt_iff_toNat_lt, UInt64.reduceToNat] at hc
+      simp only [reduceCtorEq, false_iff, W128.toNat]; omega
+    · rename_i hc
+      simp only [UInt64.lt_iff_toNat_lt, UInt64.reduceToNat] at hc
+      simp only [true_iff, W128.toNat]; omega
+  · split
+    · rename_i hc
+      simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq, UInt64.lt_iff_toNat_lt,
+        ← UInt64.toNat_inj, UInt64.reduceToNat] at hc
+      simp only [reduceCtorEq, false_iff, W128.toNat]; omega
+    · rename_i hc
+      simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq, UInt64.lt_iff_toNat_lt,
+        ← UInt64.toNat_inj, UInt64.reduceToNat, not_or, not_and] at hc
+      simp only [true_iff, W128.toNat]
+      by_cases e : m.hi.toNat = 9223372036854775808
+      · have := hc.2 e; omega
+      · omega
+
+/-- The mark PnL of a position: `(oracle − entry) × position / 1,000,000`, truncated toward zero. `none`
+exactly when the product does not fit a signed 128-bit value (the quotient then always fits).
+
+The product is formed on magnitudes: `|oracle − entry|` fits one word, `|position|` fits 128 bits unsigned. -/
+@[inline] def markPnl? (pos : S128) (entry o : UInt64) : Option S128 :=
+  let d := if o < entry then entry - o else o - entry
+  let neg := if S128.isNeg pos then !decide (o < entry) else decide (o < entry)
+  match mulWord? d (S128.natAbs pos) with
+  | none => none
+  | some m =>
+    match ofSignMag? neg m with
+    | none => none
+    | some _ => ofSignMag? neg (div1e6 m)
+
+/-- The integer product, as a sign and the product of the magnitudes. -/
+private theorem markPnl_sign (pos : S128) (entry o : UInt64) :
+    ((o.toNat : Int) - (entry.toNat : Int)) * pos.toInt =
+      if (if S128.isNeg pos then !decide (o < entry) else decide (o < entry)) = true
+      then -(((if o < entry then entry - o else o - entry).toNat * (S128.natAbs pos).toNat : Nat) : Int)
+      else (((if o < entry then entry - o else o - entry).toNat * (S128.natAbs pos).toNat : Nat) : Int) := by
+  have hp := S128.natAbs_toNat pos
+  have hn := S128.isNeg_iff pos
+  rw [hp]
+  by_cases hlt : o < entry
+  · have hle : o.toNat ≤ entry.toNat := by
+      have := UInt64.lt_iff_toNat_lt.mp hlt; omega
+    have hd : (entry - o).toNat = entry.toNat - o.toNat :=
+      UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr hle)
+    have e1 : (o.toNat : Int) - (entry.toNat : Int) = -((entry.toNat - o.toNat : Nat) : Int) := by omega
+    simp only [hlt, ↓reduceIte, decide_true, Bool.not_true, hd, e1]
+    cases hneg : S128.isNeg pos
+    · have : 0 ≤ pos.toInt := by
+        have : ¬ pos.toInt < 0 := fun h => by have := hn.mpr h; rw [hneg] at this; cases this
+        omega
+      have e2 : pos.toInt = (pos.toInt.natAbs : Int) := by omega
+      simp only [Bool.false_eq_true, ↓reduceIte, Int.natCast_mul]
+      rw [Int.neg_mul, ← e2]
+    · have : pos.toInt < 0 := hn.mp hneg
+      have e2 : pos.toInt = -(pos.toInt.natAbs : Int) := by omega
+      simp only [↓reduceIte, Bool.false_eq_true, Int.natCast_mul]
+      rw [e2, Int.neg_mul, Int.mul_neg, Int.neg_neg, Int.natAbs_neg, Int.natAbs_natCast]
+  · have hle : entry.toNat ≤ o.toNat := by
+      have : ¬ o.toNat < entry.toNat := fun h => hlt (UInt64.lt_iff_toNat_lt.mpr h)
+      omega
+    have hd : (o - entry).toNat = o.toNat - entry.toNat :=
+      UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr hle)
+    have e1 : (o.toNat : Int) - (entry.toNat : Int) = ((o.toNat - entry.toNat : Nat) : Int) := by omega
+    simp only [hlt, ↓reduceIte, decide_false, Bool.not_false, hd, e1]
+    cases hneg : S128.isNeg pos
+    · have : 0 ≤ pos.toInt := by
+        have : ¬ pos.toInt < 0 := fun h => by have := hn.mpr h; rw [hneg] at this; cases this
+        omega
+      have e2 : pos.toInt = (pos.toInt.natAbs : Int) := by omega
+      simp only [Bool.false_eq_true, ↓reduceIte, Int.natCast_mul]
+      rw [← e2]
+    · have : pos.toInt < 0 := hn.mp hneg
+      have e2 : pos.toInt = -(pos.toInt.natAbs : Int) := by omega
+      simp only [↓reduceIte, Int.natCast_mul]
+      rw [e2, Int.mul_neg, Int.natAbs_neg, Int.natAbs_natCast]
+
+private theorem tdiv_signed (neg : Bool) (T : Nat) :
+    (if neg = true then -(T : Int) else (T : Int)).tdiv 1000000 =
+      if neg = true then -((T / 1000000 : Nat) : Int) else ((T / 1000000 : Nat) : Int) := by
+  cases neg <;> simp only [↓reduceIte, Bool.false_eq_true]
+  · rw [Int.tdiv_eq_ediv_of_nonneg (by omega)]; omega
+  · rw [Int.neg_tdiv, Int.tdiv_eq_ediv_of_nonneg (by omega)]; omega
+
+/-- The mark PnL on limbs is the mark PnL: the product, divided by 1,000,000 and truncated toward zero. -/
+theorem markPnl?_ok {pos : S128} {entry o : UInt64} {r : S128} (h : markPnl? pos entry o = some r) :
+    r.toInt = (((o.toNat : Int) - (entry.toNat : Int)) * pos.toInt).tdiv 1000000 := by
+  rw [markPnl_sign, tdiv_signed]
+  simp only [markPnl?] at h
+  split at h
+  · cases h
+  · rename_i m hm
+    split at h
+    · cases h
+    · have e := ofSignMag?_ok h
+      rw [div1e6_toNat, mulWord?_ok hm] at e
+      exact e
+
+/-- It fails exactly when the product does not fit a signed 128-bit value. -/
+theorem markPnl?_none_iff (pos : S128) (entry o : UInt64) :
+    markPnl? pos entry o = none ↔
+      ((o.toNat : Int) - (entry.toNat : Int)) * pos.toInt < -(2 ^ 127) ∨
+      2 ^ 127 ≤ ((o.toNat : Int) - (entry.toNat : Int)) * pos.toInt := by
+  rw [markPnl_sign]
+  simp only [markPnl?]
+  generalize (if S128.isNeg pos then !decide (o < entry) else decide (o < entry)) = neg
+  generalize (if o < entry then entry - o else o - entry) = d
+  split
+  · rename_i hm
+    have := (mulWord?_none_iff d (S128.natAbs pos)).mp hm
+    simp only [true_iff]
+    cases neg <;> simp only [↓reduceIte, Bool.false_eq_true] <;> omega
+  · rename_i m hm
+    have em := mulWord?_ok hm
+    have n1 := ofSignMag?_none_iff neg m
+    have n2 := ofSignMag?_none_iff neg (div1e6 m)
+    rw [div1e6_toNat] at n2
+    rw [em] at n1 n2
+    split
+    · rename_i hs
+      have := n1.mp hs
+      simp only [true_iff]
+      cases neg <;> simp only [↓reduceIte, Bool.false_eq_true] at this ⊢ <;> omega
+    · rename_i x hs
+      have hin : ¬ (if neg = true then 2 ^ 127 < d.toNat * (S128.natAbs pos).toNat
+          else 2 ^ 127 ≤ d.toNat * (S128.natAbs pos).toNat) := fun c => by
+        rw [n1.mpr c] at hs; cases hs
+      constructor
+      · intro hq
+        have := n2.mp hq
+        cases neg <;> simp only [↓reduceIte, Bool.false_eq_true] at this hin ⊢ <;> omega
+      · intro hq
+        cases neg <;> simp only [↓reduceIte, Bool.false_eq_true] at hq hin ⊢ <;> omega
 
 end Soon.Limbs

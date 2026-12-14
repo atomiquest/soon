@@ -32,6 +32,15 @@ Tags 6 to 15 read the same words as signed (two's complement):
     tag 13  isNeg   flag = a < 0
     tag 14  ofW?    unsigned a as signed, flag 1; or flag 0 if a ≥ 2^127
     tag 15  toW?    signed a as unsigned, flag 1; or flag 0 if a < 0
+
+Multiply and divide:
+
+    tag 16  mulWide     a.lo × b.lo as 128 bits, flag 1
+    tag 17  mulWord?    b.lo × a, flag 1; or flag 0 if it does not fit in 128 bits
+    tag 18  div1e6      a / 1,000,000 rounded down, flag 1
+    tag 19  markPnl?    (b.hi − b.lo) × a / 1,000,000 with a signed (b.lo the entry price, b.hi the oracle
+                        price), truncated toward zero, flag 1; or flag 0 if the product does not fit
+    tag 20  ofSignMag?  a as a magnitude, negative if b.lo ≠ 0, as signed, flag 1; or flag 0 if it does not fit
 -/
 
 namespace LimbsProgram
@@ -84,6 +93,11 @@ def entrypoint (input : Ptr) : SolanaM Unit := do
   else if tag == 13 then putBool out (S128.isNeg sa)
   else if tag == 14 then putOptS out (S128.ofW? a)
   else if tag == 15 then putOpt out (S128.toW? sa)
+  else if tag == 16 then put out (mulWide a.lo b.lo) 1
+  else if tag == 17 then putOpt out (mulWord? b.lo a)
+  else if tag == 18 then put out (div1e6 a) 1
+  else if tag == 19 then putOptS out (markPnl? sa b.lo b.hi)
+  else if tag == 20 then putOptS out (ofSignMag? (b.lo != 0) a)
   else SolanaM.require false Err.invalidInstructionData
 
 end LimbsProgram

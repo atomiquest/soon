@@ -33,12 +33,26 @@ fn expect(tag: u64, a: u128, b: u128) -> (u64, u64, u64) {
         13 => (0, 0, ((a as i128) < 0) as u64),
         14 => opt(i128::try_from(a).ok().map(|v| v as u128)),
         15 => opt(u128::try_from(a as i128).ok()),
+        // Multiply and divide.
+        16 => words((a as u64 as u128) * (b as u64 as u128), 1),
+        17 => opt(a.checked_mul(b as u64 as u128)),
+        18 => words(a / 1_000_000, 1),
+        19 => {
+            let (entry, oracle) = (b as u64 as i128, (b >> 64) as u64 as i128);
+            opt((oracle - entry).checked_mul(a as i128).map(|p| (p / 1_000_000) as u128))
+        }
+        20 => {
+            let negative = b as u64 != 0;
+            let limit = 1u128 << 127;
+            opt(if negative { (a <= limit).then(|| (a as i128).wrapping_neg() as u128) } else { (a < limit).then_some(a) })
+        }
         _ => unreachable!(),
     }
 }
 
-const NAMES: [&str; 16] = ["add?", "sub?", "lt", "le", "min", "isZero", "signed add?", "signed sub?", "neg?", "abs?",
-    "natAbs", "signed lt", "signed le", "isNeg", "ofW?", "toW?"];
+const NAMES: [&str; 21] = ["add?", "sub?", "lt", "le", "min", "isZero", "signed add?", "signed sub?", "neg?", "abs?",
+    "natAbs", "signed lt", "signed le", "isNeg", "ofW?", "toW?", "mulWide", "mulWord?", "div1e6", "markPnl?",
+    "ofSignMag?"];
 
 fn main() {
     let so = std::env::args().nth(1).expect("usage: limbs <limbs.so>");
@@ -67,6 +81,23 @@ fn main() {
         cases.push((a, a));
         cases.push((a >> 64, b >> 64));
         cases.push((a, b >> 64));
+    }
+    // Sizes the engine sees: a position up to 1e14 either way, prices up to 1e12 (b.lo the entry, b.hi the oracle).
+    for _ in 0..600 {
+        let pos = (next() % 100_000_000_000_000) as i128 * if next() & 1 == 0 { 1 } else { -1 };
+        let prices = (next() % 1_000_000_000_000) as u128 | (((next() % 1_000_000_000_000) as u128) << 64);
+        cases.push((pos as u128, prices));
+    }
+    // And positions that put price difference × position right at the edge of a signed 128-bit value.
+    for _ in 0..300 {
+        let (entry, oracle) = (next() >> 24, next() >> 24);
+        let diff = (oracle as i128 - entry as i128).unsigned_abs().max(1);
+        for delta in [-1i128, 0, 1] {
+            let pos = ((1u128 << 127) / diff) as i128 + delta;
+            let prices = entry as u128 | ((oracle as u128) << 64);
+            cases.push((pos as u128, prices));
+            cases.push((pos.wrapping_neg() as u128, prices));
+        }
     }
 
     let mut pass = true;

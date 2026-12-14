@@ -11,6 +11,8 @@ Written in Lean 4. Status: **v0, research code. Not audited. Do not use with rea
 | `Soon/Engine.lean` | The risk engine: a Lean port of the core of [Percolator](https://github.com/aeyakovenko/percolator). Deposit, withdraw, mark-to-oracle settlement, trades against an LP, liquidation at the oracle. | 9 theorems, checked by Lean |
 | `Soon/Heat.lean` | Heat market rules: init (once), post, confirm (×2), deny (÷5), delist, the status words the chain stores, and the leverage caps (5x, 2x for the first hour). | 9 theorems, checked by Lean |
 | `Soon/Lite.lean` | The rules of S👀N lite, the play-money game ([docs/lite-v1.md](docs/lite-v1.md)): heat from a post's counters, the 48-hour market, the house quote, trading and closing against the engine, the spotter bonus and the season reset. | 34 theorems, checked by Lean |
+| `Soon/Game.lean` | The whole game: a wallet per player, one engine per market, moving money in and out, liquidation by house takeover, closing a market and paying out, season reset. | 29 theorems, checked by Lean |
+| `SoonEngine.lean` | `soon-engine`: the game as a process. One JSON command per line in, one JSON reply per line out. It only calls the functions in `Soon/`. | Tested: a scripted game in `tests/engine/` (28 replies), run by `scripts/engine-test.sh` |
 | `Program.lean` | The on-chain heat oracle, compiled to Solana bytecode with [lean-solana-kit](https://github.com/Lean-Client/lean-solana-kit). One market account per rumor, created by `init`: 32 bytes of oracle authority, the heat, and a status word (0 uninitialized, 1 live, 2 confirmed, 3 denied, 4 delisted). | 2 theorems (`post_ok`, `init_ok`) + 29 LiteSVM tests |
 
 ### What the engine proofs say
@@ -57,6 +59,19 @@ replies + new reposts over the last 6 hours (since the market opened, if it is y
   every player has exactly 10,000 and the house LP its set balance. `seasonReset_needs_flat`: a reset is
   refused while any position is open.
 
+### What the game proofs say
+
+`Conserved g`: wallets + table vaults + burned = minted. No play money appears or disappears unaccounted for.
+
+- Every operation keeps it: `addPlayer_conserved`, `openTable_conserved`, `fund_conserved`,
+  `defund_conserved`, `tradeG_conserved`, `recordG_conserved`, `liquidateG_conserved`, `closeTable_conserved`,
+  `seasonReset_conserved`.
+- Each market has an engine of its own, so a player can lose at a table at most what they moved into it.
+  `freshEngine_inv`, `addAccount_inv`, `fundTable_inv`, `takeOver_inv` and `closeAll_inv` show the table
+  operations keep that engine's balance sheet (`Inv`).
+- `takeOver_netPos`: when the house takes over a liquidated position, net open interest stays zero.
+- `payout_eq_equity`: a closed account is paid exactly what it was worth.
+
 ### What is not proven or not built
 
 - The balance sheet across a heat *move* for accounts settled at different marks. Division truncates, so this is
@@ -73,11 +88,20 @@ replies + new reposts over the last 6 hours (since the market opened, if it is y
 - `confirm`, `deny` and `delist` have LiteSVM tests but no theorem like `post_ok`, and nothing proves that
   `Program.lean` follows `Soon/Heat.lean`: the two state the same rules separately.
 - No playable game yet. `docs/lite-v1.md` is the plan for the first one (play money, off chain). Its rules are
-  in `Soon/Lite.lean`; the engine binary, the server, the web app and the X reader are not built, so nothing
-  runs those rules yet.
-- Lite, one market per engine: an engine account holds one position at one mark, so `Soon/Lite.lean` states
-  its rules for one market and one `Engine`. The plan has up to 20 live markets and one balance per player;
-  how a player's balance spans markets is not designed or proven.
+  in `Soon/Lite.lean` and `Soon/Game.lean` and run in the `soon-engine` binary; the server, the web app, the
+  judge and the X reader are not built.
+- `SoonEngine.lean` is tested, not proven: parsing, printing, the liquidation sweep and the leaderboard order.
+  It has no clock and no storage: the server supplies `now` and replays accepted commands to restore a game.
+- Lite, margin is isolated per market: a player moves money from a wallet into a market and gets it back when
+  the market closes (or earlier, free capital only). There is no shared margin across markets.
+- Lite, the house is the mint: each table's LP is created with 1,000,000 play USDC and what it ends with is
+  burned. `Conserved` accounts for that; nothing limits how much the house can lose.
+- Lite, `takeOver` is not from Percolator: a liquidated position moves to the house LP at the current heat.
+  `Soon/Lite.lean`'s `paySpotter` and `seasonReset` (engine-level) are not used by the game, which pays the
+  bonus into the wallet and resets wallets.
+- Lite, a market's heat measures growth over the last 6 hours, so a post that has gone quiet ends at the 1.0
+  floor: most markets close near the floor and a long held to the close loses nearly everything. This follows
+  from the plan's formula; whether it makes a good game is untested.
 - Lite, rules not in Lean yet: who may be posted about (100,000 followers, the blocklist), the judge that
   decides whether a post is a rumor or vague, one market per post, at most 20 live markets, a post under 2
   hours old, 3 submissions per player per hour, admin removal, the one-week season and the leaderboard order,
@@ -96,6 +120,7 @@ replies + new reposts over the last 6 hours (since the market opened, if it is y
 Needs Lean 4.36.0 (elan), Rust for tests, and a clone of lean-solana-kit for `lsk`.
 
     lake build          # checks every proof
+    scripts/engine-test.sh   # builds soon-engine and replays the scripted game in tests/engine/
     lsk build           # build/soon.so
     lsk test            # the 29 LiteSVM tests (needs rustc 1.97.1+; with 1.97.0 add --ignore-rust-version to cargo)
 

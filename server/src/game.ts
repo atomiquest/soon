@@ -1,36 +1,43 @@
-// The game around the engine: who the players are, which fake post each market follows, when to feed
-// readings, and the rules the engine does not know (submission limits, the judge, the market cap).
+// The game around the engine: who the players are, which post each market follows, when to feed readings,
+// and the rules the engine does not know (who may be posted about, the judge, submission limits).
 //
 // This file never computes a price, a balance, a margin or a payout. Every such number comes from an engine
-// reply and is passed on unchanged. The only arithmetic here is on time and on fake engagement counters.
+// reply and is passed on unchanged. The only arithmetic here is on time.
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { randomBytes } from "node:crypto";
 import { Engine } from "./engine.ts";
 import type { Reply } from "./engine.ts";
-import { countersAt, fixtures } from "./fixtures.ts";
-import type { Fixture } from "./fixtures.ts";
-import { opens, refusalText } from "./judge.ts";
+import type { Counters } from "./fixtures.ts";
+import { judge, opens, refusalText } from "./judge.ts";
+import type { Model } from "./judge.ts";
+import { testPosts } from "./sources.ts";
+import type { PostSource } from "./sources.ts";
 
 export const MAX_LIVE_MARKETS = 20;
 export const MAX_SUBMISSIONS_PER_HOUR = 3;
+export const MIN_FOLLOWERS = 100_000;
+export const MAX_POST_AGE = 2 * 3600;
 
+type MarketInfo = { source: string; postId: string; ticker: string; label: string; data: string; author: string; authorId: string; vagueness: number };
+
+// Everything that changes the game is one of these, appended to the log once it has succeeded. Posts and
+// counters are stored in the event, so a replay never asks a source again.
 type Event =
   | { t: "signup"; name: string; token: string }
-  | { t: "submit"; player: number; fixture: string; now: number }
+  | { t: "open"; player: number; now: number; info: MarketInfo; counters: Counters }
   | { t: "fund" | "defund"; player: number; market: number; amount: number; now: number }
   | { t: "cashout"; player: number; market: number; now: number }
   | { t: "trade"; player: number; market: number; size: number; now: number }
-  | { t: "tick"; now: number }
+  | { t: "tick"; now: number; readings: Array<[number, Counters]> }
   | { t: "remove"; market: number; now: number }
+  | { t: "block"; author: string }
   | { t: "reset" };
 
-type MarketMeta = {
-  fixture: Fixture;
+type MarketMeta = MarketInfo & {
   spotter: number;
   openedAt: number;
   closesAt: number;
-  vagueness: number;
   closed: boolean;
   removed: boolean;
   finalHeat: unknown;
@@ -41,29 +48,36 @@ export type Result = { ok: true; [key: string]: unknown } | { ok: false; error: 
 
 const refuse = (error: string): Result => ({ ok: false, error });
 
+export type Options = { sources?: PostSource[]; judgeModel?: Model };
+
 export class Game {
   private engine: Engine;
   private logPath: string;
+  private sources: PostSource[];
+  private judgeModel?: Model;
   private players: Array<{ name: string; token: string }> = [];
   private byToken = new Map<string, number>();
   private markets: MarketMeta[] = [];
+  private blocked = new Set<string>();
   private attempts = new Map<number, number[]>();
   season = 1;
   lastNow = 0;
 
-  private constructor(engine: Engine, logPath: string) {
+  private constructor(engine: Engine, logPath: string, options: Options) {
     this.engine = engine;
     this.logPath = logPath;
+    this.sources = options.sources ?? [testPosts];
+    this.judgeModel = options.judgeModel;
   }
 
   /** Start the engine and replay the saved events, so the game is where it was. */
-  static async open(dataDir: string, binary: string): Promise<Game> {
+  static async open(dataDir: string, binary: string, options: Options = {}): Promise<Game> {
     mkdirSync(dataDir, { recursive: true });
-    const game = new Game(new Engine(binary), join(dataDir, "events.jsonl"));
+    const game = new Game(new Engine(binary), join(dataDir, "events.jsonl"), options);
     if (existsSync(game.logPath)) {
       for (const line of readFileSync(game.logPath, "utf8").split("\n")) {
         if (!line.trim()) continue;
-        const result = await game.apply(JSON.parse(line) as Event, true);
+        const result = await game.apply(await game.upgrade(JSON.parse(line)), true);
         if (!result.ok) throw new Error(`replay failed at: ${line} (${result.error})`);
       }
     }
@@ -78,7 +92,7 @@ export class Game {
     return token === undefined ? undefined : this.byToken.get(token);
   }
 
-  // ---- what players and the timer can do ----
+  // ---- what players, admins and the timer can do ----
 
   signup(name: string): Promise<Result> {
     const clean = name.trim().slice(0, 24);
@@ -87,17 +101,39 @@ export class Game {
     return this.apply({ t: "signup", name: clean, token: randomBytes(24).toString("hex") });
   }
 
-  submit(player: number, fixtureId: string, now: number): Promise<Result> {
-    const fixture = fixtures.find((f) => f.id === fixtureId);
-    if (!fixture) return Promise.resolve(refuse("No such post."));
+  /** A player submits a link. Every rule of the plan is checked here, in order, before a market opens. */
+  async submit(player: number, link: string, now: number): Promise<Result> {
     const recent = (this.attempts.get(player) ?? []).filter((t) => t > now - 3600);
-    if (recent.length >= MAX_SUBMISSIONS_PER_HOUR) return Promise.resolve(refuse("You can submit 3 posts an hour. Try again later."));
+    if (recent.length >= MAX_SUBMISSIONS_PER_HOUR) return refuse("You can submit 3 posts an hour. Try again later.");
     this.attempts.set(player, [...recent, now]);
-    if (this.markets.some((m) => !m.closed && m.fixture.id === fixtureId)) return Promise.resolve(refuse("That post already has a market."));
-    if (this.markets.filter((m) => !m.closed).length >= MAX_LIVE_MARKETS) return Promise.resolve(refuse("20 markets are live. Wait for one to close."));
-    // Fake posts carry a fixed verdict; real posts will go through `judge()` (judge.ts) once there are any.
-    if (!opens(fixture.verdict)) return Promise.resolve(refuse(refusalText(fixture.verdict)));
-    return this.apply({ t: "submit", player, fixture: fixtureId, now });
+
+    let found: { source: PostSource; post: NonNullable<Awaited<ReturnType<PostSource["lookup"]>>> } | undefined;
+    for (const source of this.sources) {
+      const post = await source.lookup(link.trim().slice(0, 300)).catch(() => undefined);
+      if (post) {
+        found = { source, post };
+        break;
+      }
+    }
+    if (!found) return refuse("That link is not a post we can read.");
+    const { source, post } = found;
+
+    if (this.blocked.has(post.author.id)) return refuse("Posts from that account cannot be submitted.");
+    if (post.author.followers < MIN_FOLLOWERS) return refuse("Only posts from accounts with at least 100,000 followers.");
+    if (post.isReply) return refuse("Replies cannot be submitted, only top-level posts.");
+    if (post.ageSeconds > MAX_POST_AGE) return refuse("That post is more than 2 hours old.");
+    if (this.markets.some((m) => !m.closed && m.source === source.name && m.postId === post.id)) return refuse("That post already has a market.");
+    if (this.markets.filter((m) => !m.closed).length >= MAX_LIVE_MARKETS) return refuse("20 markets are live. Wait for one to close.");
+
+    const fixed = source.verdictFor?.(post.id);
+    if (!fixed && !this.judgeModel) return refuse("The judge is not connected yet, so real posts cannot open markets.");
+    const verdict = fixed ?? (await judge(post.text, this.judgeModel as Model));
+    if (!opens(verdict)) return refuse(refusalText(verdict));
+
+    const counters = await source.counters(post.id, 0).catch(() => undefined);
+    if (!counters) return refuse("That post's numbers cannot be read right now. Try again.");
+    const info: MarketInfo = { source: source.name, postId: post.id, ticker: post.ticker, label: post.label, data: post.data, author: post.author.handle, authorId: post.author.id, vagueness: verdict.vagueness };
+    return this.apply({ t: "open", player, now, info, counters });
   }
 
   fund(player: number, market: number, amount: number, now: number): Promise<Result> {
@@ -113,13 +149,28 @@ export class Game {
   trade(player: number, market: number, size: number, now: number): Promise<Result> {
     return this.apply({ t: "trade", player, market, size, now });
   }
-  /** Feed every live market a reading, liquidate, and close what has ended. */
-  tick(now: number): Promise<Result> {
-    return this.apply({ t: "tick", now });
+
+  /** Read every live market's post, then feed the readings, liquidate, and close what has ended. */
+  async tick(now: number): Promise<Result> {
+    const readings: Array<[number, Counters]> = [];
+    for (const [k, meta] of this.markets.entries()) {
+      if (meta.closed || now >= meta.closesAt) continue;
+      const source = this.sources.find((s) => s.name === meta.source);
+      const counters = await source?.counters(meta.postId, now - meta.openedAt).catch(() => undefined);
+      // A reading that cannot be had is skipped: the market keeps its last heat. Nothing is invented.
+      if (counters) readings.push([k, counters]);
+    }
+    return this.apply({ t: "tick", now, readings });
   }
+
   /** An admin takes a market down. Everyone is paid what their seat is worth at that moment. */
   remove(market: number, now: number): Promise<Result> {
     return this.apply({ t: "remove", market, now });
+  }
+  /** An admin stops an account's posts from being submitted. Its live markets are not touched. */
+  block(author: string): Promise<Result> {
+    const id = author.trim().slice(0, 100);
+    return id ? this.apply({ t: "block", author: id }) : Promise.resolve(refuse("Which account?"));
   }
   reset(): Promise<Result> {
     return this.apply({ t: "reset" });
@@ -132,9 +183,10 @@ export class Game {
     const engineMarkets = state.markets as Array<Record<string, unknown>>;
     const markets = this.markets.map((meta, k) => ({
       ...(engineMarkets[k] ?? {}),
-      label: meta.fixture.label,
-      fixture: meta.fixture.id,
-      data: meta.fixture.source,
+      ticker: meta.ticker,
+      label: meta.label,
+      data: meta.data,
+      author: meta.author,
       spotter: this.players[meta.spotter]?.name,
       vagueness: meta.vagueness,
       removed: meta.removed,
@@ -144,6 +196,7 @@ export class Game {
     }));
     const leaderboard = (state.leaderboard as Array<{ player: number; worth: unknown }>).map((row) => ({ ...row, name: this.players[row.player]?.name }));
     const wallets = state.wallets as unknown[];
+    const live = (source: string, link: string) => this.markets.some((m) => !m.closed && m.source === source && `${source}:${m.postId}` === link);
     return {
       now: at,
       season: this.season,
@@ -151,8 +204,33 @@ export class Game {
       markets,
       leaderboard,
       me: player === undefined ? null : { player, name: this.players[player]?.name, wallet: wallets[player] },
-      posts: fixtures.map((f) => ({ id: f.id, label: f.label, data: f.source, live: this.markets.some((m) => !m.closed && m.fixture.id === f.id) })),
+      posts: this.sources.flatMap((s) => (s.list?.() ?? []).map((p) => ({ ...p, live: live(s.name, p.link) }))),
+      // Whether a player can paste a link to a real post: needs a source beyond the test posts, and a judge.
+      real_posts: this.sources.some((s) => !s.list) && this.judgeModel !== undefined,
     };
+  }
+
+  /** Logs written before posts and readings were stored in events only ever held test posts, whose numbers
+   *  can be recomputed. Turn those two old event shapes into the current ones. */
+  private async upgrade(raw: Record<string, unknown>): Promise<Event> {
+    if (raw.t === "submit") {
+      const post = await testPosts.lookup(`test:${raw.fixture}`);
+      const counters = post && (await testPosts.counters(post.id, 0));
+      if (!post || !counters) throw new Error(`replay: unknown test post ${String(raw.fixture)}`);
+      const info: MarketInfo = { source: "test", postId: post.id, ticker: post.ticker, label: post.label, data: post.data, author: post.author.handle, authorId: post.author.id, vagueness: testPosts.verdictFor?.(post.id)?.vagueness ?? 0 };
+      return { t: "open", player: raw.player as number, now: raw.now as number, info, counters };
+    }
+    if (raw.t === "tick" && raw.readings === undefined) {
+      const now = Math.max(raw.now as number, this.lastNow);
+      const readings: Array<[number, Counters]> = [];
+      for (const [k, meta] of this.markets.entries()) {
+        if (meta.closed || now >= meta.closesAt) continue;
+        const counters = await testPosts.counters(meta.postId, now - meta.openedAt);
+        if (counters) readings.push([k, counters]);
+      }
+      return { t: "tick", now: raw.now as number, readings };
+    }
+    return raw as Event;
   }
 
   // ---- one path for every change, live or replayed ----
@@ -181,26 +259,23 @@ export class Game {
         this.byToken.set(event.token, reply.player as number);
         return { ok: true, player: reply.player, name: event.name, token: event.token };
       }
-      case "submit": {
-        const fixture = fixtures.find((f) => f.id === event.fixture);
-        if (!fixture) return refuse("No such post.");
+      case "open": {
         const now = this.at(event.now);
-        const reply = await this.engine.send({ cmd: "open_market", now, spotter: event.player, ...countersAt(fixture, 0) });
+        const reply = await this.engine.send({ cmd: "open_market", now, spotter: event.player, ...event.counters });
         if (!reply.ok) return Game.pass(reply);
         const state = await this.engine.send({ cmd: "state", now });
         const opened = (state.markets as Array<Record<string, unknown>>)[reply.market as number];
         this.markets.push({
-          fixture,
+          ...event.info,
           spotter: event.player,
           openedAt: opened.opened_at as number,
           closesAt: opened.closes_at as number,
-          vagueness: fixture.verdict.vagueness,
           closed: false,
           removed: false,
           finalHeat: null,
           history: [{ now, heat: reply.heat }],
         });
-        return { ok: true, market: reply.market, heat: reply.heat };
+        return { ok: true, market: reply.market, heat: reply.heat, vagueness: event.info.vagueness };
       }
       case "fund":
       case "defund":
@@ -213,21 +288,22 @@ export class Game {
         const now = this.at(event.now);
         const liquidated: Array<{ market: number; players: unknown }> = [];
         const closed: number[] = [];
+        for (const [k, counters] of event.readings) {
+          const meta = this.markets[k];
+          if (!meta || meta.closed) continue;
+          const reading = await this.engine.send({ cmd: "record", market: k, now, ...counters });
+          if (reading.ok) meta.history.push({ now, heat: reading.heat });
+          const sweep = await this.engine.send({ cmd: "liquidate", market: k, now });
+          if (sweep.ok && (sweep.liquidated as unknown[]).length > 0) liquidated.push({ market: k, players: sweep.liquidated });
+        }
         for (const [k, meta] of this.markets.entries()) {
-          if (meta.closed) continue;
-          if (now < meta.closesAt) {
-            const reading = await this.engine.send({ cmd: "record", market: k, now, ...countersAt(meta.fixture, now - meta.openedAt) });
-            if (reading.ok) meta.history.push({ now, heat: reading.heat });
-            const sweep = await this.engine.send({ cmd: "liquidate", market: k, now });
-            if (sweep.ok && (sweep.liquidated as unknown[]).length > 0) liquidated.push({ market: k, players: sweep.liquidated });
-          } else {
-            const end = await this.engine.send({ cmd: "close_market", market: k, now });
-            if (end.ok) {
-              meta.closed = true;
-              meta.finalHeat = end.final_heat;
-              meta.history.push({ now: meta.closesAt, heat: end.final_heat });
-              closed.push(k);
-            }
+          if (meta.closed || now < meta.closesAt) continue;
+          const end = await this.engine.send({ cmd: "close_market", market: k, now });
+          if (end.ok) {
+            meta.closed = true;
+            meta.finalHeat = end.final_heat;
+            meta.history.push({ now: meta.closesAt, heat: end.final_heat });
+            closed.push(k);
           }
         }
         return { ok: true, now, liquidated, closed };
@@ -244,6 +320,9 @@ export class Game {
         meta.history.push({ now, heat: reply.settled_at });
         return { ok: true, market: event.market, settled_at: reply.settled_at };
       }
+      case "block":
+        this.blocked.add(event.author);
+        return { ok: true, blocked: event.author };
       case "reset": {
         const reply = await this.engine.send({ cmd: "season_reset" });
         if (!reply.ok) return refuse("A season can only end when every market is closed.");

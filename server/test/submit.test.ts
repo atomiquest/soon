@@ -1,7 +1,7 @@
 // The rules for submitting a real post, with a stand-in source of posts and a stand-in judge model.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { defaultBinary } from "../src/engine.ts";
@@ -130,21 +130,19 @@ test("without a judge, real posts cannot open markets, and the app does not offe
   assert.equal(((await game.submit(ada, "test:slow-burn", 20)) as any).ok, true, "test posts still work");
 });
 
-test("a game saved before posts were stored in the log still opens", async (t) => {
+test("a game saved under older rules is set aside, not replayed", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "soon-"));
   writeFileSync(join(dir, "events.jsonl"), [
     { t: "signup", name: "ada", token: "tok" },
     { t: "submit", player: 0, fixture: "slow-burn", now: 100 },
     { t: "tick", now: 1900 },
-    { t: "fund", player: 0, market: 0, amount: 500000000, now: 2000 },
-    { t: "tick", now: 3700 },
   ].map((e) => JSON.stringify(e)).join("\n") + "\n");
   const game = await Game.open(dir, binary);
   t.after(() => game.stop());
-  const seen = (await game.view(3700, 0)) as any;
-  assert.equal(seen.markets[0].ticker, "SLOW-BURN");
-  assert.equal(seen.markets[0].history.length, 3);
-  assert.ok(seen.markets[0].history[2].heat > seen.markets[0].history[0].heat);
-  assert.equal(seen.markets[0].seats[0].capital, 500000000);
-  assert.equal(seen.me.wallet, 9750000000);
+  const seen = (await game.view(0)) as any;
+  assert.equal(seen.markets.length, 0);
+  assert.equal(seen.leaderboard.length, 0);
+  const files = readdirSync(dir);
+  assert.ok(files.some((f) => f.startsWith("events.before-rules-")), "the old log is kept");
+  assert.equal(readFileSync(join(dir, "events.jsonl"), "utf8").trim(), JSON.stringify({ t: "rules", v: 2 }));
 });

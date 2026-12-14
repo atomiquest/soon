@@ -69,9 +69,14 @@ For the first 6 hours "new" means everything since the market opened. When peopl
 heat falls, so shorting is a real bet. There is no account weighting and no bot filtering: with play money
 nobody is paid to fake it. If someone does it for leaderboard points, an admin removes the market.
 
+**Opening heat.** A market does not start at the floor. Its first heat is the buzz the post already has when
+it is submitted (the post started at zero, some minutes ago). Decided 2026-12-14 after testing: a market that
+opened at 1.0 and jumped at its first reading let the first trader turn 10,000 into millions.
+
 **Trading.** Every player starts a season with 10,000 play USDC. Long or short any live market, up to 5x
 leverage, 2x in a market's first hour. The counterparty is always the house: one LP account with a large play
-balance, quoting the current heat plus or minus a 0.5% spread. Positions below maintenance margin are
+balance, quoting the current heat, moved by how one-sided the players are (50,000 of net notional moves the price by
+100%), plus or minus a 0.5% spread. The house has no margin to keep: it is the mint. Positions below maintenance margin are
 liquidated at the current heat.
 
 **Ending.** A market closes 12 hours after it opens. (The first plan said 48. By then nearly every post has

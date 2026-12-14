@@ -12,7 +12,7 @@ Written in Lean 4. Status: **v0, research code. Not audited. Do not use with rea
 | `Soon/EngineFixed.lean` | The same engine on Percolator's widths: `u64` prices, `u128` capital, `i128` PnL and positions, with its bounds on price, position, vault and margin. A value that does not fit is an error, never a wrapped number. | 29 theorems, checked by Lean |
 | `Soon/Limbs.lean` | 128-bit arithmetic on two 64-bit words, the form lean-svm can compile. So far: unsigned add and subtract with overflow reported, compare, min; signed (two's complement) add, subtract, negate, sign test, compare, absolute value; multiply, divide by 1,000,000 and the mark PnL. | 55 theorems, checked by Lean; and `LimbsProgram.lean`, a test program that runs them, compared with Rust's `u128` and `i128` in LiteSVM on 7,201 cases per operation (`scripts/limbs-test.sh`) |
 | `Soon/Heat.lean` | Heat market rules: init (once), post, confirm (×2), deny (÷5), delist, the status words the chain stores, and the leverage caps (5x, 2x for the first hour). | 9 theorems, checked by Lean |
-| `Soon/Lite.lean` | The rules of S👀N lite, the play-money game ([docs/lite-v1.md](docs/lite-v1.md)): heat from a post's counters, the 12-hour market, the house quote, trading and closing against the engine, the spotter bonus and the season reset. | 34 theorems, checked by Lean |
+| `Soon/Lite.lean` | The rules of S👀N lite, the play-money game ([docs/lite-v1.md](docs/lite-v1.md)): heat from a post's counters, the 12-hour market, the house quote, trading and closing against the engine, the spotter bonus and the season reset. | 39 theorems, checked by Lean |
 | `Soon/Game.lean` | The whole game: a wallet per player, one engine per market, moving money in and out, liquidation by house takeover, closing a market and paying out, season reset. | 35 theorems, checked by Lean |
 | `SoonEngine.lean` | `soon-engine`: the game as a process. One JSON command per line in, one JSON reply per line out. It only calls the functions in `Soon/`. | Tested: a scripted game in `tests/engine/` (48 replies), run by `scripts/engine-test.sh` |
 | `server/` | The lite game server (TypeScript, no dependencies): stub sign-in, HTTP API, fake posts with made-up engagement, a timer that feeds readings, the submission rules, an event log it replays on restart. It passes engine numbers through and computes none. | Tested: one end-to-end test against the real binary (`npm test` in `server/`) |
@@ -97,8 +97,12 @@ replies + new reposts over the last 6 hours (since the market opened, if it is y
   keeps its readings in the order this needs (a counter X reports lower than before is stored as unchanged).
 - `closed_is_final`: 12 hours after opening, a market takes no reading and no trade, and its heat is the last
   heat whatever the time.
-- `halfSpread_exact`, `quote_house_edge`: the house quote is heat ± 0.5% with no rounding, and the spread is
-  never in the player's favor.
+- `mid_round_trip`, `quote_round_trip`: the house's price is heat moved by how one-sided the players are, plus
+  or minus 0.5% of heat. Buying and selling back the same size at the same heat happens at the same mid, so a
+  round trip only loses the two spreads. `mid_mono`: the more the players hold, the more the next unit costs.
+  `tradeHouse_inv`: a trade against the house keeps the balance sheet exact. The earlier `quote_house_edge`
+  (the house never loses on execution) no longer holds and was removed on purpose: with a price that follows
+  demand, the house can sell below heat when players are net short.
 - `tradeAt_inv`, `closeAt_inv`, `closePosition_inv`, `paySpotter_inv`, `seasonReset_inv`: trading, closing a
   position at the last heat, the 250 spotter bonus and the season reset each keep the balance sheet exact.
 - `closeAt_flat`: a closed position leaves no position and no debt. `seasonReset_balances`: after a reset
@@ -194,6 +198,12 @@ inlining its key comparison past 4 uses and the prover knows only the inlined fo
   It has no clock and no storage: the server supplies `now` and replays accepted commands to restore a game.
 - Lite, margin is isolated per market: a player moves money from a wallet into a market and gets it back when
   the market closes (or earlier, free capital only). There is no shared margin across markets.
+- Lite, heat is still predictable: it measures growth over the last 6 hours, so it climbs for hours while that
+  window fills. A bot that goes long the moment a market opens and holds 6 hours turns 10,250 into about 24,000
+  on the slow-burn test post and 84,000 on the spike (before the opening-heat and price-impact changes it was
+  9 to 22 million). The price impact lets competing players take that edge from each other; it does not remove
+  it for the first one. The fix is to measure pace, not accumulated growth; that is a change to the formula
+  and its proofs, tracked as its own issue.
 - Lite, the house is the mint: each table's LP is created with 1,000,000 play USDC and what it ends with is
   burned. `Conserved` accounts for that; nothing limits how much the house can lose.
 - Lite, `takeOver` is not from Percolator: a liquidated position moves to the house LP at the current heat.

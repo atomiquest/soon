@@ -93,7 +93,8 @@ def step (g : Game) (j : Json) : Except String (Game × Json) := do
     return (g', ok g' [("player", toJson g.wallets.length)])
   | "open_market" =>
     let now ← nat j "now"
-    return step1 (openTable g now (← counters j) (← nat j "spotter"))
+    let age := (j.getObjValAs? Nat "age").toOption.getD 0
+    return step1 (openTable g now age (← counters j) (← nat j "spotter"))
       (fun g' => [("market", toJson g.tables.length), ("heat", toJson ((g'.tables[g.tables.length]?.map
         (heatAt ·.market now)).getD 0))])
   | "record" =>
@@ -114,7 +115,7 @@ def step (g : Game) (j : Json) : Except String (Game × Json) := do
       (fun g' => [("wallet", toJson (g'.wallets[p]?.getD 0)), ("seat", seatJson g' now p k)])
   | "trade" =>
     let now ← nat j "now"; let p ← nat j "player"; let k ← nat j "market"; let size ← int j "size"
-    let price := (g.tables[k]?.map (fun t => quote (heatAt t.market now) size)).getD 0
+    let price := (g.tables[k]?.map (fun t => quote (heatAt t.market now) (playersNet t.engine 0) size)).getD 0
     return step1 (tradeG g now p k size)
       (fun g' => [("price", toJson price), ("seat", seatJson g' now p k)])
   | "liquidate" =>

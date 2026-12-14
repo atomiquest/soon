@@ -3,7 +3,7 @@
 //
 // This file never computes a price, a balance, a margin or a payout. Every such number comes from an engine
 // reply and is passed on unchanged. The only arithmetic here is on time.
-import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import { randomBytes } from "node:crypto";
 import { Engine } from "./engine.ts";
@@ -13,6 +13,10 @@ import { judge, opens, refusalText } from "./judge.ts";
 import type { Model } from "./judge.ts";
 import { testPosts } from "./sources.ts";
 import type { PostSource } from "./sources.ts";
+
+/** Bump whenever a change to the Lean rules, the test posts or the events would make an old game replay
+ *  differently. An older saved game is then set aside instead of replayed. */
+export const RULES_VERSION = 2;
 
 export const MAX_LIVE_MARKETS = 20;
 export const MAX_SUBMISSIONS_PER_HOUR = 3;
@@ -25,7 +29,7 @@ type MarketInfo = { source: string; postId: string; ticker: string; label: strin
 // counters are stored in the event, so a replay never asks a source again.
 type Event =
   | { t: "signup"; name: string; token: string }
-  | { t: "open"; player: number; now: number; info: MarketInfo; counters: Counters }
+  | { t: "open"; player: number; now: number; age: number; info: MarketInfo; counters: Counters }
   | { t: "fund" | "defund"; player: number; market: number; amount: number; now: number }
   | { t: "cashout"; player: number; market: number; now: number }
   | { t: "trade"; player: number; market: number; size: number; now: number }
@@ -74,13 +78,23 @@ export class Game {
   static async open(dataDir: string, binary: string, options: Options = {}): Promise<Game> {
     mkdirSync(dataDir, { recursive: true });
     const game = new Game(new Engine(binary), join(dataDir, "events.jsonl"), options);
+    const header = JSON.stringify({ t: "rules", v: RULES_VERSION });
     if (existsSync(game.logPath)) {
-      for (const line of readFileSync(game.logPath, "utf8").split("\n")) {
-        if (!line.trim()) continue;
-        const result = await game.apply(await game.upgrade(JSON.parse(line)), true);
-        if (!result.ok) throw new Error(`replay failed at: ${line} (${result.error})`);
+      const lines = readFileSync(game.logPath, "utf8").split("\n").filter((l) => l.trim());
+      if (lines[0] !== header) {
+        // A game is restored by replaying its events through the rules. When the rules change, an old game
+        // would come out different, or stop halfway. Keep the old log aside and start a new game.
+        const aside = join(dataDir, `events.before-rules-${RULES_VERSION}.${Date.now()}.jsonl`);
+        renameSync(game.logPath, aside);
+        console.warn(`The saved game was played under older rules. It is kept at ${aside}; a new game starts.`);
+      } else {
+        for (const line of lines.slice(1)) {
+          const result = await game.apply(JSON.parse(line) as Event, true);
+          if (!result.ok) throw new Error(`replay failed at: ${line} (${result.error})`);
+        }
       }
     }
+    if (!existsSync(game.logPath)) appendFileSync(game.logPath, header + "\n");
     return game;
   }
 
@@ -133,7 +147,7 @@ export class Game {
     const counters = await source.counters(post.id, 0).catch(() => undefined);
     if (!counters) return refuse("That post's numbers cannot be read right now. Try again.");
     const info: MarketInfo = { source: source.name, postId: post.id, ticker: post.ticker, label: post.label, data: post.data, author: post.author.handle, authorId: post.author.id, vagueness: verdict.vagueness };
-    return this.apply({ t: "open", player, now, info, counters });
+    return this.apply({ t: "open", player, now, age: post.ageSeconds, info, counters });
   }
 
   fund(player: number, market: number, amount: number, now: number): Promise<Result> {
@@ -210,29 +224,6 @@ export class Game {
     };
   }
 
-  /** Logs written before posts and readings were stored in events only ever held test posts, whose numbers
-   *  can be recomputed. Turn those two old event shapes into the current ones. */
-  private async upgrade(raw: Record<string, unknown>): Promise<Event> {
-    if (raw.t === "submit") {
-      const post = await testPosts.lookup(`test:${raw.fixture}`);
-      const counters = post && (await testPosts.counters(post.id, 0));
-      if (!post || !counters) throw new Error(`replay: unknown test post ${String(raw.fixture)}`);
-      const info: MarketInfo = { source: "test", postId: post.id, ticker: post.ticker, label: post.label, data: post.data, author: post.author.handle, authorId: post.author.id, vagueness: testPosts.verdictFor?.(post.id)?.vagueness ?? 0 };
-      return { t: "open", player: raw.player as number, now: raw.now as number, info, counters };
-    }
-    if (raw.t === "tick" && raw.readings === undefined) {
-      const now = Math.max(raw.now as number, this.lastNow);
-      const readings: Array<[number, Counters]> = [];
-      for (const [k, meta] of this.markets.entries()) {
-        if (meta.closed || now >= meta.closesAt) continue;
-        const counters = await testPosts.counters(meta.postId, now - meta.openedAt);
-        if (counters) readings.push([k, counters]);
-      }
-      return { t: "tick", now: raw.now as number, readings };
-    }
-    return raw as Event;
-  }
-
   // ---- one path for every change, live or replayed ----
 
   private async apply(event: Event, replaying = false): Promise<Result> {
@@ -261,7 +252,7 @@ export class Game {
       }
       case "open": {
         const now = this.at(event.now);
-        const reply = await this.engine.send({ cmd: "open_market", now, spotter: event.player, ...event.counters });
+        const reply = await this.engine.send({ cmd: "open_market", now, age: event.age, spotter: event.player, ...event.counters });
         if (!reply.ok) return Game.pass(reply);
         const state = await this.engine.send({ cmd: "state", now });
         const opened = (state.markets as Array<Record<string, unknown>>)[reply.market as number];

@@ -51,7 +51,7 @@ test("a game from sign-up to payout, with every number taken from the engine", a
   assert.equal((await call("POST", "/api/submit", { link: "test:spike" }, bob.token)).status, 400, "one market per post");
 
   // Past the first hour (2x cap) so 5x is allowed. Bob shorts hard just before the spike; Ada goes long.
-  now = 2 * 3600;
+  now = 4500;
   await game.tick(now);
   assert.equal((await call("POST", "/api/fund", { market: 0, amount: 1000 * USDC }, bob.token)).status, 200);
   assert.equal((await call("POST", "/api/fund", { market: 0, amount: 1000 * USDC }, ada.token)).status, 200);
@@ -64,7 +64,7 @@ test("a game from sign-up to payout, with every number taken from the engine", a
   assert.equal((await call("POST", "/api/trade", { market: 0, size: units * 100 }, ada.token)).status, 400, "over the leverage cap");
 
   // The spike arrives; the timer's tick records it and liquidates Bob.
-  now = 3 * 3600;
+  now = 2 * 3600;
   const tick = (await game.tick(now)) as Record<string, any>;
   assert.deepEqual(tick.liquidated, [{ market: 0, players: [1] }]);
 

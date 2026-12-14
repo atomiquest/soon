@@ -78,9 +78,11 @@ replies + new reposts over the last 6 hours (since the market opened, if it is y
 - Lite, one market per engine: an engine account holds one position at one mark, so `Soon/Lite.lean` states
   its rules for one market and one `Engine`. The plan has up to 20 live markets and one balance per player;
   how a player's balance spans markets is not designed or proven.
-- Lite, rules not in Lean yet: one market per post, at most 20 live markets, a post under 2 hours old, the
-  listed accounts, admin removal, the leaderboard order, and a maintenance margin number (the plan names
-  none). `paySpotter` pays the bonus; nothing in Lean stops it being paid twice for one market.
+- Lite, rules not in Lean yet: who may be posted about (100,000 followers, the blocklist), the judge that
+  decides whether a post is a rumor or vague, one market per post, at most 20 live markets, a post under 2
+  hours old, 3 submissions per player per hour, admin removal, the one-week season and the leaderboard order,
+  and a maintenance margin number (the plan names none). `paySpotter` pays the bonus; nothing in Lean stops
+  it being paid twice for one market or for a post that did not open one.
 - Lite, `closeAt` is not from Percolator: it is `liquidate`'s close-out without the margin test. A profit it
   realizes stays in `pnl`, which `withdraw` never pays out (no PnL warmup is ported); for play money only the
   account's value matters.

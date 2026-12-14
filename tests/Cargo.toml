@@ -3,6 +3,8 @@ name = "soon-tests"
 version = "0.1.0"
 edition = "2021"
 publish = false
+# `lsk test` runs `cargo run` with no --bin: that is the heat oracle's tests (src/main.rs).
+default-run = "soon-tests"
 
 [dependencies]
 litesvm = "0.18.2"

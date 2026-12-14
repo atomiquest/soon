@@ -5,10 +5,11 @@ import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { defaultBinary } from "../src/engine.ts";
 import { Game } from "../src/game.ts";
 import { serve } from "../src/http.ts";
 
-const binary = process.env.SOON_ENGINE ?? new URL("../../.lake/build/bin/soon-engine", import.meta.url).pathname;
+const binary = process.env.SOON_ENGINE ?? defaultBinary();
 const USDC = 1_000_000;
 
 test("a game from sign-up to payout, with every number taken from the engine", async () => {

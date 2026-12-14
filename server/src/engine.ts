@@ -1,10 +1,17 @@
 // The only door to the game's numbers: the soon-engine process (see docs/engine-protocol.md).
 // One JSON command per line in, one JSON reply per line out, strictly in order.
 import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 
 export type Reply = { ok: boolean; error?: string; conserved?: boolean; [key: string]: unknown };
 export type Command = { cmd: string; [key: string]: unknown };
+
+/** Where `lake build soon-engine` puts the binary, on any platform (Windows adds .exe). */
+export function defaultBinary(): string {
+  const name = process.platform === "win32" ? "soon-engine.exe" : "soon-engine";
+  return fileURLToPath(new URL(`../../.lake/build/bin/${name}`, import.meta.url));
+}
 
 export class Engine {
   private proc: ChildProcessWithoutNullStreams;

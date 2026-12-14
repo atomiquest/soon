@@ -159,6 +159,15 @@ short. Open it in a second browser profile to play against someone. The same act
 and sizes are whole millionths.
 It is play money and the engagement data is made up (`server/src/fixtures.ts` says which totals were observed).
 
+## Try it in the browser (GitHub Codespaces)
+
+On the repository page: Code, Codespaces, "Create codespace on main". The first start installs Lean and builds
+the engine, which takes several minutes. Then the game starts in a terminal and opens in a preview tab. To give
+someone else the address, open the Ports tab, right-click port 8787, set Port Visibility to Public and copy the
+address. Anyone with that address can play while the codespace is running; it stops when idle.
+
+This setup (`.devcontainer/`) has not been run in a real codespace yet.
+
 ## Credits
 
 See `NOTICE`.

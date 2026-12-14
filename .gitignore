@@ -2,3 +2,6 @@
 build/
 target/
 keys/
+
+# Game data written when running in a codespace
+.soon-data/

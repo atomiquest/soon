@@ -1,0 +1,53 @@
+# S👀N: notes for Claude Code
+
+S👀N is a perp market on rumors. A market's price is a rumor's heat index: how loud X is about one vague post.
+Everything is written in Lean 4. Read `README.md` first: it says what exists, what each theorem means and what is
+not built or not proven.
+
+Status: v0 research code. Not audited. Never describe it as safe for real funds.
+
+## Layout
+
+- `Soon/Engine.lean`: the risk engine, a port of the core of Percolator
+  (https://github.com/aeyakovenko/percolator, Rust, Apache-2.0). Pure Lean with proofs. Unbounded `Nat`/`Int` for
+  now, so it is a model and does not yet run on chain.
+- `Soon/Heat.lean`: heat market rules (post, confirm ×2, deny ÷5, delist) and leverage caps. Pure Lean with proofs.
+- `Program.lean`: the on-chain program, compiled to sBPF by lean-svm through lean-solana-kit
+  (https://github.com/Lean-Client/lean-solana-kit, pinned in `lakefile.toml`). Today it is only the heat oracle.
+- `tests/`: LiteSVM tests (Rust) that run the compiled `build/soon.so`.
+
+## Build and check
+
+Needs Lean 4.36.0 (elan reads `lean-toolchain`), Rust 1.97.1+, Node 18+, and a clone of lean-solana-kit with its
+`bin/` on `PATH` for `lsk`.
+
+    lake build      # checks every proof; must pass with no `sorry`
+    lsk build       # build/soon.so
+    lsk test        # LiteSVM tests
+    lsk prove       # axioms of Program.lean's theorems, then the bytecode-matches-source proof
+
+`lsk prove`'s bytecode proof has not finished yet on a small machine (stopped after 9 minutes on 2 cores, 7 GB).
+Until it prints `bytecode: PROVEN`, say the build is tested, not proven to match its source.
+
+## Rules
+
+1. **No change to `Soon/` without its proof.** A new engine operation ships with its `_inv` theorem (it keeps
+   `Inv`). No `sorry`, no `axiom`, no `native_decide`. Every theorem must rest only on `propext`,
+   `Classical.choice` and `Quot.sound`; check with `#print axioms`.
+2. **Port from Percolator, do not invent.** When adding engine behavior, read the matching Rust in Percolator
+   first and keep its semantics (rounding direction included). If you deviate, say why in the doc comment.
+3. **Weakening a theorem is a design decision, not a fix.** If a proof will not go through, do not loosen the
+   statement, add a hypothesis or delete the theorem to get a green build. Stop and report what fails.
+4. **Every on-chain instruction gets LiteSVM tests**, including the refusals (wrong signer, wrong owner, settled
+   market, overflow).
+5. **Keep `README.md` honest.** When something gets built or proven, move it out of "What is not proven or not
+   built". When you add something unproven, add it there.
+6. **Keep `NOTICE` current** when porting more of Percolator or taking code from the kit.
+7. **No real funds, no mainnet, no real keys.** Devnet and LiteSVM only. `keys/` is gitignored; keep it that way.
+8. Work on a branch per issue and open a pull request. Do not push to `main`.
+
+## Working from the roadmap
+
+The roadmap is the repo's GitHub issues, labeled `roadmap`, numbered in the order to do them. Each has a "Done
+when" list: the pull request is ready when every item on it is true and `lake build` and `lsk test` pass. If an
+issue turns out to be wrong or too big, say so in the issue instead of quietly doing something else.

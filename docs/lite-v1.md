@@ -57,7 +57,7 @@ liquidated at the current heat.
 **Ending.** A market closes 48 hours after it opens. Open positions are closed at the last heat. No confirm,
 no deny, no disputes in v1.
 
-**Seasons.** A season is two weeks. The leaderboard ranks players by account value at the end, then everyone
+**Seasons.** A season is one week. The leaderboard ranks players by account value at the end, then everyone
 resets to 10,000.
 
 ## How it is built

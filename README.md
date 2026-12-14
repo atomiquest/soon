@@ -139,6 +139,14 @@ Needs Lean 4.36.0 (elan), Rust for tests, and a clone of lean-solana-kit for `ls
     lake build soon-engine
     cd server && SOON_SPEED=360 npm start     # a 48-hour market lasts 8 minutes
 
+On Windows, in PowerShell (the binary is `.lake\build\bin\soon-engine.exe`; the server finds it):
+
+    lake build soon-engine
+    cd server
+    $env:SOON_SPEED = "360"; npm start
+
+`scripts/engine-test.sh` and `lsk` are shell scripts: on Windows run them from Git Bash.
+
 Then open `http://localhost:8787`: pick a name, submit one of the test posts, put money in and go long or
 short. Open it in a second browser profile to play against someone. The same actions are available as an API:
 `POST /api/signup {"name"}` gives a token; `GET /api/state`; `POST /api/submit {"post"}`,

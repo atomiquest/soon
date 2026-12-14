@@ -11,6 +11,8 @@ Status: v0 research code. Not audited. Never describe it as safe for real funds.
 - `Soon/Engine.lean`: the risk engine, a port of the core of Percolator
   (https://github.com/aeyakovenko/percolator, Rust, Apache-2.0). Pure Lean with proofs. Unbounded `Nat`/`Int` for
   now, so it is a model and does not yet run on chain.
+- `Soon/EngineFixed.lean`: the engine on Percolator's widths (u64, u128, i128) with overflow as an error; each
+  operation is proven to refine the one in `Soon/Engine.lean`. Not yet compilable by lean-svm (no u64 limbs).
 - `Soon/Heat.lean`: heat market rules (post, confirm ×2, deny ÷5, delist) and leverage caps. Pure Lean with proofs.
 - `Soon/Lite.lean`: the rules of S👀N lite (`docs/lite-v1.md`): heat from counters, market lifetime, house quote,
   spotter bonus, season reset. Pure Lean with proofs, on top of the engine.

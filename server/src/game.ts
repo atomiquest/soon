@@ -64,6 +64,8 @@ export class Game {
   private markets: MarketMeta[] = [];
   private blocked = new Set<string>();
   private attempts = new Map<number, number[]>();
+  /** What happened to each player while they were not looking. Rebuilt from the log on restart. */
+  private notices = new Map<number, Array<{ now: number; text: string }>>();
   season = 1;
   lastNow = 0;
 
@@ -201,6 +203,7 @@ export class Game {
       label: meta.label,
       data: meta.data,
       author: meta.author,
+      author_id: meta.authorId,
       spotter: this.players[meta.spotter]?.name,
       vagueness: meta.vagueness,
       removed: meta.removed,
@@ -217,11 +220,24 @@ export class Game {
       play_money: true,
       markets,
       leaderboard,
-      me: player === undefined ? null : { player, name: this.players[player]?.name, wallet: wallets[player] },
+      me: player === undefined ? null : { player, name: this.players[player]?.name, wallet: wallets[player], notices: (this.notices.get(player) ?? []).slice().reverse() },
       posts: this.sources.flatMap((s) => (s.list?.() ?? []).map((p) => ({ ...p, live: live(s.name, p.link) }))),
       // Whether a player can paste a link to a real post: needs a source beyond the test posts, and a judge.
       real_posts: this.sources.some((s) => !s.list) && this.judgeModel !== undefined,
     };
+  }
+
+  private tell(player: number, now: number, text: string): void {
+    const list = this.notices.get(player) ?? [];
+    list.push({ now, text });
+    this.notices.set(player, list.slice(-20));
+  }
+
+  /** Everyone with a seat at a market, from the engine's own state. */
+  private async seated(market: number, now: number): Promise<number[]> {
+    const state = await this.engine.send({ cmd: "state", now });
+    const seats = ((state.markets as Array<Record<string, unknown>>)[market]?.seats as Array<{ player: number }>) ?? [];
+    return seats.map((s) => s.player);
   }
 
   // ---- one path for every change, live or replayed ----
@@ -266,6 +282,7 @@ export class Game {
           finalHeat: null,
           history: [{ now, heat: reply.heat }],
         });
+        this.tell(event.player, now, `You opened $SOON-${event.info.ticker}. Spotter bonus paid.`);
         return { ok: true, market: reply.market, heat: reply.heat, vagueness: event.info.vagueness };
       }
       case "fund":
@@ -285,12 +302,17 @@ export class Game {
           const reading = await this.engine.send({ cmd: "record", market: k, now, ...counters });
           if (reading.ok) meta.history.push({ now, heat: reading.heat });
           const sweep = await this.engine.send({ cmd: "liquidate", market: k, now });
-          if (sweep.ok && (sweep.liquidated as unknown[]).length > 0) liquidated.push({ market: k, players: sweep.liquidated });
+          if (sweep.ok && (sweep.liquidated as number[]).length > 0) {
+            liquidated.push({ market: k, players: sweep.liquidated });
+            for (const p of sweep.liquidated as number[]) this.tell(p, now, `Liquidated in $SOON-${meta.ticker}: the heat moved against you past your margin.`);
+          }
         }
         for (const [k, meta] of this.markets.entries()) {
           if (meta.closed || now < meta.closesAt) continue;
+          const players = await this.seated(k, now);
           const end = await this.engine.send({ cmd: "close_market", market: k, now });
           if (end.ok) {
+            for (const p of players) this.tell(p, now, `$SOON-${meta.ticker} closed. What you had there is back in your wallet.`);
             meta.closed = true;
             meta.finalHeat = end.final_heat;
             meta.history.push({ now: meta.closesAt, heat: end.final_heat });
@@ -303,8 +325,10 @@ export class Game {
         const meta = this.markets[event.market];
         if (!meta || meta.closed) return refuse("That market is not live.");
         const now = this.at(event.now);
+        const players = await this.seated(event.market, now);
         const reply = await this.engine.send({ cmd: "void_market", market: event.market, now });
         if (!reply.ok) return Game.pass(reply);
+        for (const p of players) this.tell(p, now, `$SOON-${meta.ticker} was removed. What you had there is back in your wallet.`);
         meta.closed = true;
         meta.removed = true;
         meta.finalHeat = reply.settled_at;
@@ -318,6 +342,7 @@ export class Game {
         const reply = await this.engine.send({ cmd: "season_reset" });
         if (!reply.ok) return refuse("A season can only end when every market is closed.");
         this.markets = [];
+        this.notices.clear();
         this.season += 1;
         return { ok: true, season: this.season };
       }

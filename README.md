@@ -260,6 +260,16 @@ short. Open it in a second browser profile to play against someone. The same act
 and sizes are whole millionths.
 It is play money and the engagement data is made up (`server/src/fixtures.ts` says which totals were observed).
 
+## Running it for other people
+
+- **Notices.** Each player sees what happened to them while they were away: liquidated, a market closed or was
+  removed. Notices are rebuilt from the saved game on restart.
+- **Admin.** Start the server with `SOON_ADMIN=<a long random key>`. Add `#admin` to the game's address and
+  enter the key to remove a live market, block an account from being submitted, or end the season. The same
+  actions are `POST /api/admin/remove`, `/api/admin/block` and `/api/admin/reset` with the key as the bearer
+  token. Without `SOON_ADMIN` the admin routes are off. In a codespace a key is generated for each run and
+  printed in the terminal.
+
 ## Try it in the browser (GitHub Codespaces)
 
 On the repository page: Code, Codespaces, "Create codespace on main". The first start installs Lean and builds

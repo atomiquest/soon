@@ -67,6 +67,9 @@ test("a game from sign-up to payout, with every number taken from the engine", a
   now = 2 * 3600;
   const tick = (await game.tick(now)) as Record<string, any>;
   assert.deepEqual(tick.liquidated, [{ market: 0, players: [1] }]);
+  const bobSees = (await call("GET", "/api/state", undefined, bob.token)).body;
+  assert.match(bobSees.me.notices[0].text, /Liquidated in \$SOON-SPIKE/);
+  assert.equal((await call("GET", "/api/state", undefined, ada.token)).body.me.notices.some((n: any) => /Liquidated/.test(n.text)), false, "notices are per player");
 
   // What the API shows is exactly what the engine says: no number is recomputed on the way.
   const shown = (await call("GET", "/api/state", undefined, ada.token)).body;
@@ -100,6 +103,7 @@ test("a game from sign-up to payout, with every number taken from the engine", a
   assert.deepEqual(replayed.leaderboard, after.leaderboard);
   assert.deepEqual((replayed.markets as any[])[0].history, after.markets[0].history);
   assert.deepEqual(replayed.me, after.me);
+  assert.match(after.me.notices[0].text, /\$SOON-SPIKE closed/);
 
   // An admin can take a market down while it is live; it settles at the heat of that moment, once.
   assert.equal((await call("POST", "/api/submit", { link: "test:slow-burn" }, bob.token)).body.market, 1);

@@ -273,7 +273,7 @@ test("with a moderator, a player's post waits; the moderator corrects the number
   const bob = ((await game.signup("bob")) as any).player as number;
   const post = (n: number, over: Record<string, unknown> = {}) => ({ link: `https://x.com/BigAccount/status/186800000000000000${n}`, counters: { replies: 30, reposts: 8, quotes: 2 }, minutesOld: 20, bigAccount: true, ...over }) as any;
 
-  const sent = (await game.submitOwn(ada, post(1, { text: "big things coming" }), 1000)) as any;
+  const sent = (await game.submitOwn(ada, post(1, { text: "big things coming", counters: { replies: NaN, reposts: 5e9, quotes: -1 }, minutesOld: 9999 }), 1000)) as any;
   assert.deepEqual(sent, { ok: true, pending: true });
   assert.equal(((await game.view(1000, ada)) as any).markets.length, 0, "nothing opens before the moderator decides");
   assert.equal(((await game.view(1000, ada)) as any).me.waiting.length, 1);
@@ -285,23 +285,32 @@ test("with a moderator, a player's post waits; the moderator corrects the number
   assert.equal(((await game.submitOwn(bob, post(3), 1300)) as any).pending, true, "no text: not judged, still goes to the moderator");
   const q = (game.queue(1900) as any).queue;
   assert.equal(q.length, 3);
-  assert.deepEqual([q[0].by, q[0].advice.qualifies, q[0].advice.vagueness, q[0].minutes_old], ["ada", true, 85, 35]);
+  assert.deepEqual([q[0].by, q[0].advice.qualifies, q[0].advice.vagueness, q[0].sent_minutes_ago, q[0].counters], ["ada", true, 85, 15, undefined]);
   assert.equal(q[1].advice.qualifies, false);
   assert.equal(q[2].advice, null);
 
-  const opened = (await game.approve(q[0].id, { replies: 400, reposts: 90, quotes: 30 }, 1900)) as any;
+  const seenByMod = { counters: { replies: 400, reposts: 90, quotes: 30 }, minutesOld: 35 };
+  assert.match((await game.approve(q[0].id, { ...seenByMod, minutesOld: 121 }, 1900) as any).error, /more than 2 hours old/);
+  assert.match((await game.approve(q[0].id, { counters: { replies: NaN, reposts: 0, quotes: 0 }, minutesOld: 5 }, 1900) as any).error, /whole numbers/);
+  const opened = (await game.approve(q[0].id, seenByMod, 1900)) as any;
   assert.equal(opened.ok, true);
   const plain = await Game.open(mkdtempSync(join(tmpdir(), "soon-")), binary, { manualPosts: true });
   t.after(() => plain.stop());
   const p = ((await plain.signup("ada")) as any).player as number;
   const same = (await plain.submitOwn(p, post(1, { counters: { replies: 400, reposts: 90, quotes: 30 }, minutesOld: 35 }), 1900)) as any;
-  assert.equal(opened.heat, same.heat, "it opens with the moderator's numbers and the post's age at approval");
+  assert.equal(opened.heat, same.heat, "it opens with the numbers and the age the moderator entered, not the player's");
   const seen = (await game.view(1900, ada)) as any;
   assert.equal(seen.markets[0].spotter, "ada");
   assert.equal(seen.markets[0].vagueness, 85);
   assert.equal(seen.markets[0].text, "big things coming");
   assert.match(seen.me.notices[0].text, /moderator approved/);
-  assert.match((await game.approve(q[0].id, undefined, 1950) as any).error, /not waiting/);
+  assert.match((await game.approve(q[0].id, seenByMod, 1950) as any).error, /not waiting/);
+
+  // Only the moderator updates the numbers of a live market.
+  assert.match((await game.report(bob, 0, { replies: 9000, reposts: 9000, quotes: 9000 }, 1960) as any).error, /Only the moderator/);
+  const up = (await game.moderatorReport(0, { replies: 900, reposts: 200, quotes: 60 }, 1970)) as any;
+  assert.ok(up.ok && up.heat > opened.heat);
+  assert.equal(((await game.view(1970, ada)) as any).markets[0].history.at(-1).by, "the moderator");
 
   assert.equal((await game.reject(q[1].id, 2000)).ok, true);
   assert.match(((await game.view(2000, bob)) as any).me.notices[0].text, /did not approve/);
@@ -311,7 +320,24 @@ test("with a moderator, a player's post waits; the moderator corrects the number
   const again = await Game.open(dir, binary, { manualPosts: true, moderated: true, judgeModel: model });
   t.after(() => again.stop());
   assert.deepEqual(again.queue(2000), game.queue(2000));
-  assert.equal(((await again.view(2000, ada)) as any).markets.length, 1);
+  assert.deepEqual(((await again.view(2000, ada)) as any).markets[0].history, ((await game.view(2000, ada)) as any).markets[0].history);
   assert.equal((game.queue(1300 + 6 * 3600) as any).queue.length, 0);
-  assert.match((await game.approve(q[2].id, undefined, 1300 + 6 * 3600) as any).error, /not waiting/);
+  assert.match((await game.approve(q[2].id, seenByMod, 1300 + 6 * 3600) as any).error, /not waiting/);
+});
+
+test("only real x.com post links get through, and the moderator's link is rebuilt, never the pasted text", async (t) => {
+  const game = await Game.open(mkdtempSync(join(tmpdir(), "soon-")), binary, { manualPosts: true, moderated: true });
+  t.after(() => game.stop());
+  const tail = "/a/status/1868000000000000001";
+  const bad = ["https://x.com.evil.io", "https://xx.com", "https://evil.io/x.com", "https://x.com@evil.io", "https://evil.io/?u=https://x.com", "http://x.com", "https://x.co", "https://х.com", "javascript:alert(1)//x.com", " https://t.co"].map((h) => h + tail);
+  bad.push("https://x.com/a/status/1868000000000000001@evil.io", "https://x.com/i/redirect?url=https://evil.io", "https://x.com/a");
+  let now = 0;
+  for (const link of bad) {
+    const p = ((await game.signup(`p${now}`)) as any).player as number;
+    assert.match((await game.submitOwn(p, { link, counters: { replies: 0, reposts: 0, quotes: 0 }, minutesOld: 0, bigAccount: true }, now++) as any).error, /link to a post on X/, link);
+  }
+  assert.equal((game.queue(now) as any).queue.length, 0);
+  const p = ((await game.signup("ada")) as any).player as number;
+  assert.equal(((await game.submitOwn(p, { link: "https://twitter.com/a/status/1868000000000000001/photo/1?ref=https://evil.io#x", counters: { replies: 0, reposts: 0, quotes: 0 }, minutesOld: 0, bigAccount: true }, now)) as any).pending, true);
+  assert.equal((game.queue(now) as any).queue[0].link, "https://x.com/a/status/1868000000000000001");
 });

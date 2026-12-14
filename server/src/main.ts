@@ -40,7 +40,7 @@ setInterval(() => void game.tick(clock()).catch((e) => console.error("tick faile
 serve(game, clock, process.env.SOON_ADMIN).listen(port, () => {
   console.log(`S👀N lite (play money) on http://localhost:${port}  speed x${speed}`);
   console.log(x && modelFromEnv() ? "Real posts: on (X and the judge are configured)." : `Real posts: off (${x ? "" : "no X token"}${!x && !modelFromEnv() ? ", " : ""}${modelFromEnv() ? "" : "no judge"}). Test posts only.`);
-  console.log(!manualPosts ? "Adding your own posts is off (SOON_OWN_POSTS=0)." : moderated ? `Players can send in posts; each waits for you to approve it on the #admin page.${modelFromEnv() ? " The judge advises on the text." : " No judge key, so no AI advice."}` : "Players can add their own posts and type in the numbers. Nobody approves them (no admin key, or SOON_MODERATE=0).");
+  console.log(!manualPosts ? "Adding your own posts is off (SOON_OWN_POSTS=0)." : moderated ? `Players can send in posts; each waits for you on the #admin page, where you enter its numbers and approve it. Only you update numbers.${modelFromEnv() ? " The judge advises on the text." : " No judge key, so no AI advice."}` : "Players can add their own posts and type in the numbers. Nobody approves them (no admin key, or SOON_MODERATE=0).");
   if (manualPosts && speed !== 1) console.warn("With posts added by players, time should be real: set SOON_SPEED=1.");
   if (x && speed !== 1) console.warn("Real posts are read in real time; SOON_SPEED should be 1.");
 });

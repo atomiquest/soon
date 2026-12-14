@@ -35,3 +35,14 @@ not json
 {"cmd":"void_market","market":0,"now":207000}
 {"cmd":"trade","now":207000,"player":0,"market":0,"size":-4000000}
 {"cmd":"state","now":207000}
+{"cmd":"season_reset"}
+{"cmd":"open_market","now":300000,"spotter":0,"replies":0,"reposts":0,"quotes":0}
+{"cmd":"record","market":0,"now":301800,"replies":30,"reposts":1,"quotes":0}
+{"cmd":"fund","now":305000,"player":1,"market":0,"amount":1000000000}
+{"cmd":"trade","now":305000,"player":1,"market":0,"size":3000000}
+{"cmd":"cash_out","now":305000,"player":1,"market":0}
+{"cmd":"record","market":0,"now":307000,"replies":90,"reposts":25,"quotes":4}
+{"cmd":"trade","now":307000,"player":1,"market":0,"size":-3000000}
+{"cmd":"cash_out","now":307000,"player":1,"market":0}
+{"cmd":"cash_out","now":307000,"player":0,"market":0}
+{"cmd":"state","now":307000}

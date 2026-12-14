@@ -27,6 +27,7 @@ the state. It must always be `true`; treat `false` as a fatal bug.
 | `record` | `market`, `now`, `replies`, `reposts`, `quotes` | `heat`. Refused after the close, or if `now` is before the last reading. |
 | `fund` | `now`, `player`, `market`, `amount` | `wallet`, `seat`. Moves money from the wallet into the market. |
 | `defund` | `now`, `player`, `market`, `amount` | `wallet`, `seat`. Free capital only; the seat must stay above initial margin. |
+| `cash_out` | `now`, `player`, `market` | `wallet`, `seat`. Only with no open position: pays any loss from the seat, adds any profit, and moves the whole balance to the wallet. |
 | `trade` | `now`, `player`, `market`, `size` | `price` (the house quote: heat ± 0.5%), `seat`. Refused if the market is closed or margin is short. |
 | `liquidate` | `market`, `now` | `liquidated`: the players whose seats were under maintenance margin. Call after every `record`. |
 | `close_market` | `market`, `now` | `final_heat`, `wallets`. Only at or after `closes_at`. Closes every position at the last heat and pays every player. |

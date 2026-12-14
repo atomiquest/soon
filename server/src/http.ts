@@ -74,6 +74,7 @@ export function serve(game: Game, clock: () => number, adminKey?: string): Serve
         if (amount === undefined || amount === 0) return send(400, { ok: false, error: "Amount must be a positive whole number of millionths." });
         return done(await (route.endsWith("/fund") ? game.fund(player, market, amount, clock()) : game.defund(player, market, amount, clock())));
       }
+      if (route === "POST /api/cashout") return done(await game.cashOut(player, market, clock()));
       if (route === "POST /api/trade") {
         const size = wholeNumber(body.size, true);
         if (size === undefined || size === 0) return send(400, { ok: false, error: "Size must be a nonzero whole number of millionths." });

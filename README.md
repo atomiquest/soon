@@ -150,7 +150,9 @@ On Windows, in PowerShell (the binary is `.lake\build\bin\soon-engine.exe`; the 
     cd server
     $env:SOON_SPEED = "360"; npm start
 
-`scripts/engine-test.sh` and `lsk` are shell scripts: on Windows run them from Git Bash.
+Stop the server before rebuilding: Windows will not replace `soon-engine.exe` while it runs, and `lake build`
+fails with "operation not permitted (error code: 4048)". `scripts/engine-test.sh` and `lsk` are shell scripts:
+on Windows run them from Git Bash.
 
 Then open `http://localhost:8787`: pick a name, submit one of the test posts, put money in and go long or
 short. Open it in a second browser profile to play against someone. The same actions are available as an API:

@@ -15,7 +15,23 @@ design (insiders, bots, oracle trust, regulation) comes back the moment real mon
 ## Rules
 
 **The list.** 5 to 10 accounts, chosen by hand: project accounts and public figures who post about their own
-projects. No private individuals. **Decide:** the list: [YOUR LIST].
+projects. No private individuals.
+
+Proposed by the owner on 2026-12-14. Handles are as given and have not been checked against X; the X reader
+(issue L5) must pin each account by its numeric ID, not its handle.
+
+| Handle | Who | Status |
+|---|---|---|
+| `@sama` | Sam Altman, OpenAI | on the list |
+| `@elonmusk` | Elon Musk | on the list; political posts fall under the off-limits topics and get removed |
+| `@saylor` | Michael Saylor, Strategy | on the list |
+| `@cz_binance` | Changpeng Zhao, Binance founder | on the list |
+| `@eastdakota` | Matthew Prince, Cloudflare | on the list |
+| `@DarioAmodei` | Dario Amodei, Anthropic | on the list; posts rarely |
+| `@finkd` | Mark Zuckerberg, Meta | on the list; posts on X very rarely, so few markets |
+| `@mert` | Meant to be Mert Mumtaz, Helius | **confirm the handle**: sources found give his handle as `0xMert` |
+| `@therealchaseeb` | Not identified | **confirm who this is** |
+| `@clavicular` | Meant to be the streamer Clavicular | **not added**: his handle in sources is `@Clavicular0`, he does not post about a project, and he is in criminal proceedings, an off-limits topic |
 
 **Opening a market.** Any player can submit a link to a post from a listed account that is under 2 hours old.
 One market per post, at most 20 markets live at once. The first to submit gets a spotter bonus of 250 play

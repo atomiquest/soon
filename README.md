@@ -245,7 +245,8 @@ Needs Lean 4.36.0 (elan), Rust for tests, and a clone of lean-solana-kit for `ls
 ## Play it locally
 
     lake build soon-engine
-    cd server && SOON_SPEED=90 npm start      # a 12-hour market lasts 8 minutes
+    cd server && npm start                    # real time, to play on posts you add yourself
+    cd server && SOON_SPEED=90 npm start      # or a quick demo: a 12-hour market on a test post lasts 8 minutes
 
 On Windows, in PowerShell (the binary is `.lake\build\bin\soon-engine.exe`; the server finds it):
 
@@ -271,6 +272,12 @@ It is play money and the engagement data is made up (`server/src/fixtures.ts` sa
 - **Seasons.** A season is one week of game time. When the week is up no new market opens; once the last
   market has closed, the season ends by itself: the top three are recorded and shown, everyone goes back to
   10,000, and the next season starts. An admin can also end a season early when no market is live.
+- **Posts added by players (on by default).** No API and no keys: a player pastes a link to a post on X, types
+  in its replies, reposts and quotes and how many minutes old it is, and confirms it is from a big public
+  account. Any player can update the numbers later; a counter never goes down; the last updater's name is
+  shown. Everything is the players' word, so wrong numbers are handled by people: an admin removes the market
+  or blocks the account. The follower count cannot be checked this way. Run in real time (`SOON_SPEED=1`).
+  Turn it off with `SOON_OWN_POSTS=0`.
 - **Real posts.** Set `SOON_X_BEARER` (an X API bearer token; optionally `SOON_X_DAILY_READS`, default 2000)
   and the judge's `SOON_JUDGE_KEY`, `SOON_JUDGE_MODEL`, `SOON_JUDGE_API_VERSION`, and run at `SOON_SPEED=1`.
   The web app then shows a box to paste a link to a post. Neither the X source nor the judge has been run

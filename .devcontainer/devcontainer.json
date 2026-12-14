@@ -1,5 +1,5 @@
 {
-  "name": "S👀N lite (play money, fake heat)",
+  "name": "S👀N lite (play money)",
   "image": "mcr.microsoft.com/devcontainers/javascript-node:22",
   "postCreateCommand": "bash .devcontainer/setup.sh",
   "postAttachCommand": "bash .devcontainer/start.sh",

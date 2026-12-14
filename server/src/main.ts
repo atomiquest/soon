@@ -1,21 +1,26 @@
-// Run the S👀N lite server with fake heat.
+// Run the S👀N lite server.
 //   SOON_ENGINE  path to the soon-engine binary   (default ../.lake/build/bin/soon-engine, .exe on Windows)
 //   SOON_DATA    where the event log is kept       (default ./data)
 //   SOON_PORT    HTTP port                         (default 8787)
 //   SOON_SPEED   game seconds per real second      (default 1; 90 makes a 12-hour market last 8 minutes)
-//   SOON_ADMIN   key for POST /api/admin/reset     (default: admin routes off)
+//   SOON_ADMIN   key for the admin routes           (default: admin routes off)
+//   SOON_X_BEARER, SOON_X_DAILY_READS             real posts from X (see xsource.ts)
+//   SOON_JUDGE_KEY, SOON_JUDGE_MODEL, SOON_JUDGE_API_VERSION   the judge (see judge.ts)
 import { defaultBinary } from "./engine.ts";
 import { Game } from "./game.ts";
 import { modelFromEnv } from "./judge.ts";
+import { testPosts } from "./sources.ts";
+import { xFromEnv } from "./xsource.ts";
 import { serve } from "./http.ts";
 
 const binary = process.env.SOON_ENGINE ?? defaultBinary();
 const speed = Math.max(1, Number(process.env.SOON_SPEED ?? 1));
 const port = Number(process.env.SOON_PORT ?? 8787);
 
-// The judge is connected only if its three variables are set (see judge.ts). There is no source of real posts
-// yet (issue L5), so for now it has nothing to judge.
-const game = await Game.open(process.env.SOON_DATA ?? "data", binary, { judgeModel: modelFromEnv() });
+// Real posts need two things from the environment: an X bearer token (xsource.ts) and the judge's three
+// variables (judge.ts). With either missing, the game runs on the test posts alone.
+const x = xFromEnv();
+const game = await Game.open(process.env.SOON_DATA ?? "data", binary, { sources: x ? [testPosts, x] : [testPosts], judgeModel: modelFromEnv() });
 
 // The game clock never goes backwards: after a restart it continues from the last recorded time.
 const base = game.lastNow;
@@ -26,5 +31,7 @@ const READING_EVERY = 1800; // game seconds between readings: 30 minutes
 setInterval(() => void game.tick(clock()).catch((e) => console.error("tick failed:", e)), (READING_EVERY / speed) * 1000);
 
 serve(game, clock, process.env.SOON_ADMIN).listen(port, () => {
-  console.log(`S👀N lite (play money, fake heat) on http://localhost:${port}  speed x${speed}`);
+  console.log(`S👀N lite (play money) on http://localhost:${port}  speed x${speed}`);
+  console.log(x && modelFromEnv() ? "Real posts: on (X and the judge are configured)." : `Real posts: off (${x ? "" : "no X token"}${!x && !modelFromEnv() ? ", " : ""}${modelFromEnv() ? "" : "no judge"}). Test posts only.`);
+  if (x && speed !== 1) console.warn("Real posts are read in real time; SOON_SPEED should be 1.");
 });

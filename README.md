@@ -171,8 +171,12 @@ inlining its key comparison past 4 uses and the prover knows only the inlined fo
   `Program.lean` follows `Soon/Heat.lean`: the two state the same rules separately.
 - No playable game yet. `docs/lite-v1.md` is the plan for the first one (play money, off chain). Its rules are
   in `Soon/Lite.lean` and `Soon/Game.lean` and run in the `soon-engine` binary, and `server/` plays them over
-  HTTP with fake heat, with a web app at `/` (`server/public/index.html`). The X reader is not built, so the
-  only posts are six made-up ones.
+  HTTP, with a web app at `/` (`server/public/index.html`). Until an X token and a judge key are set, the only
+  posts are six made-up ones.
+- The X source (`server/src/xsource.ts`) has never been run against the real API. It is written from X's
+  documentation for `GET /2/tweets/{id}` and tested against responses of that documented shape, with no network.
+  It reads through the official API only, counts every read against a daily budget, and gives no reading on any
+  error or rate limit. The first real run needs `SOON_X_BEARER` and may show differences.
 - Real posts are one piece away. The server takes posts from "sources" (`server/src/sources.ts`); the test posts
   are one, and X will be another, needing only `lookup` (the post behind a link) and `counters`. Everything
   after that is built and tested with a stand-in source: the follower minimum, top-level only, the 2-hour age
@@ -238,7 +242,7 @@ Needs Lean 4.36.0 (elan), Rust for tests, and a clone of lean-solana-kit for `ls
     lsk build           # build/soon.so
     lsk test            # the 29 LiteSVM tests (needs rustc 1.97.1+; with 1.97.0 add --ignore-rust-version to cargo)
 
-## Play it locally (fake heat)
+## Play it locally
 
     lake build soon-engine
     cd server && SOON_SPEED=90 npm start      # a 12-hour market lasts 8 minutes
@@ -267,6 +271,10 @@ It is play money and the engagement data is made up (`server/src/fixtures.ts` sa
 - **Seasons.** A season is one week of game time. When the week is up no new market opens; once the last
   market has closed, the season ends by itself: the top three are recorded and shown, everyone goes back to
   10,000, and the next season starts. An admin can also end a season early when no market is live.
+- **Real posts.** Set `SOON_X_BEARER` (an X API bearer token; optionally `SOON_X_DAILY_READS`, default 2000)
+  and the judge's `SOON_JUDGE_KEY`, `SOON_JUDGE_MODEL`, `SOON_JUDGE_API_VERSION`, and run at `SOON_SPEED=1`.
+  The web app then shows a box to paste a link to a post. Neither the X source nor the judge has been run
+  against the real services yet. Keep the keys in the environment; never commit them.
 - **Admin.** Start the server with `SOON_ADMIN=<a long random key>`. Add `#admin` to the game's address and
   enter the key to remove a live market, block an account from being submitted, or end the season. The same
   actions are `POST /api/admin/remove`, `/api/admin/block` and `/api/admin/reset` with the key as the bearer

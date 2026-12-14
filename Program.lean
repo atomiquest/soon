@@ -24,6 +24,19 @@ Instruction data: a u64 tag and a u64 value, little-endian.
 `init` is refused unless all 48 bytes are zero, so a market is initialized once. Every other instruction is
 refused unless the market is live, so a settled market never changes again. The rules are
 the ones `Soon/Heat.lean` states and proves in pure Lean.
+
+## Written so that `lsk prove` can check the build
+
+The kit's prover shows that `build/soon.so` does what `entrypoint` says. Three things here are shaped for it:
+
+- The four instructions on a live market share one `guard` (`live`), instead of each running its own. lean-svm
+  inlines its 32-byte key comparison only while a program uses it at most 4 times, and the prover knows the
+  comparison only inlined. With a `guard` per instruction it was used 9 times; now 3. `post`, `confirm`,
+  `deny` and `delist` are still defined, each as `guard` and then its own step, and `live_post` and the three
+  theorems after it show `live` is exactly them. An unknown tag is still refused before any other check.
+- `confirm` doubles with lean-svm's `checkedAdd64 h h` and not the kit's `checkedMul64 h 2`, and `init` stores
+  the authority with `storeKey`, a local copy of the kit's `copyKey` (`storeKey_eq`): the prover does not look
+  inside those two kit helpers.
 -/
 
 namespace Program
@@ -42,26 +55,53 @@ is this program's and is still live. -/
   let st ← AccountView.readDataU64 market 40
   SolanaM.require (st == 1) Err.invalidAccountData
 
+/-- What `confirm` does once `guard` has passed: double the heat (refused if it does not fit) and settle. -/
+@[inline] def confirmStep (market : AccountView) : SolanaM Unit := do
+  let h ← AccountView.readDataU64 market 32
+  let d ← checkedAdd64 h h
+  AccountView.writeDataU64 market 32 d
+  AccountView.writeDataU64 market 40 2
+
+/-- What `deny` does once `guard` has passed: cut the heat to a fifth and settle. -/
+@[inline] def denyStep (market : AccountView) : SolanaM Unit := do
+  let h ← AccountView.readDataU64 market 32
+  AccountView.writeDataU64 market 32 (h / 5)
+  AccountView.writeDataU64 market 40 3
+
 @[inline] def post (market oracle : AccountView) (progId : Ptr) (heat : UInt64) : SolanaM Unit := do
   guard market oracle progId
   AccountView.writeDataU64 market 32 heat
 
 @[inline] def confirm (market oracle : AccountView) (progId : Ptr) : SolanaM Unit := do
   guard market oracle progId
-  let h ← AccountView.readDataU64 market 32
-  let d ← checkedMul64 h 2
-  AccountView.writeDataU64 market 32 d
-  AccountView.writeDataU64 market 40 2
+  confirmStep market
 
 @[inline] def deny (market oracle : AccountView) (progId : Ptr) : SolanaM Unit := do
   guard market oracle progId
-  let h ← AccountView.readDataU64 market 32
-  AccountView.writeDataU64 market 32 (h / 5)
-  AccountView.writeDataU64 market 40 3
+  denyStep market
 
 @[inline] def delist (market oracle : AccountView) (progId : Ptr) : SolanaM Unit := do
   guard market oracle progId
   AccountView.writeDataU64 market 40 4
+
+/-- The four instructions on a live market, with the checks they share run once. `tag` is 0 to 3. -/
+@[inline] def live (market oracle : AccountView) (progId : Ptr) (tag value : UInt64) : SolanaM Unit := do
+  guard market oracle progId
+  if tag == 0 then AccountView.writeDataU64 market 32 value
+  else if tag == 1 then confirmStep market
+  else if tag == 2 then denyStep market
+  else AccountView.writeDataU64 market 40 4
+
+/-- The kit's `copyKey`, written out here (see the note at the top of this file). -/
+@[inline] def storeKey (dst src : Ptr) : SolanaM Unit := do
+  let w0 ← rawLoadU64 src
+  let w1 ← rawLoadU64 (src + 8)
+  let w2 ← rawLoadU64 (src + 16)
+  let w3 ← rawLoadU64 (src + 24)
+  rawStoreU64 dst w0
+  rawStoreU64 (dst + 8) w1
+  rawStoreU64 (dst + 16) w2
+  rawStoreU64 (dst + 24) w3
 
 /-- Create the market: the account is this program's, its 48 bytes are all zero, and whoever signs becomes
 its oracle authority. The market is then live at heat 0 (the heat word is already zero, so it is not
@@ -84,7 +124,7 @@ written). Any initialized market has a nonzero status word, so a second `init` i
   SolanaM.require (h == 0) Err.accountAlreadyInitialized
   let st ← AccountView.readDataU64 market 40
   SolanaM.require (st == 0) Err.accountAlreadyInitialized
-  copyKey (market + 88) (AccountView.keyPtr oracle)
+  storeKey (market + 88) (AccountView.keyPtr oracle)
   AccountView.writeDataU64 market 40 1
 
 def entrypoint (input : Ptr) : SolanaM Unit := do
@@ -92,12 +132,10 @@ def entrypoint (input : Ptr) : SolanaM Unit := do
   SolanaM.require (ix.len == 16) Err.invalidInstructionData
   let tag ← loadU64 ix.ptr 0
   let value ← loadU64 ix.ptr 8
-  if tag == 0 then post market oracle progId value
-  else if tag == 1 then confirm market oracle progId
-  else if tag == 2 then deny market oracle progId
-  else if tag == 3 then delist market oracle progId
-  else if tag == 4 then init market oracle progId
-  else SolanaM.require false Err.invalidInstructionData
+  if tag == 4 then init market oracle progId
+  else do
+    SolanaM.require (tag < 4) Err.invalidInstructionData
+    live market oracle progId tag value
 
 /-! ## Proofs
 
@@ -105,6 +143,19 @@ When `post` succeeds: the oracle signed, the oracle is the authority the market 
 program's, the market was live, the stored heat is exactly the posted value, and no other byte of memory
 changed. The one assumption is where the loader put the market: its heat word does not wrap past the end of
 memory. -/
+
+theorem storeKey_eq : storeKey = copyKey := rfl
+
+/-- `live` with tag 0, 1, 2 and 3 is `post`, `confirm`, `deny` and `delist`: sharing the guard changed how the
+program is written, not what an instruction does. -/
+theorem live_post (market oracle : AccountView) (progId : Ptr) (v : UInt64) :
+    live market oracle progId 0 v = post market oracle progId v := rfl
+theorem live_confirm (market oracle : AccountView) (progId : Ptr) (v : UInt64) :
+    live market oracle progId 1 v = confirm market oracle progId := rfl
+theorem live_deny (market oracle : AccountView) (progId : Ptr) (v : UInt64) :
+    live market oracle progId 2 v = deny market oracle progId := rfl
+theorem live_delist (market oracle : AccountView) (progId : Ptr) (v : UInt64) :
+    live market oracle progId 3 v = delist market oracle progId := rfl
 
 def heat (s : SvmState) (market : AccountView) : UInt64 := s.readU64 (market + 120)
 def status (s : SvmState) (market : AccountView) : UInt64 := s.readU64 (market + 128)
@@ -163,6 +214,7 @@ theorem init_ok {market oracle : AccountView} {progId : Ptr} {s s' : SvmState} {
   have h := load64_ok h
   obtain ⟨_, s1, h1, h⟩ := bind_ok h; obtain ⟨z5, hs⟩ := require_ok h1; rw [hs] at h
   obtain ⟨_, s1, h1, h⟩ := bind_ok h
+  rw [storeKey_eq] at h1
   obtain ⟨hk, hout, _⟩ := copyKey_ok (by addr_omega) h1
   have e : market + (ABI.accDataOffset + 40) = market + 128 := rfl
   simp only [AccountView.writeDataU64, rawStoreU64, e] at h

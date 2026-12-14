@@ -2,3 +2,5 @@
 build/
 target/
 keys/
+# written by `lsk prove` from build/soon.so
+Proof/

@@ -36,8 +36,11 @@ Needs Lean 4.36.0 (elan reads `lean-toolchain`), Rust 1.97.1+, Node 18+, and a c
     lsk test        # LiteSVM tests
     lsk prove       # axioms of Program.lean's theorems, then the bytecode-matches-source proof
 
-`lsk prove`'s bytecode proof has not finished yet on a small machine (stopped after 9 minutes on 2 cores, 7 GB).
-Until it prints `bytecode: PROVEN`, say the build is tested, not proven to match its source.
+`lsk prove` prints `bytecode: PROVEN` for the program as of 2026-12-14 (2.5 minutes, 2.6 GB). It is not run
+automatically: after any change to `Program.lean`, run it again, and until it prints `bytecode: PROVEN` for
+that change, say the build is tested, not proven to match its source. Keep `pubkeyEq` (through `requireOwner`,
+`requireKey`) to at most 4 uses and avoid `Kit.copyKey` and `Kit.checkedMul64` in `Program.lean`: the prover
+cannot handle more (see the header of `Program.lean`).
 
 ## Rules
 

@@ -1,4 +1,4 @@
-// The limb arithmetic of Soon/Limbs.lean, compiled by lean-svm (LimbsProgram.lean), against Rust's own u128:
+// The limb arithmetic of Soon/Limbs.lean, compiled by lean-svm (LimbsProgram.lean), against Rust's own u128 and i128:
 //   cargo run --release --manifest-path tests/Cargo.toml --bin limbs -- build/limbs.so
 use {
     litesvm::LiteSVM,
@@ -22,11 +22,23 @@ fn expect(tag: u64, a: u128, b: u128) -> (u64, u64, u64) {
         3 => (0, 0, (a <= b) as u64),
         4 => words(a.min(b), 1),
         5 => (0, 0, (a == 0) as u64),
+        // The same words read as signed.
+        6 => opt((a as i128).checked_add(b as i128).map(|v| v as u128)),
+        7 => opt((a as i128).checked_sub(b as i128).map(|v| v as u128)),
+        8 => opt((a as i128).checked_neg().map(|v| v as u128)),
+        9 => opt((a as i128).checked_abs().map(|v| v as u128)),
+        10 => words((a as i128).unsigned_abs(), 1),
+        11 => (0, 0, ((a as i128) < (b as i128)) as u64),
+        12 => (0, 0, ((a as i128) <= (b as i128)) as u64),
+        13 => (0, 0, ((a as i128) < 0) as u64),
+        14 => opt(i128::try_from(a).ok().map(|v| v as u128)),
+        15 => opt(u128::try_from(a as i128).ok()),
         _ => unreachable!(),
     }
 }
 
-const NAMES: [&str; 6] = ["add?", "sub?", "lt", "le", "min", "isZero"];
+const NAMES: [&str; 16] = ["add?", "sub?", "lt", "le", "min", "isZero", "signed add?", "signed sub?", "neg?", "abs?",
+    "natAbs", "signed lt", "signed le", "isNeg", "ofW?", "toW?"];
 
 fn main() {
     let so = std::env::args().nth(1).expect("usage: limbs <limbs.so>");
@@ -58,7 +70,7 @@ fn main() {
     }
 
     let mut pass = true;
-    for tag in 0..6u64 {
+    for tag in 0..NAMES.len() as u64 {
         let mut bad = 0u32;
         for &(a, b) in &cases {
             let mut data = tag.to_le_bytes().to_vec();
@@ -75,7 +87,7 @@ fn main() {
                 bad += 1;
             }
         }
-        println!("{} {} agrees with u128 on {} cases", if bad == 0 { "ok  " } else { "FAIL" }, NAMES[tag as usize], cases.len());
+        println!("{} {} agrees with Rust on {} cases", if bad == 0 { "ok  " } else { "FAIL" }, NAMES[tag as usize], cases.len());
         pass &= bad == 0;
     }
 

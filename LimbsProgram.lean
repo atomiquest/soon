@@ -19,6 +19,19 @@ Instruction data (40 bytes): a u64 tag, then `a.lo`, `a.hi`, `b.lo`, `b.hi`.
     tag 3  le      flag = a ≤ b
     tag 4  min     the smaller of a and b, flag 1
     tag 5  isZero  flag = (a = 0)
+
+Tags 6 to 15 read the same words as signed (two's complement):
+
+    tag 6   add?    a + b, flag 1; or flag 0 if it does not fit in a signed 128-bit value
+    tag 7   sub?    a - b, likewise
+    tag 8   neg?    -a, flag 1; or flag 0 for -2^127
+    tag 9   abs?    |a| as signed, flag 1; or flag 0 for -2^127
+    tag 10  natAbs  |a| as unsigned, flag 1
+    tag 11  lt      flag = a < b
+    tag 12  le      flag = a ≤ b
+    tag 13  isNeg   flag = a < 0
+    tag 14  ofW?    unsigned a as signed, flag 1; or flag 0 if a ≥ 2^127
+    tag 15  toW?    signed a as unsigned, flag 1; or flag 0 if a < 0
 -/
 
 namespace LimbsProgram
@@ -35,6 +48,11 @@ open LeanSVM Kit Soon.Limbs
   | some v => put out v 1
   | none => put out ⟨0, 0⟩ 0
 
+@[inline] def putOptS (out : AccountView) (r : Option S128) : SolanaM Unit :=
+  match r with
+  | some v => put out v.bits 1
+  | none => put out ⟨0, 0⟩ 0
+
 @[inline] def putBool (out : AccountView) (b : Bool) : SolanaM Unit :=
   put out ⟨0, 0⟩ (if b then 1 else 0)
 
@@ -48,12 +66,24 @@ def entrypoint (input : Ptr) : SolanaM Unit := do
   let tag ← loadU64 ix.ptr 0
   let a : W128 := ⟨← loadU64 ix.ptr 8, ← loadU64 ix.ptr 16⟩
   let b : W128 := ⟨← loadU64 ix.ptr 24, ← loadU64 ix.ptr 32⟩
+  let sa : S128 := S128.ofBits a
+  let sb : S128 := S128.ofBits b
   if tag == 0 then putOpt out (W128.add? a b)
   else if tag == 1 then putOpt out (W128.sub? a b)
   else if tag == 2 then putBool out (W128.lt a b)
   else if tag == 3 then putBool out (W128.le a b)
   else if tag == 4 then put out (W128.min a b) 1
   else if tag == 5 then putBool out (W128.isZero a)
+  else if tag == 6 then putOptS out (S128.add? sa sb)
+  else if tag == 7 then putOptS out (S128.sub? sa sb)
+  else if tag == 8 then putOptS out (S128.neg? sa)
+  else if tag == 9 then putOptS out (S128.abs? sa)
+  else if tag == 10 then put out (S128.natAbs sa) 1
+  else if tag == 11 then putBool out (S128.lt sa sb)
+  else if tag == 12 then putBool out (S128.le sa sb)
+  else if tag == 13 then putBool out (S128.isNeg sa)
+  else if tag == 14 then putOptS out (S128.ofW? a)
+  else if tag == 15 then putOpt out (S128.toW? sa)
   else SolanaM.require false Err.invalidInstructionData
 
 end LimbsProgram

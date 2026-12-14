@@ -1,0 +1,28 @@
+{"conserved":true,"ok":true,"player":0}
+{"conserved":true,"ok":true,"player":1}
+{"conserved":true,"heat":1000000,"market":0,"ok":true}
+{"conserved":true,"heat":500000000,"ok":true}
+{"conserved":true,"ok":true,"seat":{"capital":2000000000,"entry":0,"equity":2000000000,"pnl":0,"pos":0},"wallet":8250000000}
+{"conserved":true,"ok":true,"price":502500000,"seat":{"capital":2000000000,"entry":500000000,"equity":1995000000,"pnl":-5000000,"pos":2000000}}
+{"error":"refused","ok":false}
+{"error":"refused","ok":false}
+{"conserved":true,"heat":658400000,"ok":true}
+{"conserved":true,"ok":true,"seat":{"capital":1000000000,"entry":0,"equity":1000000000,"pnl":0,"pos":0},"wallet":9000000000}
+{"conserved":true,"ok":true,"price":655108000,"seat":{"capital":1000000000,"entry":658400000,"equity":990124000,"pnl":-9876000,"pos":-3000000}}
+{"conserved":true,"ok":true,"seat":{"capital":1500000000,"entry":500000000,"equity":1811800000,"pnl":-5000000,"pos":2000000},"wallet":8750000000}
+{"conserved":true,"heat":945300000,"ok":true}
+{"burned":0,"conserved":true,"leaderboard":[{"player":0,"worth":11135600000},{"player":1,"worth":9129424000}],"markets":[{"closes_at":172800,"drift":0,"heat":945300000,"house":{"capital":1000000000000,"entry":658400000,"equity":999984976000,"pnl":-301924000,"pos":1000000},"loss_accum":0,"margin_bps":2000,"market":0,"open":true,"opened_at":0,"readings":4,"seats":[{"capital":1500000000,"entry":500000000,"equity":2385600000,"player":0,"pnl":-5000000,"pos":2000000},{"capital":1000000000,"entry":658400000,"equity":129424000,"player":1,"pnl":-9876000,"pos":-3000000}],"settled":false,"vault":1002500000000}],"minted":1020250000000,"ok":true,"wallets":[8750000000,9000000000]}
+{"conserved":true,"liquidated":[1],"ok":true}
+{"burned":0,"conserved":true,"leaderboard":[{"player":0,"worth":11135600000},{"player":1,"worth":9129424000}],"markets":[{"closes_at":172800,"drift":0,"heat":945300000,"house":{"capital":1000000000000,"entry":945300000,"equity":999984976000,"pnl":-15024000,"pos":-2000000},"loss_accum":0,"margin_bps":2000,"market":0,"open":true,"opened_at":0,"readings":4,"seats":[{"capital":1500000000,"entry":500000000,"equity":2385600000,"player":0,"pnl":-5000000,"pos":2000000},{"capital":129424000,"entry":945300000,"equity":129424000,"player":1,"pnl":0,"pos":0}],"settled":false,"vault":1002500000000}],"minted":1020250000000,"ok":true,"wallets":[8750000000,9000000000]}
+{"conserved":true,"heat":1068900000,"ok":true}
+{"burned":0,"conserved":true,"leaderboard":[{"player":0,"worth":11382800000},{"player":1,"worth":9129424000}],"markets":[{"closes_at":172800,"drift":0,"heat":1068900000,"house":{"capital":1000000000000,"entry":945300000,"equity":999737776000,"pnl":-15024000,"pos":-2000000},"loss_accum":0,"margin_bps":2000,"market":0,"open":true,"opened_at":0,"readings":5,"seats":[{"capital":1500000000,"entry":500000000,"equity":2632800000,"player":0,"pnl":-5000000,"pos":2000000},{"capital":129424000,"entry":945300000,"equity":129424000,"player":1,"pnl":0,"pos":0}],"settled":false,"vault":1002500000000}],"minted":1020250000000,"ok":true,"wallets":[8750000000,9000000000]}
+{"error":"refused","ok":false}
+{"error":"unknown cmd: dance","ok":false}
+{"error":"offset 0: expected: null","ok":false}
+{"error":"refused","ok":false}
+{"error":"refused","ok":false}
+{"error":"refused","ok":false}
+{"conserved":true,"final_heat":1000000,"ok":true,"wallets":[9247000000,9129424000]}
+{"error":"refused","ok":false}
+{"burned":1001873576000,"conserved":true,"leaderboard":[{"player":0,"worth":9247000000},{"player":1,"worth":9129424000}],"markets":[{"closes_at":172800,"drift":0,"heat":1000000,"house":null,"loss_accum":0,"margin_bps":2000,"market":0,"open":false,"opened_at":0,"readings":5,"seats":[],"settled":true,"vault":0}],"minted":1020250000000,"ok":true,"wallets":[9247000000,9129424000]}
+{"conserved":true,"ok":true,"wallets":[10000000000,10000000000]}

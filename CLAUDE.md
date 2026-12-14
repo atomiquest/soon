@@ -14,6 +14,10 @@ Status: v0 research code. Not audited. Never describe it as safe for real funds.
 - `Soon/Heat.lean`: heat market rules (post, confirm ×2, deny ÷5, delist) and leverage caps. Pure Lean with proofs.
 - `Soon/Lite.lean`: the rules of S👀N lite (`docs/lite-v1.md`): heat from counters, market lifetime, house quote,
   spotter bonus, season reset. Pure Lean with proofs, on top of the engine.
+- `Soon/Game.lean`: the whole lite game: wallets, one engine per market ("table"), funding, liquidation by house
+  takeover, closing and paying out, season reset, with `Conserved` proven for every operation.
+- `SoonEngine.lean`: the `soon-engine` binary. JSON commands in, JSON replies out; it only calls `Soon/`. Its
+  protocol is documented in `docs/engine-protocol.md` and pinned by `tests/engine/` (`scripts/engine-test.sh`).
 - `Program.lean`: the on-chain program, compiled to sBPF by lean-svm through lean-solana-kit
   (https://github.com/Lean-Client/lean-solana-kit, pinned in `lakefile.toml`). Today it is only the heat oracle.
 - `tests/`: LiteSVM tests (Rust) that run the compiled `build/soon.so`.
@@ -24,6 +28,7 @@ Needs Lean 4.36.0 (elan reads `lean-toolchain`), Rust 1.97.1+, Node 18+, and a c
 `bin/` on `PATH` for `lsk`.
 
     lake build      # checks every proof; must pass with no `sorry`
+    scripts/engine-test.sh   # the scripted game through the soon-engine binary
     lsk build       # build/soon.so
     lsk test        # LiteSVM tests
     lsk prove       # axioms of Program.lean's theorems, then the bytecode-matches-source proof

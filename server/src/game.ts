@@ -25,7 +25,12 @@ export const MAX_POST_AGE = 2 * 3600;
 /** A season is one week of game time. */
 export const SEASON_SECONDS = 7 * 24 * 3600;
 
-type MarketInfo = { source: string; postId: string; ticker: string; label: string; data: string; author: string; authorId: string; vagueness: number };
+type MarketInfo = { source: string; postId: string; ticker: string; label: string; data: string; author: string; authorId: string; vagueness: number | null; link?: string };
+
+/** A link to a post on X: the handle and the post's id. Nothing else is accepted as a player's own post. */
+const X_LINK = /^https:\/\/(?:www\.|mobile\.)?(?:x|twitter)\.com\/([A-Za-z0-9_]{1,15})\/status\/(\d{5,25})(?:[/?#].*)?$/;
+const MAX_COUNT = 100_000_000;
+const validCounters = (c: Counters): boolean => [c.replies, c.reposts, c.quotes].every((n) => Number.isSafeInteger(n) && n >= 0 && n <= MAX_COUNT);
 
 // Everything that changes the game is one of these, appended to the log once it has succeeded. Posts and
 // counters are stored in the event, so a replay never asks a source again.
@@ -36,6 +41,7 @@ type Event =
   | { t: "cashout"; player: number; market: number; now: number }
   | { t: "trade"; player: number; market: number; size: number; now: number }
   | { t: "tick"; now: number; readings: Array<[number, Counters]> }
+  | { t: "report"; player: number; market: number; now: number; counters: Counters }
   | { t: "remove"; market: number; now: number }
   | { t: "block"; author: string }
   | { t: "reset"; now?: number };
@@ -47,20 +53,22 @@ type MarketMeta = MarketInfo & {
   closed: boolean;
   removed: boolean;
   finalHeat: unknown;
-  history: Array<{ now: number; heat: unknown }>;
+  history: Array<{ now: number; heat: unknown; by?: string }>;
 };
 
 export type Result = { ok: true; [key: string]: unknown } | { ok: false; error: string };
 
 const refuse = (error: string): Result => ({ ok: false, error });
 
-export type Options = { sources?: PostSource[]; judgeModel?: Model };
+export type Options = { sources?: PostSource[]; judgeModel?: Model; manualPosts?: boolean };
 
 export class Game {
   private engine: Engine;
   private logPath: string;
   private sources: PostSource[];
   private judgeModel?: Model;
+  private manualPosts: boolean;
+  private lastReport = new Map<string, number>();
   private players: Array<{ name: string; token: string }> = [];
   private byToken = new Map<string, number>();
   private markets: MarketMeta[] = [];
@@ -78,6 +86,7 @@ export class Game {
     this.logPath = logPath;
     this.sources = options.sources ?? [testPosts];
     this.judgeModel = options.judgeModel;
+    this.manualPosts = options.manualPosts ?? false;
   }
 
   /** Start the engine and replay the saved events, so the game is where it was. */
@@ -157,6 +166,52 @@ export class Game {
     return this.apply({ t: "open", player, now, age: post.ageSeconds, info, counters });
   }
 
+  /**
+   * A player adds a post themselves: its link, the numbers they see on it, and how old it is. No API is
+   * involved; everything here is the player's word, which is why other players can correct the numbers and an
+   * admin can remove the market. If a judge is connected and the text was given, the judge still decides.
+   */
+  async submitOwn(player: number, post: { link: string; counters: Counters; minutesOld: number; text?: string; bigAccount: boolean }, now: number): Promise<Result> {
+    if (!this.manualPosts) return refuse("Adding your own posts is turned off here.");
+    if (now >= this.seasonStart + SEASON_SECONDS) return refuse("This season is over. The next one starts when the last markets close.");
+    const recent = (this.attempts.get(player) ?? []).filter((t) => t > now - 3600);
+    if (recent.length >= MAX_SUBMISSIONS_PER_HOUR) return refuse("You can submit 3 posts an hour. Try again later.");
+    this.attempts.set(player, [...recent, now]);
+
+    const match = X_LINK.exec(post.link.trim());
+    if (!match) return refuse("Paste a link to a post on X, like https://x.com/name/status/123...");
+    const [, handle, id] = match;
+    const authorId = `manual:${handle.toLowerCase()}`;
+    if (this.blocked.has(authorId)) return refuse("Posts from that account cannot be submitted.");
+    if (!post.bigAccount) return refuse("Only posts from big public accounts (100,000 followers or more). Tick the box if this is one.");
+    if (!validCounters(post.counters)) return refuse("Replies, reposts and quotes must be whole numbers.");
+    if (!Number.isSafeInteger(post.minutesOld) || post.minutesOld < 0) return refuse("How many minutes ago was it posted?");
+    if (post.minutesOld * 60 > MAX_POST_AGE) return refuse("That post is more than 2 hours old.");
+    if (this.markets.some((m) => !m.closed && m.postId === id)) return refuse("That post already has a market.");
+    if (this.markets.filter((m) => !m.closed).length >= MAX_LIVE_MARKETS) return refuse("20 markets are live. Wait for one to close.");
+
+    let vagueness: number | null = null;
+    if (this.judgeModel && post.text?.trim()) {
+      const verdict = await judge(post.text, this.judgeModel);
+      if (!opens(verdict)) return refuse(refusalText(verdict));
+      vagueness = verdict.vagueness;
+    }
+    const info: MarketInfo = { source: "manual", postId: id, ticker: handle.toUpperCase(), label: `A post by @${handle}`, data: "numbers typed in by players", author: handle, authorId, vagueness, link: `https://x.com/${handle}/status/${id}` };
+    return this.apply({ t: "open", player, now, age: post.minutesOld * 60, info, counters: post.counters });
+  }
+
+  /** Any player can update the numbers of a post that players added. A counter never goes down. */
+  report(player: number, market: number, counters: Counters, now: number): Promise<Result> {
+    const meta = this.markets[market];
+    if (!meta || meta.closed) return Promise.resolve(refuse("That market is not live."));
+    if (meta.source !== "manual") return Promise.resolve(refuse("This market's numbers are not entered by players."));
+    if (!validCounters(counters)) return Promise.resolve(refuse("Replies, reposts and quotes must be whole numbers."));
+    const key = `${player}:${market}`;
+    if ((this.lastReport.get(key) ?? -Infinity) > now - 60) return Promise.resolve(refuse("You just updated this one. Wait a minute."));
+    this.lastReport.set(key, now);
+    return this.apply({ t: "report", player, market, now, counters });
+  }
+
   fund(player: number, market: number, amount: number, now: number): Promise<Result> {
     return this.apply({ t: "fund", player, market, amount, now });
   }
@@ -216,6 +271,8 @@ export class Game {
       data: meta.data,
       author: meta.author,
       author_id: meta.authorId,
+      link: meta.link,
+      manual: meta.source === "manual",
       spotter: this.players[meta.spotter]?.name,
       vagueness: meta.vagueness,
       removed: meta.removed,
@@ -238,6 +295,8 @@ export class Game {
       posts: this.sources.flatMap((s) => (s.list?.() ?? []).map((p) => ({ ...p, live: live(s.name, p.link) }))),
       // Whether a player can paste a link to a real post: needs a source beyond the test posts, and a judge.
       real_posts: this.sources.some((s) => !s.list) && this.judgeModel !== undefined,
+      // Whether players can add posts themselves, typing the numbers in.
+      own_posts: this.manualPosts,
     };
   }
 
@@ -334,6 +393,17 @@ export class Game {
           }
         }
         return { ok: true, now, liquidated, closed };
+      }
+      case "report": {
+        const meta = this.markets[event.market];
+        if (!meta || meta.closed) return refuse("That market is not live.");
+        const now = this.at(event.now);
+        const reading = await this.engine.send({ cmd: "record", market: event.market, now, ...event.counters });
+        if (!reading.ok) return Game.pass(reading);
+        meta.history.push({ now, heat: reading.heat, by: this.players[event.player]?.name });
+        const sweep = await this.engine.send({ cmd: "liquidate", market: event.market, now });
+        if (sweep.ok) for (const p of sweep.liquidated as number[]) this.tell(p, now, `Liquidated in $SOON-${meta.ticker}: the heat moved against you past your margin.`);
+        return { ok: true, heat: reading.heat, liquidated: sweep.liquidated ?? [] };
       }
       case "remove": {
         const meta = this.markets[event.market];

@@ -186,3 +186,81 @@ test("a season ends by itself after a week, once the last market has closed", as
   assert.deepEqual(replayed.last_season, after.last_season);
   assert.equal(replayed.season_ends_at, after.season_ends_at);
 });
+
+test("players add their own posts and update the numbers; no API involved", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "soon-"));
+  const game = await Game.open(dir, binary, { manualPosts: true });
+  t.after(() => game.stop());
+  const ada = ((await game.signup("ada")) as any).player as number;
+  const bob = ((await game.signup("bob")) as any).player as number;
+  const link = "https://x.com/BigAccount/status/1868000000000000001?s=20";
+  const own = (over: Record<string, unknown> = {}) => ({ link, counters: { replies: 30, reposts: 8, quotes: 2 }, minutesOld: 20, bigAccount: true, ...over }) as any;
+  let now = 1000;
+  const next = () => (now += 1300);
+
+  assert.match((await game.submitOwn(ada, own({ link: "https://example.com/BigAccount/status/1868000000000000001" }), next()) as any).error, /link to a post on X/);
+  assert.match((await game.submitOwn(ada, own({ link: "http://x.com/BigAccount/status/1868000000000000001" }), next()) as any).error, /link to a post on X/, "https only");
+  assert.match((await game.submitOwn(ada, own({ bigAccount: false }), next()) as any).error, /big public accounts/);
+  now += 3600;
+  assert.match((await game.submitOwn(ada, own({ minutesOld: 121 }), next()) as any).error, /more than 2 hours old/);
+  assert.match((await game.submitOwn(ada, own({ counters: { replies: -1, reposts: 0, quotes: 0 } }), next()) as any).error, /whole numbers/);
+  assert.match((await game.submitOwn(ada, own({ counters: { replies: 1.5, reposts: 0, quotes: 0 } }), next()) as any).error, /whole numbers/);
+  now += 3600;
+
+  const opened = (await game.submitOwn(ada, own(), next())) as any;
+  assert.equal(opened.ok, true);
+  assert.ok(opened.heat > 1000000, "it opens at the heat the post already has, not at the floor");
+  assert.match((await game.submitOwn(bob, own({ link: "https://twitter.com/bigaccount/status/1868000000000000001" }), next()) as any).error, /already has a market/);
+
+  const seen = (await game.view(now, bob)) as any;
+  const m = seen.markets[0];
+  assert.equal(m.ticker, "BIGACCOUNT");
+  assert.equal(m.link, "https://x.com/BigAccount/status/1868000000000000001", "the stored link is rebuilt, not the pasted text");
+  assert.equal(m.manual, true);
+  assert.equal(m.vagueness, null);
+  assert.equal(seen.own_posts, true);
+
+  // Anyone can update the numbers; a counter never goes down; one update a minute per player.
+  const up = (await game.report(bob, 0, { replies: 400, reposts: 90, quotes: 30 }, next())) as any;
+  assert.equal(up.ok, true);
+  assert.ok(up.heat > opened.heat);
+  assert.match((await game.report(bob, 0, { replies: 500, reposts: 90, quotes: 30 }, now + 10) as any).error, /Wait a minute/);
+  const down = (await game.report(ada, 0, { replies: 1, reposts: 1, quotes: 1 }, next())) as any;
+  assert.equal(down.ok, true);
+  assert.ok(down.heat <= up.heat, "lower numbers cannot pull the counters back");
+  assert.match((await game.report(ada, 0, { replies: 1e12, reposts: 0, quotes: 0 }, next()) as any).error, /whole numbers/);
+  assert.match((await game.report(ada, 7, { replies: 1, reposts: 0, quotes: 0 }, next()) as any).error, /not live/);
+  const after = (await game.view(now, bob)) as any;
+  assert.equal(after.markets[0].history[1].by, "bob");
+
+  // The timer still closes the market; it just has no readings of its own to add.
+  const tick = (await game.tick(now + 1800)) as any;
+  assert.equal(tick.ok, true);
+  assert.equal(((await game.view(now + 1800, bob)) as any).markets[0].history.length, after.markets[0].history.length);
+
+  // Blocking is by handle for these posts, whatever the capitals.
+  assert.equal((await game.block("manual:bigaccount")).ok, true);
+  now += 2 * 3600;
+  assert.match((await game.submitOwn(bob, own({ link: "https://x.com/BIGACCOUNT/status/1868000000000000002" }), next()) as any).error, /cannot be submitted/);
+
+  // A restart replays the opening and the updates from the log.
+  const again = await Game.open(dir, binary, { manualPosts: true });
+  t.after(() => again.stop());
+  assert.deepEqual(((await again.view(now, bob)) as any).markets[0].history, ((await game.view(now, bob)) as any).markets[0].history);
+});
+
+test("adding your own posts is off unless the server turns it on; a connected judge still judges the text", async (t) => {
+  const off = await Game.open(mkdtempSync(join(tmpdir(), "soon-")), binary);
+  t.after(() => off.stop());
+  const p = ((await off.signup("ada")) as any).player as number;
+  const post = { link: "https://x.com/a/status/1868000000000000009", counters: { replies: 1, reposts: 0, quotes: 0 }, minutesOld: 5, bigAccount: true };
+  assert.match((await off.submitOwn(p, post, 10) as any).error, /turned off/);
+  assert.equal(((await off.view(10, p)) as any).own_posts, false);
+
+  const judged = await Game.open(mkdtempSync(join(tmpdir(), "soon-")), binary, { manualPosts: true, judgeModel: model });
+  t.after(() => judged.stop());
+  const q = ((await judged.signup("ada")) as any).player as number;
+  assert.match((await judged.submitOwn(q, { ...post, text: "v2 ships Tuesday with lower fees" }, 10) as any).error, /not a rumor/);
+  const ok = (await judged.submitOwn(q, { ...post, text: "big things coming" }, 20)) as any;
+  assert.equal(ok.vagueness, 85);
+});

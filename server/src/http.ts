@@ -72,12 +72,17 @@ export function serve(game: Game, clock: () => number, adminKey?: string): Serve
       const body = await readJson(req);
       const market = wholeNumber(body.market);
       if (route === "POST /api/submit") return done(await game.submit(player, String(body.link ?? ""), clock()));
+      const counted = () => ({ replies: Number(body.replies), reposts: Number(body.reposts), quotes: Number(body.quotes) });
+      if (route === "POST /api/post") {
+        return done(await game.submitOwn(player, { link: String(body.link ?? ""), counters: counted(), minutesOld: Number(body.minutes), text: typeof body.text === "string" ? body.text : undefined, bigAccount: body.big === true }, clock()));
+      }
       if (market === undefined) return send(400, { ok: false, error: "Which market?" });
       if (route === "POST /api/fund" || route === "POST /api/defund") {
         const amount = wholeNumber(body.amount);
         if (amount === undefined || amount === 0) return send(400, { ok: false, error: "Amount must be a positive whole number of millionths." });
         return done(await (route.endsWith("/fund") ? game.fund(player, market, amount, clock()) : game.defund(player, market, amount, clock())));
       }
+      if (route === "POST /api/report") return done(await game.report(player, market, counted(), clock()));
       if (route === "POST /api/cashout") return done(await game.cashOut(player, market, clock()));
       if (route === "POST /api/trade") {
         const size = wholeNumber(body.size, true);

@@ -20,7 +20,9 @@ const port = Number(process.env.SOON_PORT ?? 8787);
 // Real posts need two things from the environment: an X bearer token (xsource.ts) and the judge's three
 // variables (judge.ts). With either missing, the game runs on the test posts alone.
 const x = xFromEnv();
-const game = await Game.open(process.env.SOON_DATA ?? "data", binary, { sources: x ? [testPosts, x] : [testPosts], judgeModel: modelFromEnv() });
+// Players can add posts themselves, typing in the numbers, unless SOON_OWN_POSTS=0.
+const manualPosts = process.env.SOON_OWN_POSTS !== "0";
+const game = await Game.open(process.env.SOON_DATA ?? "data", binary, { sources: x ? [testPosts, x] : [testPosts], judgeModel: modelFromEnv(), manualPosts });
 
 // The game clock never goes backwards: after a restart it continues from the last recorded time.
 const base = game.lastNow;
@@ -33,5 +35,7 @@ setInterval(() => void game.tick(clock()).catch((e) => console.error("tick faile
 serve(game, clock, process.env.SOON_ADMIN).listen(port, () => {
   console.log(`S👀N lite (play money) on http://localhost:${port}  speed x${speed}`);
   console.log(x && modelFromEnv() ? "Real posts: on (X and the judge are configured)." : `Real posts: off (${x ? "" : "no X token"}${!x && !modelFromEnv() ? ", " : ""}${modelFromEnv() ? "" : "no judge"}). Test posts only.`);
+  console.log(manualPosts ? "Players can add their own posts and type in the numbers." : "Adding your own posts is off (SOON_OWN_POSTS=0).");
+  if (manualPosts && speed !== 1) console.warn("With posts added by players, time should be real: set SOON_SPEED=1.");
   if (x && speed !== 1) console.warn("Real posts are read in real time; SOON_SPEED should be 1.");
 });

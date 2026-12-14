@@ -10,10 +10,10 @@ import { Engine } from "./engine.ts";
 import type { Reply } from "./engine.ts";
 import { countersAt, fixtures } from "./fixtures.ts";
 import type { Fixture } from "./fixtures.ts";
+import { opens, refusalText } from "./judge.ts";
 
 export const MAX_LIVE_MARKETS = 20;
 export const MAX_SUBMISSIONS_PER_HOUR = 3;
-export const MIN_VAGUENESS = 60;
 
 type Event =
   | { t: "signup"; name: string; token: string }
@@ -94,9 +94,8 @@ export class Game {
     this.attempts.set(player, [...recent, now]);
     if (this.markets.some((m) => !m.closed && m.fixture.id === fixtureId)) return Promise.resolve(refuse("That post already has a market."));
     if (this.markets.filter((m) => !m.closed).length >= MAX_LIVE_MARKETS) return Promise.resolve(refuse("20 markets are live. Wait for one to close."));
-    const v = fixture.verdict;
-    if (v.off_limits.length > 0) return Promise.resolve(refuse(`Off limits: ${v.off_limits.join(", ")}.`));
-    if (!v.qualifies || v.vagueness < MIN_VAGUENESS) return Promise.resolve(refuse(v.reason || "Not vague enough to open a market."));
+    // Fake posts carry a fixed verdict; real posts will go through `judge()` (judge.ts) once there are any.
+    if (!opens(fixture.verdict)) return Promise.resolve(refuse(refusalText(fixture.verdict)));
     return this.apply({ t: "submit", player, fixture: fixtureId, now });
   }
 

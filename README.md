@@ -33,7 +33,8 @@ Written in Lean 4. Status: **v0, research code. Not audited. Do not use with rea
 - `lsk prove`'s automatic proof that the compiled bytecode matches `Program.entrypoint` did not finish in 9
   minutes on a 2-core, 7 GB machine. The build is tested, not proven to match its source.
 - No market-init instruction: tests write the market account directly.
-- Nothing computes the heat index yet (the X scraper, bot filtering, claim extraction).
+- Nothing computes the heat index yet. `docs/heat-index.md` is a draft specification of it (formula, listing,
+  settlement, oracle trust, data access); none of it is built, and the on-chain changes it needs are listed there.
 
 ## Build
 

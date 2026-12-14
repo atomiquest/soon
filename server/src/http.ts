@@ -56,6 +56,12 @@ export function serve(game: Game, clock: () => number, adminKey?: string): Serve
         if (!adminKey || token !== adminKey) return send(403, { ok: false, error: "Admins only." });
         return done(await game.reset());
       }
+      if (route === "POST /api/admin/remove") {
+        if (!adminKey || token !== adminKey) return send(403, { ok: false, error: "Admins only." });
+        const target = wholeNumber((await readJson(req)).market);
+        if (target === undefined) return send(400, { ok: false, error: "Which market?" });
+        return done(await game.remove(target, clock()));
+      }
       if (req.method !== "POST") return send(404, { ok: false, error: "Not found." });
       if (player === undefined) return send(401, { ok: false, error: "Sign up first." });
 

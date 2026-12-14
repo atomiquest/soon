@@ -90,8 +90,13 @@ replies + new reposts over the last 6 hours (since the market opened, if it is y
   `Program.lean` follows `Soon/Heat.lean`: the two state the same rules separately.
 - No playable game yet. `docs/lite-v1.md` is the plan for the first one (play money, off chain). Its rules are
   in `Soon/Lite.lean` and `Soon/Game.lean` and run in the `soon-engine` binary, and `server/` plays them over
-  HTTP with fake heat, with a web app at `/` (`server/public/index.html`). The judge and the X reader are not
-  built, so the only posts are six made-up ones.
+  HTTP with fake heat, with a web app at `/` (`server/public/index.html`). The X reader is not built, so the
+  only posts are six made-up ones.
+- The judge (`server/src/judge.ts`) is built but has never been run against a real model: there is no key here.
+  Its tests use a stand-in model and check the plumbing (the post is passed only as data, a malformed answer or
+  a failing model is a refusal). How well a real model follows the instructions, including on the injection
+  attempts in the 34-post test set, is unmeasured; `npm run judge:eval` in `server/` measures it. No game path
+  calls the judge yet, because fake posts carry fixed verdicts. Admin override of a verdict is not built.
 - The web app is one page of plain JavaScript, checked by hand in a browser at desktop and phone width; it has
   no automated test beyond "the page is served". It shows what the server sends and does one calculation: the
   position size to ask for from an amount and a leverage, which the engine then accepts or refuses.

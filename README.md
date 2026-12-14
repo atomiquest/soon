@@ -10,6 +10,7 @@ Written in Lean 4. Status: **v0, research code. Not audited. Do not use with rea
 |---|---|---|
 | `Soon/Engine.lean` | The risk engine: a Lean port of the core of [Percolator](https://github.com/aeyakovenko/percolator). Deposit, withdraw, mark-to-oracle settlement, trades against an LP, liquidation at the oracle. | 9 theorems, checked by Lean |
 | `Soon/Heat.lean` | Heat market rules: init (once), post, confirm (×2), deny (÷5), delist, the status words the chain stores, and the leverage caps (5x, 2x for the first hour). | 9 theorems, checked by Lean |
+| `Soon/Lite.lean` | The rules of S👀N lite, the play-money game ([docs/lite-v1.md](docs/lite-v1.md)): heat from a post's counters, the 48-hour market, the house quote, trading and closing against the engine, the spotter bonus and the season reset. | 34 theorems, checked by Lean |
 | `Program.lean` | The on-chain heat oracle, compiled to Solana bytecode with [lean-solana-kit](https://github.com/Lean-Client/lean-solana-kit). One market account per rumor, created by `init`: 32 bytes of oracle authority, the heat, and a status word (0 uninitialized, 1 live, 2 confirmed, 3 denied, 4 delisted). | 2 theorems (`post_ok`, `init_ok`) + 29 LiteSVM tests |
 
 ### What the engine proofs say
@@ -33,6 +34,29 @@ Written in Lean 4. Status: **v0, research code. Not audited. Do not use with rea
   market is stored as status 0) and `settled_is_final` (a market that is not live, settled or never
   initialized, does not move).
 
+### What the lite proofs say
+
+Heat is `100 × log2 (1 + S)` rounded down to one decimal, never below 1.0, where `S` is 3 × new quotes + new
+replies + new reposts over the last 6 hours (since the market opened, if it is younger).
+
+- `log2x1000_bound`: the logarithm is exact. With `t = Nat.log2 (n ^ 1000)`, `2^t ≤ n^1000 < 2^(t+1)`, so
+  `t / 10` is the true `100 × log2 n` rounded down to one decimal: below it by less than 0.1, never above.
+  The bound is stated with integer powers because there are no real numbers in this code.
+  `log2x1000_unique`: no other integer satisfies it.
+- `heatOf_ge_one`, `heatOf_mono`: heat is at least 1.0, and more engagement never means less heat.
+- `heat_nonincreasing`, `heatAt_nonincreasing`: if the latest reading shows the same counters as an earlier
+  one, heat is no higher than it was then. `record_ordered`: every market built by `openMarket` and `record`
+  keeps its readings in the order this needs (a counter X reports lower than before is stored as unchanged).
+- `closed_is_final`: 48 hours after opening, a market takes no reading and no trade, and its heat is the last
+  heat whatever the time.
+- `halfSpread_exact`, `quote_house_edge`: the house quote is heat ± 0.5% with no rounding, and the spread is
+  never in the player's favor.
+- `tradeAt_inv`, `closeAt_inv`, `closePosition_inv`, `paySpotter_inv`, `seasonReset_inv`: trading, closing a
+  position at the last heat, the 250 spotter bonus and the season reset each keep the balance sheet exact.
+- `closeAt_flat`: a closed position leaves no position and no debt. `seasonReset_balances`: after a reset
+  every player has exactly 10,000 and the house LP its set balance. `seasonReset_needs_flat`: a reset is
+  refused while any position is open.
+
 ### What is not proven or not built
 
 - The balance sheet across a heat *move* for accounts settled at different marks. Division truncates, so this is
@@ -48,7 +72,22 @@ Written in Lean 4. Status: **v0, research code. Not audited. Do not use with rea
   directly. Allocate and `init` in one transaction.
 - `confirm`, `deny` and `delist` have LiteSVM tests but no theorem like `post_ok`, and nothing proves that
   `Program.lean` follows `Soon/Heat.lean`: the two state the same rules separately.
-- No playable game yet. `docs/lite-v1.md` is the plan for the first one (play money, off chain); not built.
+- No playable game yet. `docs/lite-v1.md` is the plan for the first one (play money, off chain). Its rules are
+  in `Soon/Lite.lean`; the engine binary, the server, the web app and the X reader are not built, so nothing
+  runs those rules yet.
+- Lite, one market per engine: an engine account holds one position at one mark, so `Soon/Lite.lean` states
+  its rules for one market and one `Engine`. The plan has up to 20 live markets and one balance per player;
+  how a player's balance spans markets is not designed or proven.
+- Lite, rules not in Lean yet: who may be posted about (100,000 followers, the blocklist), the judge that
+  decides whether a post is a rumor or vague, one market per post, at most 20 live markets, a post under 2
+  hours old, 3 submissions per player per hour, admin removal, the one-week season and the leaderboard order,
+  and a maintenance margin number (the plan names none). `paySpotter` pays the bonus; nothing in Lean stops
+  it being paid twice for one market or for a post that did not open one.
+- Lite, `closeAt` is not from Percolator: it is `liquidate`'s close-out without the margin test. A profit it
+  realizes stays in `pnl`, which `withdraw` never pays out (no PnL warmup is ported); for play money only the
+  account's value matters.
+- Lite, heat is only as right as its readings: the proofs say nothing about what X returns, and nothing proves
+  that readings arrive every 30 minutes.
 - Nothing computes the heat index yet. `docs/heat-index.md` is a draft specification of it (formula, listing,
   settlement, oracle trust, data access); none of it is built, and the on-chain changes it needs are listed there.
 

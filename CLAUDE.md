@@ -12,6 +12,8 @@ Status: v0 research code. Not audited. Never describe it as safe for real funds.
   (https://github.com/aeyakovenko/percolator, Rust, Apache-2.0). Pure Lean with proofs. Unbounded `Nat`/`Int` for
   now, so it is a model and does not yet run on chain.
 - `Soon/Heat.lean`: heat market rules (post, confirm ×2, deny ÷5, delist) and leverage caps. Pure Lean with proofs.
+- `Soon/Lite.lean`: the rules of S👀N lite (`docs/lite-v1.md`): heat from counters, market lifetime, house quote,
+  spotter bonus, season reset. Pure Lean with proofs, on top of the engine.
 - `Program.lean`: the on-chain program, compiled to sBPF by lean-svm through lean-solana-kit
   (https://github.com/Lean-Client/lean-solana-kit, pinned in `lakefile.toml`). Today it is only the heat oracle.
 - `tests/`: LiteSVM tests (Rust) that run the compiled `build/soon.so`.

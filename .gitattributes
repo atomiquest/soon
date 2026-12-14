@@ -1,0 +1,4 @@
+# Text files are LF in the working copy on every OS. With Git for Windows' default (core.autocrlf=true) they
+# would be checked out as CRLF, and then the engine's replies (LF) never match tests/engine/session.expected
+# and the shell scripts carry a stray carriage return on every line.
+* text=auto eol=lf

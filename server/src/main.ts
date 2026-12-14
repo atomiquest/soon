@@ -1,13 +1,14 @@
 // Run the S👀N lite server with fake heat.
-//   SOON_ENGINE  path to the soon-engine binary   (default ../.lake/build/bin/soon-engine)
+//   SOON_ENGINE  path to the soon-engine binary   (default ../.lake/build/bin/soon-engine, .exe on Windows)
 //   SOON_DATA    where the event log is kept       (default ./data)
 //   SOON_PORT    HTTP port                         (default 8787)
 //   SOON_SPEED   game seconds per real second      (default 1; 360 makes a 48-hour market last 8 minutes)
 //   SOON_ADMIN   key for POST /api/admin/reset     (default: admin routes off)
+import { defaultBinary } from "./engine.ts";
 import { Game } from "./game.ts";
 import { serve } from "./http.ts";
 
-const binary = process.env.SOON_ENGINE ?? new URL("../../.lake/build/bin/soon-engine", import.meta.url).pathname;
+const binary = process.env.SOON_ENGINE ?? defaultBinary();
 const speed = Math.max(1, Number(process.env.SOON_SPEED ?? 1));
 const port = Number(process.env.SOON_PORT ?? 8787);
 

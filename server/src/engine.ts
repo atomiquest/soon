@@ -2,6 +2,14 @@
 // One JSON command per line in, one JSON reply per line out, strictly in order.
 import { spawn } from "node:child_process";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+/** Where `lake build soon-engine` puts the binary. On Windows it is `soon-engine.exe`, and a file URL's
+ *  `pathname` (`/D:/...`) is not a path there, so the URL is converted properly. */
+export const defaultBinary = (): string =>
+  fileURLToPath(
+    new URL(`../../.lake/build/bin/soon-engine${process.platform === "win32" ? ".exe" : ""}`, import.meta.url),
+  );
 
 export type Reply = { ok: boolean; error?: string; conserved?: boolean; [key: string]: unknown };
 export type Command = { cmd: string; [key: string]: unknown };
@@ -23,6 +31,12 @@ export class Engine {
         this.buffer = this.buffer.slice(end + 1);
         this.waiting.shift()?.(line);
       }
+    });
+    // Without this handler a missing binary crashes the server with a bare ENOENT.
+    this.proc.on("error", (e) => {
+      console.error(`cannot start soon-engine at ${binary}: ${e.message}`);
+      console.error("build it first, from the repository root: lake build soon-engine");
+      process.exit(1);
     });
     this.proc.on("exit", (code) => {
       if (code !== 0 && code !== null) console.error(`soon-engine exited with code ${code}`);

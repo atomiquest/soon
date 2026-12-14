@@ -234,6 +234,7 @@ Needs Lean 4.36.0 (elan), Rust for tests, and a clone of lean-solana-kit for `ls
     scripts/engine-test.sh   # builds soon-engine and replays the scripted game in tests/engine/
     scripts/limbs-test.sh    # compiles LimbsProgram.lean with lean-svm and compares it with Rust's u128 in LiteSVM
     (cd server && npm test)  # the game server end to end against the binary (Node 22.18+)
+    (cd server && npm run bots)  # what a no-skill strategy earns; if it multiplies its money, the rules are broken
     lsk build           # build/soon.so
     lsk test            # the 29 LiteSVM tests (needs rustc 1.97.1+; with 1.97.0 add --ignore-rust-version to cargo)
 

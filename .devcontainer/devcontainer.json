@@ -5,6 +5,6 @@
   "postAttachCommand": "bash .devcontainer/start.sh",
   "forwardPorts": [8787],
   "portsAttributes": {
-    "8787": { "label": "S👀N lite", "onAutoForward": "openPreview" }
+    "8787": { "label": "S👀N lite", "onAutoForward": "openBrowser" }
   }
 }

@@ -162,11 +162,13 @@ It is play money and the engagement data is made up (`server/src/fixtures.ts` sa
 ## Try it in the browser (GitHub Codespaces)
 
 On the repository page: Code, Codespaces, "Create codespace on main". The first start installs Lean and builds
-the engine, which takes several minutes. Then the game starts in a terminal and opens in a preview tab. To give
+the engine, which takes several minutes. Then the game starts in a terminal and opens in a new browser tab (if
+the browser blocks the pop-up, open the Ports tab and click the address next to 8787). To give
 someone else the address, open the Ports tab, right-click port 8787, set Port Visibility to Public and copy the
 address. Anyone with that address can play while the codespace is running; it stops when idle.
 
-This setup (`.devcontainer/`) has not been run in a real codespace yet.
+First run on 2026-12-14: the build and the server start worked. The editor's built-in preview pane cannot show
+the game while the port is private (it tries to frame GitHub's sign-in), so the game opens in a browser tab.
 
 ## Credits
 

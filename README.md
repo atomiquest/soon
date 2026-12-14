@@ -9,6 +9,7 @@ Written in Lean 4. Status: **v0, research code. Not audited. Do not use with rea
 | File | What it is | Checked how |
 |---|---|---|
 | `Soon/Engine.lean` | The risk engine: a Lean port of the core of [Percolator](https://github.com/aeyakovenko/percolator). Deposit, withdraw, mark-to-oracle settlement, trades against an LP, liquidation at the oracle. | 9 theorems, checked by Lean |
+| `Soon/EngineFixed.lean` | The same engine on Percolator's widths: `u64` prices, `u128` capital, `i128` PnL and positions, with its bounds on price, position, vault and margin. A value that does not fit is an error, never a wrapped number. | 29 theorems, checked by Lean |
 | `Soon/Heat.lean` | Heat market rules: init (once), post, confirm (×2), deny (÷5), delist, the status words the chain stores, and the leverage caps (5x, 2x for the first hour). | 9 theorems, checked by Lean |
 | `Soon/Lite.lean` | The rules of S👀N lite, the play-money game ([docs/lite-v1.md](docs/lite-v1.md)): heat from a post's counters, the 48-hour market, the house quote, trading and closing against the engine, the spotter bonus and the season reset. | 34 theorems, checked by Lean |
 | `Soon/Game.lean` | The whole game: a wallet per player, one engine per market, moving money in and out, liquidation by house takeover, closing a market and paying out, season reset. | 32 theorems, checked by Lean |
@@ -25,6 +26,19 @@ Written in Lean 4. Status: **v0, research code. Not audited. Do not use with rea
 - `trade_netPos`: every long opened has its short.
 - `markPnl_zero_sum`: a long and its matching short, settled from the same mark, net to exactly zero.
 - `liquidate_flat`: a liquidated account ends with no position and no debt; what it could not pay is in `lossAccum`.
+
+### What the fixed-width proofs say
+
+Conservation is not proven a second time. Each bounded operation is proven to be the unbounded one whenever it
+succeeds, so the engine theorems above hold for it as they stand.
+
+- `depositF_refines`, `withdrawF_refines`, `settleAtF_refines`, `tradeF_refines`, `liquidateF_refines`: a
+  bounded step that succeeds is the step of `Soon/Engine.lean` on the same numbers, with the same result.
+- `depositF_inv`, `withdrawF_inv`, `settleAtF_inv`, `tradeF_inv`, `liquidateF_inv`, `withdrawF_le_capital`: the
+  balance sheet and the withdrawal limit, carried over.
+- `u128?_iff`, `i128?_iff`: a value is stored exactly when it fits its width; otherwise the operation returns
+  `Err.overflow`. `depositF_vault_le`: a deposit never takes the vault past `MAX_VAULT_TVL`.
+- `step_error`: an operation that fails leaves the engine as it was.
 
 ### What the heat oracle proofs say
 
@@ -78,8 +92,15 @@ replies + new reposts over the last 6 hours (since the market opened, if it is y
 - The balance sheet across a heat *move* for accounts settled at different marks. Division truncates, so this is
   off by dust; Percolator bounds it with `MAX_ROUNDING_SLACK`. Not ported.
 - From Percolator, not ported: funding, PnL warmup, ADL/socialization, the keeper crank, fees and the insurance
-  waterfall, risk-reduction mode, the matcher interface, 128-bit overflow bounds. The engine uses unbounded
-  `Nat`/`Int`, so it is a model: it is not yet the code that runs on chain.
+  waterfall, risk-reduction mode, the matcher interface. `Soon/Engine.lean` uses unbounded `Nat`/`Int`, so it
+  is a model: it is not the code that runs on chain.
+- `Soon/EngineFixed.lean` is not that code yet either. It fixes the widths and when an operation must refuse,
+  but it holds a 128-bit value as one `BitVec 128` and checks range on the true number. lean-svm compiles
+  64-bit words only, so on chain each 128-bit value has to be two `u64` limbs with its own carry, multiply
+  and divide; that arithmetic is not written or proven. Its accounts are still a Lean list, and nothing uses
+  it: the lite game runs on the unbounded engine.
+- The bounded engine can refuse where the unbounded one would not (overflow, a price or position past
+  Percolator's bounds). The proofs go one way only: nothing shows it accepts every step that fits.
 - The on-chain program is only the heat oracle. The engine is not wired to accounts or token transfers yet.
 - `lsk prove`'s automatic proof that the compiled bytecode matches `Program.entrypoint` did not finish in 9
   minutes on a 2-core, 7 GB machine. The build is tested, not proven to match its source.

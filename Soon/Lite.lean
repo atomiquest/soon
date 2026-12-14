@@ -11,7 +11,7 @@ import Soon.Engine
   below 1.0, in the engine's 1e6 scale.
 - **Market lifetime.** A market closes 12 hours after it opens. After that it takes no reading and no trade,
   its heat stays at the last heat, and positions are closed there.
-- **House quote.** The LP sells at heat + 0.5% and buys at heat − 0.5%.
+- **House quote.** The LP's price is heat, moved by how one-sided the players are, plus or minus 0.5% of heat.
 - **Spotter bonus and season reset.** Play money enters the vault and the account together, so the engine's
   balance sheet (`Inv`) still holds.
 
@@ -220,8 +220,11 @@ structure Market where
   snaps : List Snapshot
 deriving Repr
 
-/-- A market opens on submission, with the counters read at that moment. -/
-def openMarket (now : Nat) (c : Counters) : Market := ⟨now, [⟨now, c⟩]⟩
+/-- A market opens on submission. `c` is the post's counters at that moment and `age` is how long ago it was
+published. A post starts at zero, so the market begins with two readings: zero at the time of the post, and
+`c` now. Its first heat is then the buzz the post already has, not the 1.0 floor: a market that opened at the
+floor and jumped at its first reading would hand the first trader the whole jump. -/
+def openMarket (now age : Nat) (c : Counters) : Market := ⟨now, [⟨now, c⟩, ⟨now - age, ⟨0, 0, 0⟩⟩]⟩
 
 def closesAt (m : Market) : Nat := m.openedAt + lifetime
 
@@ -242,8 +245,8 @@ def heatAt (m : Market) (now : Nat) : Nat := heatOf (scoreAt (min now (closesAt 
 /-- The last heat: what positions are closed at. -/
 def finalHeat (m : Market) : Nat := heatAt m (closesAt m)
 
-theorem openMarket_ordered (now : Nat) (c : Counters) : Ordered (openMarket now c).snaps := by
-  simp [Ordered, openMarket]
+theorem openMarket_ordered (now age : Nat) (c : Counters) : Ordered (openMarket now age c).snaps := by
+  simp [Ordered, openMarket, Counters.le]
 
 /-- Every market built by `openMarket` and `record` has its readings in order, so `heat_nonincreasing`
 applies to it. -/
@@ -289,35 +292,101 @@ def spreadBps : Nat := 50
 
 def halfSpread (h : Nat) : Nat := h * spreadBps / 10000
 
-/-- The LP's price for a trade of `size`: a buyer (`0 ≤ size`) pays heat + 0.5%, a seller gets heat − 0.5%. -/
-def quote (h : Nat) (size : Int) : Nat := if 0 ≤ size then h + halfSpread h else h - halfSpread h
+/-- How deep the house's book is: players being net long (or short) this much, in play USDC of notional,
+moves the price by 100%. -/
+def depth : Nat := 50000 * 1000000
 
-/-- Heat has one decimal in a 1e6 scale, so 0.5% of it is a whole number: the quote involves no rounding. -/
+/-- The house's price before the spread, for a trade of `size` when players are already net `net` units long
+(negative: net short). It is heat, moved by how one-sided the players are: each unit costs
+`heat × (1 + notional the players hold / depth)`, and a trade pays the average over the units it moves, which
+is the price at `net + size / 2`. Never below a tenth of heat.
+
+Why: heat is predictable. It climbs for hours as the 6-hour window fills, then fades. At a price that ignored
+demand, "buy early" was free money from the house. With this, the players who agree push the price to where
+the edge is gone, and the first of them gets a better price than the last. -/
+def mid (h : Nat) (net size : Int) : Nat :=
+  max (h / 10) (((h : Int) + (((h : Int) * h * (2 * net + size)).tdiv (2 * scale * depth))).toNat)
+
+/-- The LP's price for a trade of `size`: a buyer (`0 ≤ size`) pays mid + 0.5% of heat, a seller gets
+mid − 0.5% of heat. -/
+def quote (h : Nat) (net size : Int) : Nat :=
+  if 0 ≤ size then mid h net size + halfSpread h else mid h net size - halfSpread h
+
+/-- Heat has one decimal in a 1e6 scale, so 0.5% of it is a whole number. -/
 theorem halfSpread_exact (S : Nat) : 200 * halfSpread (heatOf S) = heatOf S := by
   unfold halfSpread heatOf spreadBps; omega
 
-theorem quote_bounds (h : Nat) (size : Int) :
-    (0 ≤ size → quote h size = h + halfSpread h) ∧ (size < 0 → quote h size + halfSpread h = h) := by
-  unfold quote halfSpread spreadBps
-  constructor
-  · intro hs; simp only [hs, ↓reduceIte]
-  · intro hs
-    have hn : ¬ (0 ≤ size) := by omega
-    simp only [hn, ↓reduceIte]; omega
+/-- With the players flat on average over the trade, the price is heat. -/
+theorem mid_flat (h : Nat) (net size : Int) (hz : 2 * net + size = 0) : mid h net size = h := by
+  unfold mid; rw [hz]; simp; omega
 
-/-- The spread is always against the taker: the PnL a trade books at execution (`trade`'s
-`(oracle − exec) × size / 1e6`) is never positive for the player, so never negative for the house. -/
-theorem quote_house_edge (h : Nat) (size : Int) :
-    ((((h : Nat) : Int) - ((quote h size : Nat) : Int)) * size).tdiv scale ≤ 0 := by
-  have key : (((h : Nat) : Int) - ((quote h size : Nat) : Int)) * size ≤ 0 := by
-    unfold quote; split
-    · rename_i hs
-      exact Int.mul_nonpos_of_nonpos_of_nonneg (by omega) hs
-    · rename_i hs
-      have : halfSpread h ≤ h := by unfold halfSpread spreadBps; omega
-      exact Int.mul_nonpos_of_nonneg_of_nonpos (by omega) (by omega)
-  have := Int.tdiv_le_tdiv (c := scale) (by decide) key
-  simpa using this
+/-- The price never falls below a tenth of heat, however short the players are. -/
+theorem mid_ge (h : Nat) (net size : Int) : h / 10 ≤ mid h net size := Nat.le_max_left _ _
+
+/-- The more the players already hold, the more the next unit costs. -/
+theorem mid_mono (h : Nat) {net net' : Int} (size : Int) (hn : net ≤ net') : mid h net size ≤ mid h net' size := by
+  unfold mid
+  have hh : (0 : Int) ≤ (h : Int) * h := Int.mul_nonneg (Int.natCast_nonneg h) (Int.natCast_nonneg h)
+  have key : (h : Int) * h * (2 * net + size) ≤ (h : Int) * h * (2 * net' + size) :=
+    Int.mul_le_mul_of_nonneg_left (by omega) hh
+  have := Int.tdiv_le_tdiv (c := 2 * scale * depth) (by decide) key
+  omega
+
+/-- Buying and selling back the same size at the same heat happens at the same mid, so nothing is gained by
+the round trip and the two spreads are lost: the price cannot be gamed by trading back and forth. -/
+theorem mid_round_trip (h : Nat) (net size : Int) : mid h (net + size) (-size) = mid h net size := by
+  have e : 2 * (net + size) + -size = 2 * net + size := by omega
+  unfold mid; rw [e]
+
+theorem quote_round_trip (h : Nat) (net size : Int) (hs : 0 < size) :
+    quote h (net + size) (-size) + 2 * halfSpread h = quote h net size := by
+  have hl : halfSpread h ≤ mid h net size := by
+    have := mid_ge h net size; unfold halfSpread spreadBps; omega
+  unfold quote; rw [mid_round_trip]
+  have h1 : (0 : Int) ≤ size := by omega
+  have h2 : ¬ ((0 : Int) ≤ -size) := by omega
+  simp only [h1, h2, ↓reduceIte]; omega
+
+/-- A trade against the house. It is the engine's `trade`, except that only the player's margin is checked:
+the house LP is the mint (see `Soon/Game.lean`), so it has no margin to keep, and a house that is behind must
+still let players close. Not from Percolator. -/
+def tradeHouse (e : Engine) (u lp : Nat) (size : Int) (exec o bps : Nat) : Option Engine :=
+  match e.accounts[u]?, e.accounts[lp]? with
+  | some au, some al =>
+    let tp := (((o : Int) - (exec : Int)) * size).tdiv scale
+    let au' := { settle o au with pos := au.pos + size, pnl := (settle o au).pnl + tp }
+    let al' := { settle o al with pos := al.pos - size, pnl := (settle o al).pnl - tp }
+    if u ≠ lp ∧ marginOk o bps au' = true then
+      some { e with accounts := (e.accounts.set u au').set lp al' }
+    else none
+  | _, _ => none
+
+/-- A trade against the house keeps the balance sheet exact: what the player makes on execution, the house
+loses. -/
+theorem tradeHouse_inv {e e' : Engine} {u lp : Nat} {size : Int} {exec o bps : Nat}
+    (h : tradeHouse e u lp size exec o bps = some e') (hi : Inv o e) : Inv o e' := by
+  unfold tradeHouse at h; split at h
+  · rename_i au al hu hl; simp only at h; split at h
+    · rename_i hc; cases h
+      have hne : u ≠ lp := hc.1
+      have hl' : (e.accounts.set u
+          { settle o au with pos := au.pos + size,
+                             pnl := (settle o au).pnl + (((o : Int) - (exec : Int)) * size).tdiv scale })[lp]?
+          = some al := by rw [List.getElem?_set_ne hne]; exact hl
+      simp only [Inv] at hi ⊢
+      rw [sumOf_set _ _ _ _ _ hl', sumOf_set _ _ _ _ _ hu]
+      simp [equityAt, settle, markPnl_self] at hi ⊢; omega
+    · cases h
+  · cases h
+
+theorem tradeHouse_vault {e e' : Engine} {u lp : Nat} {size : Int} {exec o bps : Nat}
+    (h : tradeHouse e u lp size exec o bps = some e') : e'.vault = e.vault := by
+  unfold tradeHouse at h; split at h
+  · simp only at h; split at h <;> cases h; rfl
+  · cases h
+
+/-- What the players hold in total at a table whose house LP is account `lp`: the opposite of the house. -/
+def playersNet (e : Engine) (lp : Nat) : Int := -((e.accounts[lp]?.map (·.pos)).getD 0)
 
 /-- A market is young for its first hour. -/
 def youngFor : Nat := 3600
@@ -333,14 +402,14 @@ theorem marginBps_floor (m : Market) (now : Nat) :
 market's heat, within the leverage cap. It is the engine's `trade` with those four things filled in. -/
 def tradeAt (e : Engine) (m : Market) (now u lp : Nat) (size : Int) : Option Engine :=
   if isOpen m now = true then
-    trade e u lp size (quote (heatAt m now) size) (heatAt m now) (marginBps m now)
+    tradeHouse e u lp size (quote (heatAt m now) (playersNet e lp) size) (heatAt m now) (marginBps m now)
   else none
 
 /-- A trade in the game keeps the balance sheet exact. -/
 theorem tradeAt_inv {e e' : Engine} {m : Market} {now u lp : Nat} {size : Int}
     (h : tradeAt e m now u lp size = some e') (hi : Inv (heatAt m now) e) : Inv (heatAt m now) e' := by
   unfold tradeAt at h; split at h
-  · exact trade_inv h hi
+  · exact tradeHouse_inv h hi
   · cases h
 
 /-- **Nothing changes a closed market.** Once a market is closed it takes no reading and no trade, and its

@@ -30,6 +30,9 @@ export interface PostSource {
   list?(): Array<{ link: string; label: string; data: string }>;
 }
 
+/** A test post is treated as published 30 minutes before it is submitted, as a real one would be. */
+const TEST_POST_AGE = 1800;
+
 /** The made-up test posts in fixtures.ts. Links look like `test:slow-burn`. */
 export const testPosts: PostSource = {
   name: "test",
@@ -42,14 +45,14 @@ export const testPosts: PostSource = {
       label: f.label,
       data: f.source,
       author: { id: "test", handle: "test", followers: 1_000_000 },
-      ageSeconds: 0,
+      ageSeconds: TEST_POST_AGE,
       isReply: false,
       text: "",
     };
   },
   async counters(postId, secondsSinceOpen) {
     const f = fixtures.find((x) => x.id === postId);
-    return f ? countersAt(f, secondsSinceOpen) : undefined;
+    return f ? countersAt(f, secondsSinceOpen + TEST_POST_AGE) : undefined;
   },
   verdictFor(postId) {
     return fixtures.find((x) => x.id === postId)?.verdict;

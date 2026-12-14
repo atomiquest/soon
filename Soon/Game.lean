@@ -70,12 +70,12 @@ def addPlayer (g : Game) : Game :=
 def freshEngine : Engine := ⟨lpSeed, 0, 0, [⟨lpSeed, 0, 0, 0⟩]⟩
 
 /-- Open a table for a submitted post and pay the spotter. -/
-def openTable (g : Game) (now : Nat) (c : Counters) (spotter : Nat) : Option Game :=
+def openTable (g : Game) (now age : Nat) (c : Counters) (spotter : Nat) : Option Game :=
   match g.wallets[spotter]? with
   | none => none
   | some w => some { g with
       wallets := g.wallets.set spotter (w + spotterBonus)
-      tables := g.tables ++ [⟨openMarket now c, freshEngine, [], false⟩]
+      tables := g.tables ++ [⟨openMarket now age c, freshEngine, [], false⟩]
       minted := g.minted + spotterBonus + lpSeed }
 
 /-- A new engine account holding `amt`. -/
@@ -300,8 +300,8 @@ theorem empty_conserved : Conserved empty := by simp [Conserved, empty, vaults]
 theorem addPlayer_conserved {g : Game} (h : Conserved g) : Conserved (addPlayer g) := by
   simp only [Conserved, addPlayer] at h ⊢; simp [List.sum_append]; omega
 
-theorem openTable_conserved {g g' : Game} {now : Nat} {c : Counters} {s : Nat}
-    (h : openTable g now c s = some g') (hc : Conserved g) : Conserved g' := by
+theorem openTable_conserved {g g' : Game} {now age : Nat} {c : Counters} {s : Nat}
+    (h : openTable g now age c s = some g') (hc : Conserved g) : Conserved g' := by
   unfold openTable at h; split at h
   · cases h
   · rename_i w hw; cases h
@@ -433,7 +433,7 @@ theorem tradeG_conserved {g g' : Game} {now p k : Nat} {size : Int} (h : tradeG 
       · obtain ⟨e, hd, rfl⟩ := Option.map_eq_some_iff.mp h
         refine set_same_vault ht ?_ hc
         unfold tradeAt at hd; split at hd
-        · exact trade_vault hd
+        · exact tradeHouse_vault hd
         · cases hd
       · cases h
 

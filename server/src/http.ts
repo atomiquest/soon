@@ -62,8 +62,14 @@ export function serve(game: Game, clock: () => number, adminKey?: string): Serve
         const id = wholeNumber(b.id);
         if (id === undefined) return send(400, { ok: false, error: "Which post?" });
         if (route.endsWith("/reject")) return done(await game.reject(id, clock()));
-        const given = b.replies !== undefined || b.reposts !== undefined || b.quotes !== undefined;
-        return done(await game.approve(id, given ? { replies: Number(b.replies), reposts: Number(b.reposts), quotes: Number(b.quotes) } : undefined, clock()));
+        return done(await game.approve(id, { counters: { replies: Number(b.replies), reposts: Number(b.reposts), quotes: Number(b.quotes) }, minutesOld: Number(b.minutes) }, clock()));
+      }
+      if (route === "POST /api/admin/report") {
+        if (!adminKey || token !== adminKey) return send(403, { ok: false, error: "Admins only." });
+        const b = await readJson(req);
+        const target = wholeNumber(b.market);
+        if (target === undefined) return send(400, { ok: false, error: "Which market?" });
+        return done(await game.moderatorReport(target, { replies: Number(b.replies), reposts: Number(b.reposts), quotes: Number(b.quotes) }, clock()));
       }
       if (route === "POST /api/admin/reset") {
         if (!adminKey || token !== adminKey) return send(403, { ok: false, error: "Admins only." });

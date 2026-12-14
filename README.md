@@ -278,13 +278,16 @@ It is play money and the engagement data is made up (`server/src/fixtures.ts` sa
   shown. Everything is the players' word, so wrong numbers are handled by people: an admin removes the market
   or blocks the account. The follower count cannot be checked this way. Run in real time (`SOON_SPEED=1`).
   Turn it off with `SOON_OWN_POSTS=0`.
-- **A moderator approves them (on whenever `SOON_ADMIN` is set).** A post a player sends in waits in a queue
-  on the `#admin` page. The moderator opens the link, corrects the numbers to what the post shows, and
-  approves or rejects it; the market opens only on approval, and the player who sent it gets the spotter
-  bonus. If the judge's key is set and the player pasted the post's text, the queue shows the AI's opinion on
-  how vague it is. That is advice: the AI reads the pasted text, it cannot open X or see the numbers.
-  Off-limits topics are refused before they reach the queue. A post nobody decides on drops out after 6
-  hours. `SOON_MODERATE=0` opens markets without approval.
+- **A moderator approves them and enters the numbers (on whenever `SOON_ADMIN` is set).** A player sends
+  only the link, and optionally the post's text. It waits in a queue on the `#admin` page. The moderator
+  opens the post, enters its replies, reposts, quotes and age, and approves or rejects it; the market opens
+  only on approval, and the player who sent it gets the spotter bonus. Afterwards only the moderator can
+  update a market's numbers, from the same page. Players never enter numbers in this mode, so they cannot
+  make them up; the price is that heat moves only when the moderator updates it. If the judge's key is set
+  and the text was pasted, the queue shows the AI's opinion on how vague it is. That is advice: the AI reads
+  the pasted text, it cannot open X or see the numbers. Off-limits topics are refused before they reach the
+  queue. A post nobody decides on drops out after 6 hours. `SOON_MODERATE=0` goes back to players typing
+  numbers with nobody approving.
 - **Real posts.** Set `SOON_X_BEARER` (an X API bearer token; optionally `SOON_X_DAILY_READS`, default 2000)
   and the judge's `SOON_JUDGE_KEY`, `SOON_JUDGE_MODEL`, `SOON_JUDGE_API_VERSION`, and run at `SOON_SPEED=1`.
   The web app then shows a box to paste a link to a post. Neither the X source nor the judge has been run

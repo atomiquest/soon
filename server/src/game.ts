@@ -198,9 +198,12 @@ export class Game {
     const authorId = `manual:${handle.toLowerCase()}`;
     if (this.blocked.has(authorId)) return refuse("Posts from that account cannot be submitted.");
     if (!post.bigAccount) return refuse("Only posts from big public accounts (100,000 followers or more). Tick the box if this is one.");
-    if (!validCounters(post.counters)) return refuse("Replies, reposts and quotes must be whole numbers.");
-    if (!Number.isSafeInteger(post.minutesOld) || post.minutesOld < 0) return refuse("How many minutes ago was it posted?");
-    if (post.minutesOld * 60 > MAX_POST_AGE) return refuse("That post is more than 2 hours old.");
+    // With a moderator, the player sends the link only: the numbers and the age are the moderator's to enter.
+    if (!this.moderated) {
+      if (!validCounters(post.counters)) return refuse("Replies, reposts and quotes must be whole numbers.");
+      if (!Number.isSafeInteger(post.minutesOld) || post.minutesOld < 0) return refuse("How many minutes ago was it posted?");
+      if (post.minutesOld * 60 > MAX_POST_AGE) return refuse("That post is more than 2 hours old.");
+    }
     if (this.markets.some((m) => !m.closed && m.postId === id)) return refuse("That post already has a market.");
     const waiting = this.waiting(now);
     if (waiting.some((p) => p.postId === id)) return refuse("That post is already waiting for the moderator.");
@@ -219,7 +222,7 @@ export class Game {
     }
     if (this.moderated) {
       const id_ = this.pendingSeen;
-      const sent = await this.apply({ t: "pending", now, post: { id: id_, player, at: now, handle, postId: id, counters: post.counters, minutesOld: post.minutesOld, text, advice } });
+      const sent = await this.apply({ t: "pending", now, post: { id: id_, player, at: now, handle, postId: id, counters: { replies: 0, reposts: 0, quotes: 0 }, minutesOld: 0, text, advice } });
       return sent.ok ? { ok: true, pending: true } : sent;
     }
     const info: MarketInfo = { source: "manual", postId: id, ticker: handle.toUpperCase(), label: `A post by @${handle}`, data: "numbers typed in by players", author: handle, authorId, vagueness, link: `https://x.com/${handle}/status/${id}`, text };
@@ -234,21 +237,23 @@ export class Game {
   queue(now: number): Record<string, unknown> {
     return {
       ok: true,
-      queue: this.waiting(now).map((p) => ({ id: p.id, by: this.players[p.player]?.name, link: `https://x.com/${p.handle}/status/${p.postId}`, handle: p.handle, counters: p.counters, minutes_old: p.minutesOld + Math.floor((now - p.at) / 60), text: p.text ?? null, advice: p.advice ?? null })),
+      queue: this.waiting(now).map((p) => ({ id: p.id, by: this.players[p.player]?.name, link: `https://x.com/${p.handle}/status/${p.postId}`, handle: p.handle, sent_minutes_ago: Math.floor((now - p.at) / 60), text: p.text ?? null, advice: p.advice ?? null })),
     };
   }
 
-  /** The moderator opens the market, with the numbers as they see them on the post (or the player's). */
-  async approve(id: number, counters: Counters | undefined, now: number): Promise<Result> {
+  /** The moderator opens the market, entering the numbers and the age they see on the post themselves. */
+  async approve(id: number, seen: { counters: Counters; minutesOld: number }, now: number): Promise<Result> {
     const p = this.waiting(now).find((q) => q.id === id);
     if (!p) return refuse("That post is not waiting any more.");
-    const used = counters ?? p.counters;
+    const used = seen.counters;
     if (!validCounters(used)) return refuse("Replies, reposts and quotes must be whole numbers.");
+    if (!Number.isSafeInteger(seen.minutesOld) || seen.minutesOld < 0) return refuse("How many minutes ago was it posted?");
+    if (seen.minutesOld * 60 > MAX_POST_AGE) return refuse("That post is more than 2 hours old.");
     if (this.blocked.has(`manual:${p.handle.toLowerCase()}`)) return refuse("Posts from that account cannot be submitted.");
     if (this.markets.some((m) => !m.closed && m.postId === p.postId)) return refuse("That post already has a market.");
     if (this.markets.filter((m) => !m.closed).length >= MAX_LIVE_MARKETS) return refuse("20 markets are live. Wait for one to close.");
-    const info: MarketInfo = { source: "manual", postId: p.postId, ticker: p.handle.toUpperCase(), label: `A post by @${p.handle}`, data: "numbers checked by a moderator, then updated by players", author: p.handle, authorId: `manual:${p.handle.toLowerCase()}`, vagueness: p.advice?.vagueness ?? null, link: `https://x.com/${p.handle}/status/${p.postId}`, text: p.text };
-    return this.apply({ t: "open", player: p.player, now, age: p.minutesOld * 60 + Math.max(0, now - p.at), info, counters: used, pending: id });
+    const info: MarketInfo = { source: "manual", postId: p.postId, ticker: p.handle.toUpperCase(), label: `A post by @${p.handle}`, data: "numbers entered by the moderator from the post", author: p.handle, authorId: `manual:${p.handle.toLowerCase()}`, vagueness: p.advice?.vagueness ?? null, link: `https://x.com/${p.handle}/status/${p.postId}`, text: p.text };
+    return this.apply({ t: "open", player: p.player, now, age: seen.minutesOld * 60, info, counters: used, pending: id });
   }
 
   reject(id: number, now: number): Promise<Result> {
@@ -261,11 +266,21 @@ export class Game {
     const meta = this.markets[market];
     if (!meta || meta.closed) return Promise.resolve(refuse("That market is not live."));
     if (meta.source !== "manual") return Promise.resolve(refuse("This market's numbers are not entered by players."));
+    if (this.moderated) return Promise.resolve(refuse("Only the moderator updates the numbers here."));
     if (!validCounters(counters)) return Promise.resolve(refuse("Replies, reposts and quotes must be whole numbers."));
     const key = `${player}:${market}`;
     if ((this.lastReport.get(key) ?? -Infinity) > now - 60) return Promise.resolve(refuse("You just updated this one. Wait a minute."));
     this.lastReport.set(key, now);
     return this.apply({ t: "report", player, market, now, counters });
+  }
+
+  /** The moderator updates a market's numbers from the post. A counter never goes down. */
+  moderatorReport(market: number, counters: Counters, now: number): Promise<Result> {
+    const meta = this.markets[market];
+    if (!meta || meta.closed) return Promise.resolve(refuse("That market is not live."));
+    if (meta.source !== "manual") return Promise.resolve(refuse("This market's numbers are read automatically."));
+    if (!validCounters(counters)) return Promise.resolve(refuse("Replies, reposts and quotes must be whole numbers."));
+    return this.apply({ t: "report", player: -1, market, now, counters });
   }
 
   fund(player: number, market: number, amount: number, now: number): Promise<Result> {
@@ -460,7 +475,7 @@ export class Game {
         const now = this.at(event.now);
         const reading = await this.engine.send({ cmd: "record", market: event.market, now, ...event.counters });
         if (!reading.ok) return Game.pass(reading);
-        meta.history.push({ now, heat: reading.heat, by: this.players[event.player]?.name });
+        meta.history.push({ now, heat: reading.heat, by: event.player < 0 ? "the moderator" : this.players[event.player]?.name });
         const sweep = await this.engine.send({ cmd: "liquidate", market: event.market, now });
         if (sweep.ok) for (const p of sweep.liquidated as number[]) this.tell(p, now, `Liquidated in $SOON-${meta.ticker}: the heat moved against you past your margin.`);
         return { ok: true, heat: reading.heat, liquidated: sweep.liquidated ?? [] };

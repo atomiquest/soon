@@ -5,8 +5,8 @@ full design for later; where the two differ, this document wins for v1.
 
 ## The game
 
-A short list of well-known vague posters. When one of them posts something cryptic, a player submits the link
-and a market opens on how loud that post gets. Everyone trades it with play money for 48 hours. There is a
+When a big account on X posts a rumor or something cryptic, a player submits the link and a market opens on
+how loud that post gets. Everyone trades it with play money for 48 hours. There is a
 leaderboard. That is all.
 
 **Play money only.** No deposits, no tokens, no withdrawals, nothing on chain. Every hard problem in the full
@@ -14,12 +14,14 @@ design (insiders, bots, oracle trust, regulation) comes back the moment real mon
 
 ## Rules
 
-**The list.** 5 to 10 accounts, chosen by hand: project accounts and public figures who post about their own
-projects. No private individuals.
+**Whose posts.** Any account with at least 100,000 followers at the moment of submission. Owner decision on
+2026-12-14. The threshold keeps private individuals out. Accounts are pinned by numeric ID, not handle. An
+admin keeps a blocklist: accounts of anyone under 18, and any account whose markets keep landing on off-limits
+topics.
 
-Set by the owner on 2026-12-14, who confirmed every handle. Some are on the list for fun, not because they
-tease projects. The X reader (issue L5) pins each account by its numeric ID, not its handle, and refuses any
-listed account with fewer than 10,000 followers, so the list cannot end up pointing at a private person.
+**Featured accounts.** Ten accounts the app highlights and suggests watching. They get no special treatment:
+their posts pass the same checks as anyone's. Set by the owner on 2026-12-14, who confirmed every handle; some
+are there for fun.
 
 | Handle | Who | Note |
 |---|---|---|
@@ -34,10 +36,28 @@ listed account with fewer than 10,000 followers, so the list cannot end up point
 | `@therealchaseeb` | Not identified by search; confirmed by the owner | |
 | `@clavicular` | The streamer Clavicular | posts about his criminal proceedings are off limits and get removed |
 
-**Opening a market.** Any player can submit a link to a post from a listed account that is under 2 hours old.
-One market per post, at most 20 markets live at once. The first to submit gets a spotter bonus of 250 play
-USDC. Nobody judges whether a post is vague enough: a boring post just makes a flat market. An admin can
-remove a market (wrong account, or a post that falls under the off-limits topics in `heat-index.md` section 1).
+**Only rumors and vague posts.** Owner decision on 2026-12-14: this is the whole theme, so it is checked at the
+door. A post qualifies when it hints at news without giving it. Any one of these is enough:
+
+- it teases something unannounced without saying what ("big things coming", "soon", 👀);
+- it claims inside knowledge without the content ("hearing things", "sources say", "can't say much yet");
+- it passes on a rumor about a project, product or company, at second hand.
+
+It does not qualify when it is a plain announcement with the facts in it, an opinion, a price call, a joke with
+no hint in it, or a reply to another post. Parody of vague posting counts as vague.
+
+**The judge.** Each submission goes to a language model with the post's text and these rules. It returns
+three things: qualifies or not, a vagueness score from 0 to 100, and whether the post touches an off-limits
+topic (`heat-index.md` section 1: people's private lives, death, violence, health, elections, criminal
+accusations). A market opens only if it qualifies, scores at least 60, and is clear of off-limits topics. The
+score is shown on the market. A refusal tells the player why. The judge will be inconsistent at the margins:
+an admin can overturn it either way, and the verdict is stored with the market. The judge decides only whether
+a market opens. It never touches heat, prices or balances.
+
+**Opening a market.** Any player can submit a link to a top-level post under 2 hours old that passes the
+checks above. One market per post, at most 20 markets live at once, at most 3 submissions per player per hour.
+The first to submit a post that opens gets a spotter bonus of 250 play USDC. An admin can remove a market, and
+players can report one.
 
 **Heat.** Every 30 minutes the server reads the post's public counters through the official X API: replies,
 reposts, quotes. Counters only ever go up, so heat is built from how much they grew recently:
@@ -70,6 +90,7 @@ The rules above are small enough that the proven Lean code can be the code that 
 | Lite rules | Heat from counter snapshots, market lifetime, spotter bonus, season reset, the house LP's quote. With proofs. | Lean |
 | Engine binary | A Lean executable that holds the game state and applies one command at a time (JSON in, JSON out). | Lean |
 | Server | Accounts and sessions, calls the engine binary, polls the X API on a timer, stores state and history. | TypeScript |
+| Judge | Sends a submitted post's text and the rules to a language model; stores the verdict. Opens or refuses a market, nothing else. | TypeScript |
 | Web app | The trading screen from the design canvas, the feed, submit-a-post, leaderboard. | TypeScript |
 
 The server never computes a price, a balance or a liquidation itself. It passes commands to the Lean binary
@@ -82,6 +103,9 @@ only as right as the counters X returns.
 
 ## What it needs that only you can provide
 
+0. **A language model API key** for the judge (one short call per submission).
+   Check X's developer terms first: they restrict what API content may be used for with AI models. Classifying
+   one post is not training a model, but confirm it is allowed before building on it.
 1. **An X developer account and API credits.** Scraping and browser automation are banned by X's developer
    rules, so the official API is the only source. At the rates quoted in `heat-index.md` section 9, one market
    costs about 96 reads, roughly $0.50; 20 live markets is at most about $5 a day. Confirm rates on X's pricing
@@ -93,7 +117,7 @@ only as right as the counters X returns.
 
 ## What v1 deliberately leaves out
 
-Real money, the Solana program, tokens, discovery of posts across X, grouping posts into rumors, account
+Real money, the Solana program, tokens, automatic discovery of posts (players find them), grouping posts into rumors, account
 quality weighting, confirm and deny, settlement disputes, multiple oracles. All of these are in
 `heat-index.md` and the roadmap issues #2 to #7, and none of them block a playable game.
 

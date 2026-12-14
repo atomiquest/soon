@@ -13,6 +13,7 @@ Written in Lean 4. Status: **v0, research code. Not audited. Do not use with rea
 | `Soon/Lite.lean` | The rules of S👀N lite, the play-money game ([docs/lite-v1.md](docs/lite-v1.md)): heat from a post's counters, the 48-hour market, the house quote, trading and closing against the engine, the spotter bonus and the season reset. | 34 theorems, checked by Lean |
 | `Soon/Game.lean` | The whole game: a wallet per player, one engine per market, moving money in and out, liquidation by house takeover, closing a market and paying out, season reset. | 29 theorems, checked by Lean |
 | `SoonEngine.lean` | `soon-engine`: the game as a process. One JSON command per line in, one JSON reply per line out. It only calls the functions in `Soon/`. | Tested: a scripted game in `tests/engine/` (28 replies), run by `scripts/engine-test.sh` |
+| `server/` | The lite game server (TypeScript, no dependencies): stub sign-in, HTTP API, fake posts with made-up engagement, a timer that feeds readings, the submission rules, an event log it replays on restart. It passes engine numbers through and computes none. | Tested: one end-to-end test against the real binary (`npm test` in `server/`) |
 | `Program.lean` | The on-chain heat oracle, compiled to Solana bytecode with [lean-solana-kit](https://github.com/Lean-Client/lean-solana-kit). One market account per rumor, created by `init`: 32 bytes of oracle authority, the heat, and a status word (0 uninitialized, 1 live, 2 confirmed, 3 denied, 4 delisted). | 2 theorems (`post_ok`, `init_ok`) + 29 LiteSVM tests |
 
 ### What the engine proofs say
@@ -88,8 +89,11 @@ replies + new reposts over the last 6 hours (since the market opened, if it is y
 - `confirm`, `deny` and `delist` have LiteSVM tests but no theorem like `post_ok`, and nothing proves that
   `Program.lean` follows `Soon/Heat.lean`: the two state the same rules separately.
 - No playable game yet. `docs/lite-v1.md` is the plan for the first one (play money, off chain). Its rules are
-  in `Soon/Lite.lean` and `Soon/Game.lean` and run in the `soon-engine` binary; the server, the web app, the
-  judge and the X reader are not built.
+  in `Soon/Lite.lean` and `Soon/Game.lean` and run in the `soon-engine` binary, and `server/` plays them over
+  HTTP with fake heat. The web app, the judge and the X reader are not built: there is nothing to click yet.
+- `server/` is tested, not proven. Sign-in is a stub (a name gets a token, nothing is verified). The judge is a
+  stand-in with a fixed verdict per fake post. An admin cannot remove a market: the engine has no operation to
+  void one. The 2-hour age limit and the follower check do not apply to fake posts.
 - `SoonEngine.lean` is tested, not proven: parsing, printing, the liquidation sweep and the leaderboard order.
   It has no clock and no storage: the server supplies `now` and replays accepted commands to restore a game.
 - Lite, margin is isolated per market: a player moves money from a wallet into a market and gets it back when
@@ -121,8 +125,19 @@ Needs Lean 4.36.0 (elan), Rust for tests, and a clone of lean-solana-kit for `ls
 
     lake build          # checks every proof
     scripts/engine-test.sh   # builds soon-engine and replays the scripted game in tests/engine/
+    (cd server && npm test)  # the game server end to end against the binary (Node 22.18+)
     lsk build           # build/soon.so
     lsk test            # the 29 LiteSVM tests (needs rustc 1.97.1+; with 1.97.0 add --ignore-rust-version to cargo)
+
+## Play it locally (fake heat)
+
+    lake build soon-engine
+    cd server && SOON_SPEED=360 npm start     # a 48-hour market lasts 8 minutes
+
+Then talk to `http://localhost:8787`: `POST /api/signup {"name"}` gives a token; `GET /api/state` shows fake
+posts, markets, your wallet and the leaderboard; `POST /api/submit {"post"}`, `/api/fund {"market","amount"}`,
+`/api/trade {"market","size"}` with `Authorization: Bearer <token>`. Amounts and sizes are whole millionths.
+It is play money and the engagement data is made up (`server/src/fixtures.ts` says which totals were observed).
 
 ## Credits
 

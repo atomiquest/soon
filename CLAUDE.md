@@ -18,6 +18,9 @@ Status: v0 research code. Not audited. Never describe it as safe for real funds.
   takeover, closing and paying out, season reset, with `Conserved` proven for every operation.
 - `SoonEngine.lean`: the `soon-engine` binary. JSON commands in, JSON replies out; it only calls `Soon/`. Its
   protocol is documented in `docs/engine-protocol.md` and pinned by `tests/engine/` (`scripts/engine-test.sh`).
+- `server/`: the lite game server, TypeScript run directly by Node 22.18+ with no dependencies and no build step
+  (erasable type syntax only). `engine.ts` is the only door to the binary; `game.ts` holds the rules the engine
+  does not know; nothing in `server/` may compute a price, balance, margin or payout.
 - `Program.lean`: the on-chain program, compiled to sBPF by lean-svm through lean-solana-kit
   (https://github.com/Lean-Client/lean-solana-kit, pinned in `lakefile.toml`). Today it is only the heat oracle.
 - `tests/`: LiteSVM tests (Rust) that run the compiled `build/soon.so`.

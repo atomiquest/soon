@@ -9,7 +9,7 @@ ENV PATH=/root/.elan/bin:$PATH
 WORKDIR /src
 COPY lean-toolchain lakefile.toml lake-manifest.json ./
 COPY Soon ./Soon
-COPY SoonEngine.lean Program.lean LimbsProgram.lean ./
+COPY *.lean ./
 RUN lake build soon-engine
 
 # ---- 2. the server ----

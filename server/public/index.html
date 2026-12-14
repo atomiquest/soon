@@ -139,6 +139,17 @@ td.num,th.num{text-align:right;font-family:'JetBrains Mono',monospace}
     <h2 id="h-mine">Your positions</h2>
     <div style="overflow-x:auto"><table style="min-width:520px"><thead><tr><th scope="col">Market</th><th scope="col">Side</th><th scope="col" class="num">Size</th><th scope="col" class="num">Entry</th><th scope="col" class="num">Heat now</th><th scope="col" class="num">Worth</th></tr></thead><tbody id="mine-rows"></tbody></table></div>
   </section>
+  <section aria-labelledby="h-news" id="news" style="flex:1 1 100%" hidden>
+    <h2 id="h-news">What happened</h2>
+    <div id="news-rows"></div>
+  </section>
+  <section aria-labelledby="h-admin" id="admin" style="flex:1 1 100%" hidden>
+    <h2 id="h-admin">Admin</h2>
+    <label for="admin-key" class="mute">Admin key</label>
+    <input id="admin-key" type="password" autocomplete="off" style="max-width:320px">
+    <div id="admin-rows"></div>
+    <div><button id="admin-reset">End the season (only when every market is closed)</button></div>
+  </section>
   <section aria-labelledby="h-board" style="flex:1 1 100%">
     <h2 id="h-board">Leaderboard</h2>
     <table><thead><tr><th scope="col">#</th><th scope="col">Player</th><th scope="col" class="num">Worth</th></tr></thead><tbody id="board"></tbody></table>
@@ -154,7 +165,8 @@ const $ = (id) => document.getElementById(id);
 const USDC = 1e6;
 const money = (v) => (v == null ? "" : (Math.round(v / 1e4) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const points = (v) => (v == null ? "" : (v / 1e6).toFixed(1));
-let token = null, state = null, picked = null, lev = 1;
+let token = null, state = null, picked = null, lev = 1, seenNotice = null;
+const ago = (seconds) => (seconds < 60 ? "just now" : seconds < 3600 ? `${Math.floor(seconds / 60)}m ago` : `${Math.floor(seconds / 3600)}h ago`);
 try { token = localStorage.getItem("soon-token"); } catch {}
 
 const EYES = {
@@ -177,6 +189,14 @@ async function api(method, path, body) {
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || "Something went wrong.");
   return data;
+}
+async function admin(path, body, done) {
+  try {
+    const res = await fetch(path, { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + $("admin-key").value }, body: JSON.stringify(body) });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Refused.");
+    toast(done); await refresh();
+  } catch (e) { toast(e.message); }
 }
 async function act(fn) { try { await fn(); await refresh(); } catch (e) { toast(e.message); } }
 
@@ -243,6 +263,19 @@ function render() {
       el("td", { class: "num" }, points(mk.heat)),
       el("td", { class: "num" }, money(x.equity)))));
 
+  const news = s.me ? s.me.notices : [];
+  $("news").hidden = news.length === 0;
+  $("news-rows").replaceChildren(...news.slice(0, 8).map((n) => el("div", { class: "kv" }, el("span", {}, n.text), el("span", { class: "mono mute" }, ago(s.now - n.now)))));
+  if (news.length && seenNotice !== null && news[0].now > seenNotice) toast(news[0].text);
+  seenNotice = news.length ? news[0].now : seenNotice ?? -1;
+
+  $("admin").hidden = location.hash !== "#admin";
+  if (location.hash === "#admin") $("admin-rows").replaceChildren(...live.filter((mk) => mk.open).map((mk) =>
+    el("div", { class: "row" },
+      el("span", { class: "grow" }, `$SOON-${mk.ticker} by @${mk.author}`),
+      el("button", { onclick: () => admin("/api/admin/remove", { market: mk.k }, "Market removed.") }, "Remove market"),
+      el("button", { onclick: () => admin("/api/admin/block", { author: mk.author_id }, "Account blocked.") }, "Block account"))));
+
   const m = picked == null ? null : live[picked];
   $("market").hidden = !m; $("welcome").hidden = !!m; $("ticket").hidden = !m || !s.me;
   if (!m) return;
@@ -300,6 +333,8 @@ function render() {
 async function refresh() { state = await api("GET", "/api/state"); render(); }
 
 $("logo-eyes").innerHTML = eyes("side", 22);
+$("admin-reset").onclick = () => admin("/api/admin/reset", {}, "New season started.");
+window.addEventListener("hashchange", () => state && render());
 $("link-form").addEventListener("submit", (e) => {
   e.preventDefault();
   act(async () => {

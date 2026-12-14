@@ -19,12 +19,12 @@
 {"cmd":"close_market","market":0,"now":10000}
 {"cmd":"dance"}
 not json
-{"cmd":"record","market":0,"now":172800,"replies":999,"reposts":999,"quotes":999}
-{"cmd":"trade","now":172800,"player":0,"market":0,"size":-2000000}
+{"cmd":"record","market":0,"now":43200,"replies":999,"reposts":999,"quotes":999}
+{"cmd":"trade","now":43200,"player":0,"market":0,"size":-2000000}
 {"cmd":"season_reset"}
-{"cmd":"close_market","market":0,"now":172800}
-{"cmd":"close_market","market":0,"now":172801}
-{"cmd":"state","now":172801}
+{"cmd":"close_market","market":0,"now":43200}
+{"cmd":"close_market","market":0,"now":43201}
+{"cmd":"state","now":43201}
 {"cmd":"season_reset"}
 {"cmd":"open_market","now":200000,"spotter":1,"replies":0,"reposts":0,"quotes":0}
 {"cmd":"record","market":0,"now":201800,"replies":30,"reposts":1,"quotes":0}

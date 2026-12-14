@@ -2,7 +2,7 @@
 //   SOON_ENGINE  path to the soon-engine binary   (default ../.lake/build/bin/soon-engine, .exe on Windows)
 //   SOON_DATA    where the event log is kept       (default ./data)
 //   SOON_PORT    HTTP port                         (default 8787)
-//   SOON_SPEED   game seconds per real second      (default 1; 360 makes a 48-hour market last 8 minutes)
+//   SOON_SPEED   game seconds per real second      (default 1; 90 makes a 12-hour market last 8 minutes)
 //   SOON_ADMIN   key for POST /api/admin/reset     (default: admin routes off)
 import { defaultBinary } from "./engine.ts";
 import { Game } from "./game.ts";

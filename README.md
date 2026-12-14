@@ -11,7 +11,7 @@ Written in Lean 4. Status: **v0, research code. Not audited. Do not use with rea
 | `Soon/Engine.lean` | The risk engine: a Lean port of the core of [Percolator](https://github.com/aeyakovenko/percolator). Deposit, withdraw, mark-to-oracle settlement, trades against an LP, liquidation at the oracle. | 9 theorems, checked by Lean |
 | `Soon/EngineFixed.lean` | The same engine on Percolator's widths: `u64` prices, `u128` capital, `i128` PnL and positions, with its bounds on price, position, vault and margin. A value that does not fit is an error, never a wrapped number. | 29 theorems, checked by Lean |
 | `Soon/Heat.lean` | Heat market rules: init (once), post, confirm (×2), deny (÷5), delist, the status words the chain stores, and the leverage caps (5x, 2x for the first hour). | 9 theorems, checked by Lean |
-| `Soon/Lite.lean` | The rules of S👀N lite, the play-money game ([docs/lite-v1.md](docs/lite-v1.md)): heat from a post's counters, the 48-hour market, the house quote, trading and closing against the engine, the spotter bonus and the season reset. | 34 theorems, checked by Lean |
+| `Soon/Lite.lean` | The rules of S👀N lite, the play-money game ([docs/lite-v1.md](docs/lite-v1.md)): heat from a post's counters, the 12-hour market, the house quote, trading and closing against the engine, the spotter bonus and the season reset. | 34 theorems, checked by Lean |
 | `Soon/Game.lean` | The whole game: a wallet per player, one engine per market, moving money in and out, liquidation by house takeover, closing a market and paying out, season reset. | 32 theorems, checked by Lean |
 | `SoonEngine.lean` | `soon-engine`: the game as a process. One JSON command per line in, one JSON reply per line out. It only calls the functions in `Soon/`. | Tested: a scripted game in `tests/engine/` (37 replies), run by `scripts/engine-test.sh` |
 | `server/` | The lite game server (TypeScript, no dependencies): stub sign-in, HTTP API, fake posts with made-up engagement, a timer that feeds readings, the submission rules, an event log it replays on restart. It passes engine numbers through and computes none. | Tested: one end-to-end test against the real binary (`npm test` in `server/`) |
@@ -64,7 +64,7 @@ replies + new reposts over the last 6 hours (since the market opened, if it is y
 - `heat_nonincreasing`, `heatAt_nonincreasing`: if the latest reading shows the same counters as an earlier
   one, heat is no higher than it was then. `record_ordered`: every market built by `openMarket` and `record`
   keeps its readings in the order this needs (a counter X reports lower than before is stored as unchanged).
-- `closed_is_final`: 48 hours after opening, a market takes no reading and no trade, and its heat is the last
+- `closed_is_final`: 12 hours after opening, a market takes no reading and no trade, and its heat is the last
   heat whatever the time.
 - `halfSpread_exact`, `quote_house_edge`: the house quote is heat ± 0.5% with no rounding, and the spread is
   never in the player's favor.
@@ -181,13 +181,13 @@ Needs Lean 4.36.0 (elan), Rust for tests, and a clone of lean-solana-kit for `ls
 ## Play it locally (fake heat)
 
     lake build soon-engine
-    cd server && SOON_SPEED=360 npm start     # a 48-hour market lasts 8 minutes
+    cd server && SOON_SPEED=90 npm start      # a 12-hour market lasts 8 minutes
 
 On Windows, in PowerShell (the binary is `.lake\build\bin\soon-engine.exe`; the server finds it):
 
     lake build soon-engine
     cd server
-    $env:SOON_SPEED = "360"; npm start
+    $env:SOON_SPEED = "90"; npm start
 
 Stop the server before rebuilding: Windows will not replace `soon-engine.exe` while it runs, and `lake build`
 fails with "operation not permitted (error code: 4048)". `scripts/engine-test.sh` and `lsk` are shell scripts:

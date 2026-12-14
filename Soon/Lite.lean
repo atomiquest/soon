@@ -9,7 +9,7 @@ import Soon.Engine
   reposts, quotes). `S` is how much they grew over the last 6 hours (since the market opened, if it is
   younger), quotes counted three times. Heat is `100 × log2 (1 + S)`, rounded down to one decimal, never
   below 1.0, in the engine's 1e6 scale.
-- **Market lifetime.** A market closes 48 hours after it opens. After that it takes no reading and no trade,
+- **Market lifetime.** A market closes 12 hours after it opens. After that it takes no reading and no trade,
   its heat stays at the last heat, and positions are closed there.
 - **House quote.** The LP sells at heat + 0.5% and buys at heat − 0.5%.
 - **Spotter bonus and season reset.** Play money enters the vault and the account together, so the engine's
@@ -210,8 +210,9 @@ theorem heat_nonincreasing {now now' : Nat} {l : List Snapshot} (ho : Ordered l)
 
 /-! ## A market's lifetime -/
 
-/-- A market closes 48 hours after it opens. -/
-def lifetime : Nat := 48 * 3600
+/-- A market closes 12 hours after it opens. By 48 hours, the first plan, nearly every post has gone quiet and
+every market ended at the floor; at 12 hours a post is still being talked about. -/
+def lifetime : Nat := 12 * 3600
 
 /-- One market per post: when it opened, and the readings of the post's counters, newest first. -/
 structure Market where

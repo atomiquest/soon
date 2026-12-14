@@ -74,6 +74,7 @@ td.num,th.num{text-align:right;font-family:'JetBrains Mono',monospace}
   </div>
 </header>
 
+<p id="podium" class="mono" style="margin:0;padding:10px 20px;background:#1C1D21;border-bottom:1px solid var(--line);color:var(--signal)" hidden></p>
 <main>
   <div class="side" style="display:flex;flex-direction:column;gap:16px">
     <section aria-labelledby="h-live">
@@ -106,6 +107,20 @@ td.num,th.num{text-align:right;font-family:'JetBrains Mono',monospace}
         <div class="stat"><span>Max leverage now</span><b id="m-lev"></b></div>
       </div>
       <svg class="chart" id="chart" viewBox="0 0 800 220" preserveAspectRatio="none" role="img" aria-label="Heat over time"></svg>
+    </section>
+    <section>
+      <details>
+        <summary style="cursor:pointer;min-height:44px;display:flex;align-items:center;font:500 18px 'Space Grotesk',sans-serif">How it works</summary>
+        <ul style="margin:8px 0 0;padding-left:20px;display:flex;flex-direction:column;gap:8px;color:#C9CAC5">
+          <li><b>Heat</b> is how hard people are reacting to a post, from its replies, reposts and quotes. A market opens at the heat the post already has.</li>
+          <li><b>Long</b> wins if heat goes up from where you got in. <b>Short</b> wins if it goes down.</li>
+          <li><b>Put in</b> is the most you can lose in that market. <b>Leverage</b> makes wins and losses bigger. If the heat moves far enough against you, you are <b>liquidated</b>: the position is closed for you and most of what you put in is gone.</li>
+          <li>The price is not exactly the heat. It leans against the crowd: the more players are long, the more a long costs. Each trade also costs 0.5%.</li>
+          <li>A market runs 12 hours. When it closes, every open position is settled at the last heat and the money returns to wallets.</li>
+          <li>A season lasts a week. Everyone starts it with 10,000. Highest worth at the end wins, then everyone resets.</li>
+          <li>It is play money. There is nothing to deposit, buy or cash out.</li>
+        </ul>
+      </details>
     </section>
     <section id="welcome">
       <h2>Trade it before it's real</h2>
@@ -230,7 +245,10 @@ function drawChart(m) {
 
 function render() {
   const s = state;
-  $("season").textContent = `Season ${s.season}`;
+  const left = s.season_ends_at - s.now;
+  $("season").textContent = left > 0 ? `Season ${s.season} · ends in ${left >= 86400 ? `${Math.floor(left / 86400)}d ${Math.floor((left % 86400) / 3600)}h` : duration(left)}` : `Season ${s.season} · over, last markets closing`;
+  $("podium").hidden = !s.last_season;
+  if (s.last_season) $("podium").textContent = `Season ${s.last_season.season} winners: ` + s.last_season.podium.map((p, i) => `${i + 1}. ${p.name ?? "?"} (${money(p.worth)})`).join("   ");
   $("signup").hidden = !!s.me;
   $("wallet").textContent = s.me ? `${s.me.name} · ${money(s.me.wallet)} USDC` : "";
 

@@ -294,6 +294,9 @@ async function loadQueue() {
 }
 // Redraw for a new key only: leaving the key field also fires "change", and must not wipe typed numbers.
 let queueKey = "";
+// The admin key is remembered for this browser tab only, so a refresh does not ask again.
+try { const k = sessionStorage.getItem("soon-admin"); if (k) { $("admin-key").value = k; queueKey = k; } } catch {}
+$("admin-key").addEventListener("change", () => { try { sessionStorage.setItem("soon-admin", $("admin-key").value); } catch {} });
 $("admin-key").addEventListener("change", () => { if ($("admin-key").value !== queueKey) { queueKey = $("admin-key").value; queueSeen = ""; } loadQueue(); });
 async function act(fn) { try { await fn(); await refresh(); } catch (e) { toast(e.message); } }
 

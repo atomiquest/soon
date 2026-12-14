@@ -73,7 +73,7 @@ export type Result = { ok: true; [key: string]: unknown } | { ok: false; error: 
 
 const refuse = (error: string): Result => ({ ok: false, error });
 
-export type Options = { sources?: PostSource[]; judgeModel?: Model; manualPosts?: boolean; moderated?: boolean };
+export type Options = { sources?: PostSource[]; judgeModel?: Model; manualPosts?: boolean; moderated?: boolean; onSaved?: () => void };
 
 export class Game {
   private engine: Engine;
@@ -83,6 +83,9 @@ export class Game {
   private manualPosts: boolean;
   private lastReport = new Map<string, number>();
   private moderated: boolean;
+  private onSaved?: () => void;
+  /** When this game began, in seconds since 1970: lets real time carry on across a restart or a sleep. */
+  epoch = 0;
   private pending: Pending[] = [];
   private pendingSeen = 0;
   private players: Array<{ name: string; token: string }> = [];
@@ -104,29 +107,42 @@ export class Game {
     this.judgeModel = options.judgeModel;
     this.manualPosts = options.manualPosts ?? false;
     this.moderated = options.moderated ?? false;
+    this.onSaved = options.onSaved;
   }
 
   /** Start the engine and replay the saved events, so the game is where it was. */
   static async open(dataDir: string, binary: string, options: Options = {}): Promise<Game> {
     mkdirSync(dataDir, { recursive: true });
     const game = new Game(new Engine(binary), join(dataDir, "events.jsonl"), options);
-    const header = JSON.stringify({ t: "rules", v: RULES_VERSION });
+    const first = (line: string | undefined): { t?: string; v?: number; epoch?: number } => {
+      try {
+        return JSON.parse(line ?? "") as { t?: string; v?: number; epoch?: number };
+      } catch {
+        return {};
+      }
+    };
     if (existsSync(game.logPath)) {
       const lines = readFileSync(game.logPath, "utf8").split("\n").filter((l) => l.trim());
-      if (lines[0] !== header) {
+      const head = first(lines[0]);
+      if (head.t !== "rules" || head.v !== RULES_VERSION) {
         // A game is restored by replaying its events through the rules. When the rules change, an old game
         // would come out different, or stop halfway. Keep the old log aside and start a new game.
         const aside = join(dataDir, `events.before-rules-${RULES_VERSION}.${Date.now()}.jsonl`);
         renameSync(game.logPath, aside);
         console.warn(`The saved game was played under older rules. It is kept at ${aside}; a new game starts.`);
       } else {
+        game.epoch = Number.isSafeInteger(head.epoch) ? (head.epoch as number) : 0;
         for (const line of lines.slice(1)) {
           const result = await game.apply(JSON.parse(line) as Event, true);
           if (!result.ok) throw new Error(`replay failed at: ${line} (${result.error})`);
         }
       }
     }
-    if (!existsSync(game.logPath)) appendFileSync(game.logPath, header + "\n");
+    if (!existsSync(game.logPath)) {
+      game.epoch = Math.floor(Date.now() / 1000);
+      appendFileSync(game.logPath, JSON.stringify({ t: "rules", v: RULES_VERSION, epoch: game.epoch }) + "\n");
+      game.onSaved?.();
+    }
     return game;
   }
 
@@ -420,7 +436,10 @@ export class Game {
 
   private async apply(event: Event, replaying = false): Promise<Result> {
     const result = await this.run(event);
-    if (result.ok && !replaying) appendFileSync(this.logPath, JSON.stringify(event) + "\n");
+    if (result.ok && !replaying) {
+      appendFileSync(this.logPath, JSON.stringify(event) + "\n");
+      this.onSaved?.();
+    }
     return result;
   }
 

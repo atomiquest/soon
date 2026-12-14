@@ -144,7 +144,8 @@ test("a game saved under older rules is set aside, not replayed", async (t) => {
   assert.equal(seen.leaderboard.length, 0);
   const files = readdirSync(dir);
   assert.ok(files.some((f) => f.startsWith("events.before-rules-")), "the old log is kept");
-  assert.equal(readFileSync(join(dir, "events.jsonl"), "utf8").trim(), JSON.stringify({ t: "rules", v: 2 }));
+  const head = JSON.parse(readFileSync(join(dir, "events.jsonl"), "utf8").trim());
+  assert.deepEqual([head.t, head.v, Object.keys(head).sort()], ["rules", 2, ["epoch", "t", "v"]]);
 });
 
 test("a season ends by itself after a week, once the last market has closed", async (t) => {

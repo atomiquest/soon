@@ -64,6 +64,11 @@ export function serve(game: Game, clock: () => number, adminKey?: string): Serve
         if (route.endsWith("/reject")) return done(await game.reject(id, clock()));
         return done(await game.approve(id, { counters: { replies: Number(b.replies), reposts: Number(b.reposts), quotes: Number(b.quotes) }, minutesOld: Number(b.minutes) }, clock()));
       }
+      if (route === "POST /api/admin/post") {
+        if (!adminKey || token !== adminKey) return send(403, { ok: false, error: "Admins only." });
+        const b = await readJson(req);
+        return done(await game.addByModerator({ link: String(b.link ?? ""), counters: { replies: Number(b.replies), reposts: Number(b.reposts), quotes: Number(b.quotes) }, minutesOld: Number(b.minutes), text: typeof b.text === "string" ? b.text : undefined }, clock()));
+      }
       if (route === "POST /api/admin/report") {
         if (!adminKey || token !== adminKey) return send(403, { ok: false, error: "Admins only." });
         const b = await readJson(req);

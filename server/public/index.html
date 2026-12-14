@@ -192,6 +192,20 @@ td.num,th.num{text-align:right;font-family:'JetBrains Mono',monospace}
     <h2 id="h-admin">Admin</h2>
     <label for="admin-key" class="mute">Admin key</label>
     <input id="admin-key" type="password" autocomplete="off" style="max-width:320px">
+    <h3 style="margin:12px 0 4px">Add a post yourself</h3>
+    <form id="mod-form" style="display:flex;flex-direction:column;gap:8px;max-width:640px">
+      <label for="mod-link" class="mute">Link to the post on X</label>
+      <input id="mod-link" autocomplete="off" inputmode="url" placeholder="https://x.com/name/status/...">
+      <div class="bar" style="align-items:flex-end">
+        <label class="mute">Replies <input id="mod-replies" inputmode="numeric" style="max-width:110px"></label>
+        <label class="mute">Reposts <input id="mod-reposts" inputmode="numeric" style="max-width:110px"></label>
+        <label class="mute">Quotes <input id="mod-quotes" inputmode="numeric" style="max-width:110px"></label>
+        <label class="mute">Minutes old <input id="mod-minutes" inputmode="numeric" style="max-width:110px"></label>
+      </div>
+      <label for="mod-text" class="mute">The post's text (optional; shown on the market)</label>
+      <textarea id="mod-text" rows="2" maxlength="600" style="width:100%;background:transparent;color:inherit;border:1px solid var(--line2);border-radius:10px;padding:10px;font:inherit"></textarea>
+      <div><button class="primary">Open the market now</button></div>
+    </form>
     <h3 style="margin:12px 0 4px">Posts waiting for you</h3>
     <div id="admin-queue" style="display:flex;flex-direction:column;gap:12px"></div>
     <h3 style="margin:12px 0 4px">Live markets</h3>
@@ -455,6 +469,14 @@ $("link-form").addEventListener("submit", (e) => {
     picked = r.market; $("link").value = "";
     toast(`Market opened. Vagueness ${r.vagueness} of 100. Spotter bonus paid.`);
   });
+});
+$("mod-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const ids = ["mod-replies", "mod-reposts", "mod-quotes", "mod-minutes"];
+  if (ids.some((id) => $(id).value.trim() === "")) return toast("Enter the three numbers and the age first.");
+  const before = $("toast").textContent;
+  await admin("/api/admin/post", { link: $("mod-link").value, replies: num("mod-replies"), reposts: num("mod-reposts"), quotes: num("mod-quotes"), minutes: num("mod-minutes"), text: $("mod-text").value }, "Market opened.");
+  if ($("toast").textContent === "Market opened.") for (const id of ["mod-link", "mod-text", ...ids]) $(id).value = "";
 });
 $("own-form").addEventListener("submit", (e) => {
   e.preventDefault();

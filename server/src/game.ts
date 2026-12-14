@@ -32,6 +32,9 @@ type Advice = { qualifies: boolean; vagueness: number; reason: string };
 /** A post a player sent in, waiting for the moderator. */
 type Pending = { id: number; player: number; at: number; handle: string; postId: string; counters: Counters; minutesOld: number; text?: string; advice?: Advice };
 export const MAX_PENDING = 30;
+/** Markets the moderator adds directly are opened by this house player. The name cannot be signed up for
+ *  (sign-up names have no emoji), its token is never given out, and it is left off the leaderboard. */
+export const HOUSE_NAME = "S\u{1F440}N";
 /** A post nobody decided on is dropped after this long. */
 export const PENDING_SECONDS = 6 * 3600;
 
@@ -274,6 +277,32 @@ export class Game {
     return this.apply({ t: "report", player, market, now, counters });
   }
 
+  private house(): number {
+    return this.players.findIndex((p) => p.name === HOUSE_NAME);
+  }
+
+  /** The moderator adds a post directly: no queue, no player involved, no spotter bonus to anyone playing. */
+  async addByModerator(post: { link: string; counters: Counters; minutesOld: number; text?: string }, now: number): Promise<Result> {
+    if (now >= this.seasonStart + SEASON_SECONDS) return refuse("This season is over. The next one starts when the last markets close.");
+    const match = X_LINK.exec(post.link.trim());
+    if (!match) return refuse("Paste a link to a post on X, like https://x.com/name/status/123...");
+    const [, handle, id] = match;
+    const authorId = `manual:${handle.toLowerCase()}`;
+    if (this.blocked.has(authorId)) return refuse("Posts from that account cannot be submitted.");
+    if (!validCounters(post.counters)) return refuse("Replies, reposts and quotes must be whole numbers.");
+    if (!Number.isSafeInteger(post.minutesOld) || post.minutesOld < 0) return refuse("How many minutes ago was it posted?");
+    if (post.minutesOld * 60 > MAX_POST_AGE) return refuse("That post is more than 2 hours old.");
+    if (this.markets.some((m) => !m.closed && m.postId === id)) return refuse("That post already has a market.");
+    if (this.waiting(now).some((p) => p.postId === id)) return refuse("A player already sent that post. Approve it in the queue instead.");
+    if (this.markets.filter((m) => !m.closed).length >= MAX_LIVE_MARKETS) return refuse("20 markets are live. Wait for one to close.");
+    if (this.house() < 0) {
+      const made = await this.apply({ t: "signup", name: HOUSE_NAME, token: randomBytes(24).toString("hex") });
+      if (!made.ok) return made;
+    }
+    const info: MarketInfo = { source: "manual", postId: id, ticker: handle.toUpperCase(), label: `A post by @${handle}`, data: "numbers entered by the moderator from the post", author: handle, authorId, vagueness: null, link: `https://x.com/${handle}/status/${id}`, text: post.text?.trim().slice(0, 600) || undefined };
+    return this.apply({ t: "open", player: this.house(), now, age: post.minutesOld * 60, info, counters: post.counters });
+  }
+
   /** The moderator updates a market's numbers from the post. A counter never goes down. */
   moderatorReport(market: number, counters: Counters, now: number): Promise<Result> {
     const meta = this.markets[market];
@@ -352,7 +381,7 @@ export class Game {
       history: meta.history,
       seats: ((engineMarkets[k]?.seats as Array<Record<string, unknown>>) ?? []).map((s) => ({ ...s, name: this.players[s.player as number]?.name })),
     }));
-    const leaderboard = (state.leaderboard as Array<{ player: number; worth: unknown }>).map((row) => ({ ...row, name: this.players[row.player]?.name }));
+    const leaderboard = (state.leaderboard as Array<{ player: number; worth: unknown }>).filter((row) => row.player !== this.house()).map((row) => ({ ...row, name: this.players[row.player]?.name }));
     const wallets = state.wallets as unknown[];
     const live = (source: string, link: string) => this.markets.some((m) => !m.closed && m.source === source && `${source}:${m.postId}` === link);
     return {
@@ -518,7 +547,7 @@ export class Game {
         const standings = ((await this.engine.send({ cmd: "state", now })).leaderboard as Array<{ player: number; worth: unknown }>) ?? [];
         const reply = await this.engine.send({ cmd: "season_reset" });
         if (!reply.ok) return refuse("A season can only end when every market is closed.");
-        this.lastSeason = { season: this.season, podium: standings.slice(0, 3).map((r) => ({ name: this.players[r.player]?.name, worth: r.worth })) };
+        this.lastSeason = { season: this.season, podium: standings.filter((r) => r.player !== this.house()).slice(0, 3).map((r) => ({ name: this.players[r.player]?.name, worth: r.worth })) };
         this.seasonStart = now;
         this.markets = [];
         this.notices.clear();

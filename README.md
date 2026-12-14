@@ -278,6 +278,10 @@ It is play money and the engagement data is made up (`server/src/fixtures.ts` sa
   shown. Everything is the players' word, so wrong numbers are handled by people: an admin removes the market
   or blocks the account. The follower count cannot be checked this way. Run in real time (`SOON_SPEED=1`).
   Turn it off with `SOON_OWN_POSTS=0`.
+- **The moderator adds posts directly.** On the `#admin` page, "Add a post yourself" takes a link, the
+  numbers, the age and optionally the text, and opens the market at once. No API, no cost, no queue. These
+  markets are opened by a house player (`S👀N`) that nobody can sign up as and that is left off the
+  leaderboard, so no player gets a spotter bonus for them.
 - **A moderator approves them and enters the numbers (on whenever `SOON_ADMIN` is set).** A player sends
   only the link, and optionally the post's text. It waits in a queue on the `#admin` page. The moderator
   opens the post, enters its replies, reposts, quotes and age, and approves or rejects it; the market opens

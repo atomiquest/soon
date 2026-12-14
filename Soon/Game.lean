@@ -188,14 +188,14 @@ def total (ps : List (Nat × Nat)) : Nat := (ps.map (·.2)).sum
 
 def settledEngine : Engine := ⟨0, 0, 0, []⟩
 
-/-- Close a table once its market has ended: close every position at the last heat, pay every player what
-their account is worth, and settle the difference with the mint. -/
-def closeTable (g : Game) (now k : Nat) : Option Game :=
+/-- Settle a table at heat `o`: close every position there, pay every player what their account is worth,
+and settle the difference with the mint. Refused if the table is already settled. -/
+def settleTable (g : Game) (k o : Nat) : Option Game :=
   match g.tables[k]? with
   | none => none
   | some t =>
-    if t.settled = false ∧ isOpen t.market now = false then
-      match closeAll t.engine (finalHeat t.market) t.engine.accounts.length with
+    if t.settled = false then
+      match closeAll t.engine o t.engine.accounts.length with
       | none => none
       | some e =>
         let ps := paysFrom (e.accounts.drop 1) t.seats
@@ -207,6 +207,19 @@ def closeTable (g : Game) (now k : Nat) : Option Game :=
             minted := g.minted + (total ps - e.vault)
             burned := g.burned + (e.vault - total ps) }
     else none
+
+/-- Close a table once its market has ended: everything settles at the last heat. -/
+def closeTable (g : Game) (now k : Nat) : Option Game :=
+  match g.tables[k]? with
+  | none => none
+  | some t => if isOpen t.market now = false then settleTable g k (finalHeat t.market) else none
+
+/-- An admin removes a market at any time: everything settles at the heat right now. Players get what their
+seats are worth at that moment, not what they put in. -/
+def voidTable (g : Game) (now k : Nat) : Option Game :=
+  match g.tables[k]? with
+  | none => none
+  | some t => settleTable g k (heatAt t.market now)
 
 /-- Start a new season: everyone back to the starting balance. Only when no table holds money. -/
 def seasonReset (g : Game) : Option Game :=
@@ -427,9 +440,9 @@ theorem payAll_sum : ∀ {ps : List (Nat × Nat)} {ws ws' : List Nat},
       have h2 := sum_set (w + amt) hw
       simp [total] at h1 ⊢; omega
 
-theorem closeTable_conserved {g g' : Game} {now k : Nat} (h : closeTable g now k = some g')
+theorem settleTable_conserved {g g' : Game} {k o : Nat} (h : settleTable g k o = some g')
     (hc : Conserved g) : Conserved g' := by
-  unfold closeTable at h; split at h
+  unfold settleTable at h; split at h
   · cases h
   · rename_i t ht; split at h
     · split at h
@@ -443,6 +456,25 @@ theorem closeTable_conserved {g g' : Game} {now k : Nat} (h : closeTable g now k
           have h3 := closeAll_vault he
           change _ + _ = _ + 0 at h2; omega
     · cases h
+
+theorem closeTable_conserved {g g' : Game} {now k : Nat} (h : closeTable g now k = some g')
+    (hc : Conserved g) : Conserved g' := by
+  unfold closeTable at h; split at h
+  · cases h
+  · split at h
+    · exact settleTable_conserved h hc
+    · cases h
+
+theorem voidTable_conserved {g g' : Game} {now k : Nat} (h : voidTable g now k = some g')
+    (hc : Conserved g) : Conserved g' := by
+  unfold voidTable at h; split at h
+  · cases h
+  · exact settleTable_conserved h hc
+
+/-- A settled table stays settled: it cannot be closed, removed or paid out a second time. -/
+theorem settle_once {g : Game} {k : Nat} {t : Table} (ht : g.tables[k]? = some t) (hs : t.settled = true)
+    (o : Nat) : settleTable g k o = none := by
+  simp [settleTable, ht, hs]
 
 /-- **A closed account is paid exactly what it was worth.** Once an account holds no position and owes
 nothing, its payout equals its equity, at any heat. -/

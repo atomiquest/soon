@@ -21,6 +21,7 @@ type Event =
   | { t: "fund" | "defund"; player: number; market: number; amount: number; now: number }
   | { t: "trade"; player: number; market: number; size: number; now: number }
   | { t: "tick"; now: number }
+  | { t: "remove"; market: number; now: number }
   | { t: "reset" };
 
 type MarketMeta = {
@@ -30,6 +31,7 @@ type MarketMeta = {
   closesAt: number;
   vagueness: number;
   closed: boolean;
+  removed: boolean;
   finalHeat: unknown;
   history: Array<{ now: number; heat: unknown }>;
 };
@@ -111,6 +113,10 @@ export class Game {
   tick(now: number): Promise<Result> {
     return this.apply({ t: "tick", now });
   }
+  /** An admin takes a market down. Everyone is paid what their seat is worth at that moment. */
+  remove(market: number, now: number): Promise<Result> {
+    return this.apply({ t: "remove", market, now });
+  }
   reset(): Promise<Result> {
     return this.apply({ t: "reset" });
   }
@@ -127,6 +133,7 @@ export class Game {
       data: meta.fixture.source,
       spotter: this.players[meta.spotter]?.name,
       vagueness: meta.vagueness,
+      removed: meta.removed,
       final_heat: meta.finalHeat,
       history: meta.history,
       seats: ((engineMarkets[k]?.seats as Array<Record<string, unknown>>) ?? []).map((s) => ({ ...s, name: this.players[s.player as number]?.name })),
@@ -185,6 +192,7 @@ export class Game {
           closesAt: opened.closes_at as number,
           vagueness: fixture.verdict.vagueness,
           closed: false,
+          removed: false,
           finalHeat: null,
           history: [{ now, heat: reply.heat }],
         });
@@ -217,6 +225,18 @@ export class Game {
           }
         }
         return { ok: true, now, liquidated, closed };
+      }
+      case "remove": {
+        const meta = this.markets[event.market];
+        if (!meta || meta.closed) return refuse("That market is not live.");
+        const now = this.at(event.now);
+        const reply = await this.engine.send({ cmd: "void_market", market: event.market, now });
+        if (!reply.ok) return Game.pass(reply);
+        meta.closed = true;
+        meta.removed = true;
+        meta.finalHeat = reply.settled_at;
+        meta.history.push({ now, heat: reply.settled_at });
+        return { ok: true, market: event.market, settled_at: reply.settled_at };
       }
       case "reset": {
         const reply = await this.engine.send({ cmd: "season_reset" });

@@ -212,7 +212,7 @@ function render() {
   $("markets").replaceChildren(...live.slice().reverse().map((m) =>
     el("button", { class: "row", "aria-current": String(m.k === picked), onclick: () => { picked = m.k; render(); } },
       el("span", { class: "eyes", html: eyes(mood(m), 16), "aria-hidden": "true" }),
-      el("span", { class: "grow" }, el("b", {}, `$SOON-${m.fixture.toUpperCase()}`), el("br"), el("span", { class: "mute" }, m.open ? m.label : "Closed")),
+      el("span", { class: "grow" }, el("b", {}, `$SOON-${m.fixture.toUpperCase()}`), el("br"), el("span", { class: "mute" }, m.open ? m.label : m.removed ? "Removed" : "Closed")),
       el("span", { class: "mono" }, points(m.heat)))));
 
   $("posts").replaceChildren(...s.posts.map((p) =>
@@ -229,7 +229,7 @@ function render() {
   $("m-eyes").innerHTML = eyes(mood(m), 24);
   $("m-title").textContent = `$SOON-${m.fixture.toUpperCase()}`;
   $("m-sub").textContent = `${m.label} · spotted by ${m.spotter ?? "?"}`;
-  $("m-state").textContent = m.open ? (mood(m) === "wide" ? "HEAT CLIMBING" : "COOLING") : "CLOSED";
+  $("m-state").textContent = m.open ? (mood(m) === "wide" ? "HEAT CLIMBING" : "COOLING") : m.removed ? "REMOVED" : "CLOSED";
   $("m-heat").textContent = points(m.open ? m.heat : m.final_heat ?? m.heat);
   $("m-vague").textContent = `${m.vagueness} / 100`;
   $("m-closes-label").textContent = m.open ? "Closes in" : "Final heat";
@@ -247,7 +247,7 @@ function render() {
     ["Entry heat", hasPos ? points(seat.entry) : "", "mono"],
     ["In this market", `${money(seat.capital)} USDC`, "mono"],
     ["Worth now", `${money(seat.equity)} USDC`, "mono"],
-  ].map(([k, v, c]) => el("div", { class: "kv" }, el("span", { class: "mute" }, k), el("span", { class: c }, v))) : [el("p", { class: "mute" }, m.open ? "You are not in this market yet." : "This market is closed.")]));
+  ].map(([k, v, c]) => el("div", { class: "kv" }, el("span", { class: "mute" }, k), el("span", { class: c }, v))) : [el("p", { class: "mute" }, m.open ? "You are not in this market yet." : m.removed ? "This market was removed. Everyone was paid what their position was worth." : "This market is closed.")]));
 
   const options = [1, 1.5, 2, 3, 4].filter((l) => l < maxLev * 0.97);
   if (!options.includes(lev)) lev = options[0];

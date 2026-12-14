@@ -22,6 +22,8 @@ export const MAX_LIVE_MARKETS = 20;
 export const MAX_SUBMISSIONS_PER_HOUR = 3;
 export const MIN_FOLLOWERS = 100_000;
 export const MAX_POST_AGE = 2 * 3600;
+/** A season is one week of game time. */
+export const SEASON_SECONDS = 7 * 24 * 3600;
 
 type MarketInfo = { source: string; postId: string; ticker: string; label: string; data: string; author: string; authorId: string; vagueness: number };
 
@@ -36,7 +38,7 @@ type Event =
   | { t: "tick"; now: number; readings: Array<[number, Counters]> }
   | { t: "remove"; market: number; now: number }
   | { t: "block"; author: string }
-  | { t: "reset" };
+  | { t: "reset"; now?: number };
 
 type MarketMeta = MarketInfo & {
   spotter: number;
@@ -68,6 +70,8 @@ export class Game {
   private notices = new Map<number, Array<{ now: number; text: string }>>();
   season = 1;
   lastNow = 0;
+  private seasonStart = 0;
+  private lastSeason: { season: number; podium: Array<{ name: string | undefined; worth: unknown }> } | null = null;
 
   private constructor(engine: Engine, logPath: string, options: Options) {
     this.engine = engine;
@@ -119,6 +123,7 @@ export class Game {
 
   /** A player submits a link. Every rule of the plan is checked here, in order, before a market opens. */
   async submit(player: number, link: string, now: number): Promise<Result> {
+    if (now >= this.seasonStart + SEASON_SECONDS) return refuse("This season is over. The next one starts when the last markets close.");
     const recent = (this.attempts.get(player) ?? []).filter((t) => t > now - 3600);
     if (recent.length >= MAX_SUBMISSIONS_PER_HOUR) return refuse("You can submit 3 posts an hour. Try again later.");
     this.attempts.set(player, [...recent, now]);
@@ -176,7 +181,13 @@ export class Game {
       // A reading that cannot be had is skipped: the market keeps its last heat. Nothing is invented.
       if (counters) readings.push([k, counters]);
     }
-    return this.apply({ t: "tick", now, readings });
+    const result = await this.apply({ t: "tick", now, readings });
+    // A season ends by itself: a week after it began, as soon as no market is still running.
+    if (result.ok && now >= this.seasonStart + SEASON_SECONDS && this.players.length > 0 && this.markets.every((m) => m.closed)) {
+      const ended = await this.apply({ t: "reset", now });
+      if (ended.ok) return { ...result, season_ended: this.season - 1 };
+    }
+    return result;
   }
 
   /** An admin takes a market down. Everyone is paid what their seat is worth at that moment. */
@@ -188,8 +199,9 @@ export class Game {
     const id = author.trim().slice(0, 100);
     return id ? this.apply({ t: "block", author: id }) : Promise.resolve(refuse("Which account?"));
   }
-  reset(): Promise<Result> {
-    return this.apply({ t: "reset" });
+  /** End the season now (an admin, or the weekly timer). Only when every market is closed. */
+  reset(now: number = this.lastNow): Promise<Result> {
+    return this.apply({ t: "reset", now });
   }
 
   /** Everything the web app shows. Engine numbers are passed through untouched. */
@@ -217,6 +229,8 @@ export class Game {
     return {
       now: at,
       season: this.season,
+      season_ends_at: this.seasonStart + SEASON_SECONDS,
+      last_season: this.lastSeason,
       play_money: true,
       markets,
       leaderboard,
@@ -339,8 +353,13 @@ export class Game {
         this.blocked.add(event.author);
         return { ok: true, blocked: event.author };
       case "reset": {
+        const now = this.at(event.now ?? this.lastNow);
+        // The final standings, straight from the engine, before the wallets are reset.
+        const standings = ((await this.engine.send({ cmd: "state", now })).leaderboard as Array<{ player: number; worth: unknown }>) ?? [];
         const reply = await this.engine.send({ cmd: "season_reset" });
         if (!reply.ok) return refuse("A season can only end when every market is closed.");
+        this.lastSeason = { season: this.season, podium: standings.slice(0, 3).map((r) => ({ name: this.players[r.player]?.name, worth: r.worth })) };
+        this.seasonStart = now;
         this.markets = [];
         this.notices.clear();
         this.season += 1;

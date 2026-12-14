@@ -146,3 +146,43 @@ test("a game saved under older rules is set aside, not replayed", async (t) => {
   assert.ok(files.some((f) => f.startsWith("events.before-rules-")), "the old log is kept");
   assert.equal(readFileSync(join(dir, "events.jsonl"), "utf8").trim(), JSON.stringify({ t: "rules", v: 2 }));
 });
+
+test("a season ends by itself after a week, once the last market has closed", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "soon-"));
+  const game = await Game.open(dir, binary);
+  t.after(() => game.stop());
+  const ada = ((await game.signup("ada")) as any).player as number;
+  const bob = ((await game.signup("bob")) as any).player as number;
+  const week = 7 * 24 * 3600;
+
+  // A market opened just before the week is up outlives it; the season waits for it.
+  assert.equal(((await game.submit(ada, "test:slow-burn", week - 3600)) as any).ok, true);
+  const mid = (await game.tick(week + 1800)) as any;
+  assert.equal(mid.season_ended, undefined);
+  assert.match((await game.submit(bob, "test:punchline", week + 1900) as any).error, /season is over/);
+  const during = (await game.view(week + 1900, ada)) as any;
+  assert.equal(during.season, 1);
+  assert.ok(during.season_ends_at <= during.now);
+
+  // Once it closes, the next tick ends the season: podium recorded, wallets back to 10,000, markets cleared.
+  const end = (await game.tick(week + 12 * 3600)) as any;
+  assert.deepEqual(end.closed, [0]);
+  assert.equal(end.season_ended, 1);
+  const after = (await game.view(week + 12 * 3600 + 1, bob)) as any;
+  assert.equal(after.season, 2);
+  assert.equal(after.markets.length, 0);
+  assert.equal(after.me.wallet, 10000000000);
+  assert.equal(after.last_season.season, 1);
+  assert.deepEqual(after.last_season.podium.map((p: any) => p.name), ["ada", "bob"], "ada has the spotter bonus");
+  assert.equal(after.last_season.podium[0].worth, 10250000000);
+  assert.equal(after.season_ends_at, week + 12 * 3600 + week);
+  assert.equal(((await game.submit(bob, "test:punchline", week + 13 * 3600)) as any).ok, true, "the new season takes submissions");
+
+  // A restart lands in the same season with the same podium and end date.
+  const again = await Game.open(dir, binary);
+  t.after(() => again.stop());
+  const replayed = (await again.view(week + 13 * 3600, bob)) as any;
+  assert.equal(replayed.season, 2);
+  assert.deepEqual(replayed.last_season, after.last_season);
+  assert.equal(replayed.season_ends_at, after.season_ends_at);
+});

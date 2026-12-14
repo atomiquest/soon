@@ -54,7 +54,7 @@ export function serve(game: Game, clock: () => number, adminKey?: string): Serve
       }
       if (route === "POST /api/admin/reset") {
         if (!adminKey || token !== adminKey) return send(403, { ok: false, error: "Admins only." });
-        return done(await game.reset());
+        return done(await game.reset(clock()));
       }
       if (route === "POST /api/admin/block") {
         if (!adminKey || token !== adminKey) return send(403, { ok: false, error: "Admins only." });

@@ -214,7 +214,7 @@ inlining its key comparison past 4 uses and the prover knows only the inlined fo
   40% and 100% of their peak. Whether that makes a good game is untested with real players.
 - Lite, rules not in Lean yet: who may be posted about (100,000 followers, the blocklist), the judge that
   decides whether a post is a rumor or vague, one market per post, at most 20 live markets, a post under 2
-  hours old, 3 submissions per player per hour, admin removal, the one-week season and the leaderboard order,
+  hours old, 3 submissions per player per hour, when a season ends and the leaderboard order,
   and a maintenance margin number (the plan names none). `paySpotter` pays the bonus; nothing in Lean stops
   it being paid twice for one market or for a post that did not open one.
 - Lite, `closeAt` is not from Percolator: it is `liquidate`'s close-out without the margin test. A profit it
@@ -264,6 +264,9 @@ It is play money and the engagement data is made up (`server/src/fixtures.ts` sa
 
 - **Notices.** Each player sees what happened to them while they were away: liquidated, a market closed or was
   removed. Notices are rebuilt from the saved game on restart.
+- **Seasons.** A season is one week of game time. When the week is up no new market opens; once the last
+  market has closed, the season ends by itself: the top three are recorded and shown, everyone goes back to
+  10,000, and the next season starts. An admin can also end a season early when no market is live.
 - **Admin.** Start the server with `SOON_ADMIN=<a long random key>`. Add `#admin` to the game's address and
   enter the key to remove a live market, block an account from being submitted, or end the season. The same
   actions are `POST /api/admin/remove`, `/api/admin/block` and `/api/admin/reset` with the key as the bearer

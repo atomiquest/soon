@@ -1,0 +1,16 @@
+# Render blueprint: one free web service built from the Dockerfile. See docs/deploy.md.
+# Written from Render's documentation; not yet run on Render.
+services:
+  - type: web
+    name: soon
+    runtime: docker
+    plan: free
+    region: frankfurt
+    healthCheckPath: /
+    envVars:
+      - key: SOON_ADMIN          # the moderator's key; Render makes one up, read it in the dashboard
+        generateValue: true
+      - key: SOON_STORE_REPO     # owner/name of a private repository that holds the saved game
+        sync: false
+      - key: SOON_STORE_TOKEN    # fine-grained token: Contents read and write on that repository only
+        sync: false

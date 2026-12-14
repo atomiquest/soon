@@ -313,6 +313,11 @@ address. Anyone with that address can play while the codespace is running; it st
 First run on 2026-12-14: the build and the server start worked. The editor's built-in preview pane cannot show
 the game while the port is private (it tries to frame GitHub's sign-in), so the game opens in a browser tab.
 
+## A real address
+
+`Dockerfile` builds the whole game as one container, and `render.yaml` runs it on Render's free plan with the
+saved game kept in a private GitHub repository. Steps and limits: [docs/deploy.md](docs/deploy.md).
+
 ## Credits
 
 See `NOTICE`.

@@ -26,6 +26,12 @@ test("a game from sign-up to payout, with every number taken from the engine", a
     return { status: res.status, body: (await res.json()) as Record<string, any> };
   };
 
+  // The web app is one static page, served with a content security policy.
+  const page = await fetch(`http://localhost:${port}/`);
+  assert.equal(page.status, 200);
+  assert.match(page.headers.get("content-security-policy") ?? "", /default-src 'self'/);
+  assert.match(await page.text(), /PLAY MONEY/);
+
   // Sign-up, and the rules around it.
   const ada = (await call("POST", "/api/signup", { name: "ada" })).body;
   const bob = (await call("POST", "/api/signup", { name: "bob" })).body;

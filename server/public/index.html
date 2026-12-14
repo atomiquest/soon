@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>S👀N: trade it before it's real</title>
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+:root{--ink:#0B0C0E;--panel:#131417;--well:#0F1013;--line:#24262B;--line2:#33363C;--paper:#EDEDEA;--mute:#9A9C96;--signal:#E8FF5A;--long:#7CF0B5;--short:#FF7A45}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--ink);color:var(--paper);font:14px/1.45 Inter,system-ui,sans-serif}
+h1,h2,h3,p{margin:0}
+h2{font:500 18px 'Space Grotesk',sans-serif}
+.mono{font-family:'JetBrains Mono',ui-monospace,monospace}
+.mute{color:var(--mute)}
+.long{color:var(--long)}.short{color:var(--short)}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;min-height:44px;border-radius:12px;border:1px solid var(--line2);background:transparent;padding:0 14px;font-weight:500}
+button:disabled{opacity:.45;cursor:not-allowed}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--signal);outline-offset:2px}
+.primary{background:var(--paper);color:var(--ink);border-color:var(--paper);font-weight:600}
+.go-long{background:var(--long);color:var(--ink);border-color:var(--long);font:700 16px 'Space Grotesk',sans-serif}
+.go-short{background:var(--short);color:var(--ink);border-color:var(--short);font:700 16px 'Space Grotesk',sans-serif}
+input{min-height:44px;border-radius:12px;border:1px solid var(--line2);background:var(--ink);padding:0 12px;width:100%}
+header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:12px 20px;border-bottom:1px solid var(--line)}
+.logo{display:flex;align-items:baseline;gap:3px;font:700 28px/1 'Space Grotesk',sans-serif;letter-spacing:-.03em}
+.pill{font:500 12px 'JetBrains Mono',monospace;letter-spacing:.06em;background:var(--signal);color:var(--ink);padding:6px 10px;border-radius:999px}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+main{display:flex;flex-wrap:wrap;align-items:flex-start;gap:16px;padding:16px 20px 40px}
+section{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.side{flex:1 1 300px}.mid{flex:999 1 480px;display:flex;flex-direction:column;gap:16px;min-width:0}
+.row{display:flex;align-items:center;gap:12px;padding:10px;border-radius:12px;border:1px solid transparent;width:100%;text-align:left;min-height:60px}
+.row[aria-current=true]{background:#1C1D21;border-color:var(--line2)}
+.row .grow{flex:1;min-width:0}
+.eyes{flex:none;display:flex;gap:3px;align-items:center;justify-content:center;width:40px;height:40px;border-radius:10px;background:var(--ink)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}
+.stat{background:var(--well);border:1px solid #1F2125;border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:4px}
+.stat b{font:500 17px 'JetBrains Mono',monospace}
+.stat span{font-size:12px;color:var(--mute)}
+.chart{height:220px;width:100%;display:block}
+.levs{display:flex;gap:6px;flex-wrap:wrap}
+.levs button{flex:1;min-width:56px;font-family:'JetBrains Mono',monospace}
+.levs button[aria-pressed=true]{background:var(--paper);color:var(--ink);border-color:var(--paper)}
+.two{display:flex;gap:8px}.two>*{flex:1}
+.kv{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}
+.kv:last-child{border-bottom:0}
+.note{font-size:12px;color:var(--mute)}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--paper);color:var(--ink);padding:12px 16px;border-radius:12px;font-weight:500;max-width:min(520px,92vw)}
+#toast:empty{display:none}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);font-weight:400}
+th{font:500 12px 'JetBrains Mono',monospace;color:var(--mute)}
+td.num,th.num{text-align:right;font-family:'JetBrains Mono',monospace}
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <div class="logo" role="img" aria-label="SOON"><span aria-hidden="true">S</span><span id="logo-eyes" aria-hidden="true"></span><span aria-hidden="true">N</span></div>
+    <span class="pill">PLAY MONEY</span>
+    <span class="pill" style="background:transparent;color:var(--signal);border:1px solid #4A5220">TEST DATA: MADE-UP POSTS</span>
+  </div>
+  <div class="bar">
+    <span class="mono mute" id="season"></span>
+    <span class="mono" id="wallet"></span>
+    <form id="signup" class="bar" hidden>
+      <label for="name" class="mute">Pick a name</label>
+      <input id="name" autocomplete="off" maxlength="24" style="width:180px">
+      <button class="primary">Play</button>
+    </form>
+  </div>
+</header>
+
+<main>
+  <div class="side" style="display:flex;flex-direction:column;gap:16px">
+    <section aria-labelledby="h-live">
+      <h2 id="h-live">Live rumors</h2>
+      <div id="markets"></div>
+      <p class="note" id="no-markets">No markets yet. Spot a post below to open one.</p>
+    </section>
+    <section aria-labelledby="h-spot">
+      <h2 id="h-spot">Spot a post</h2>
+      <p class="note">These are test posts with made-up engagement. Open a market on one and you get a 250 bonus. Only rumors and vague posts qualify.</p>
+      <div id="posts"></div>
+    </section>
+  </div>
+
+  <div class="mid">
+    <section id="market" aria-live="polite" hidden>
+      <div class="bar">
+        <span class="eyes" id="m-eyes" style="width:56px;height:56px;border-radius:14px" aria-hidden="true"></span>
+        <div style="flex:1 1 180px;min-width:0"><h1 id="m-title" style="font:700 clamp(18px,4.6vw,24px) 'Space Grotesk',sans-serif;overflow-wrap:anywhere"></h1><p class="mute" id="m-sub"></p></div>
+        <span class="pill" id="m-state" style="background:transparent;color:var(--signal);border:1px solid #4A5220"></span>
+      </div>
+      <div class="stats">
+        <div class="stat"><span>Heat</span><b id="m-heat"></b></div>
+        <div class="stat"><span>Vagueness</span><b id="m-vague"></b></div>
+        <div class="stat"><span id="m-closes-label">Closes in</span><b id="m-closes"></b></div>
+        <div class="stat"><span>Max leverage now</span><b id="m-lev"></b></div>
+      </div>
+      <svg class="chart" id="chart" viewBox="0 0 800 220" preserveAspectRatio="none" role="img" aria-label="Heat over time"></svg>
+    </section>
+    <section id="welcome">
+      <h2>Trade it before it's real</h2>
+      <p class="mute">Someone posts something cryptic. A market opens on how loud the reaction gets. Go long if you think it blows up, short if you think it's nothing. Markets run 48 hours. Everyone starts with 10,000 in play money.</p>
+    </section>
+  </div>
+
+  <section class="side" id="ticket" aria-labelledby="h-ticket" hidden>
+    <h2 id="h-ticket">Your position</h2>
+    <div id="seat"></div>
+    <div id="open-form">
+      <label for="amount" class="mute">Put in (play USDC)</label>
+      <input id="amount" inputmode="decimal" value="500">
+      <p class="mute" style="margin-top:10px">Leverage</p>
+      <div class="levs" id="levs" role="group" aria-label="Leverage"></div>
+      <div class="two" style="margin-top:12px">
+        <button class="go-long" id="btn-long">Long</button>
+        <button class="go-short" id="btn-short">Short</button>
+      </div>
+      <p class="note" style="margin-top:8px">Long: you think it gets louder. Short: you think the heat dies. The house takes 0.5% each way. You can lose what you put in, no more.</p>
+    </div>
+    <div id="close-form" class="two" hidden>
+      <button class="primary" id="btn-close">Close position</button>
+    </div>
+    <div id="out-form" hidden>
+      <button id="btn-out" style="width:100%">Take money out</button>
+      <p class="note" style="margin-top:8px">Profit is paid into your wallet when the market closes.</p>
+    </div>
+  </section>
+  <section aria-labelledby="h-board" style="flex:1 1 100%">
+    <h2 id="h-board">Leaderboard</h2>
+    <table><thead><tr><th scope="col">#</th><th scope="col">Player</th><th scope="col" class="num">Worth</th></tr></thead><tbody id="board"></tbody></table>
+  </section>
+</main>
+<div id="toast" role="status"></div>
+
+<script>
+"use strict";
+// Display and input only. Every price and balance on this page comes from the server, which gets it from the
+// engine. The one calculation here turns "amount and leverage" into the size to ask for; the engine decides.
+const $ = (id) => document.getElementById(id);
+const USDC = 1e6;
+const money = (v) => (v == null ? "" : (Math.round(v / 1e4) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+const points = (v) => (v == null ? "" : (v / 1e6).toFixed(1));
+let token = null, state = null, picked = null, lev = 1;
+try { token = localStorage.getItem("soon-token"); } catch {}
+
+const EYES = {
+  side: '<ellipse cx="22" cy="54" rx="14" ry="17" fill="#0B0C0E"/>',
+  wide: '<circle cx="40" cy="50" r="8" fill="#0B0C0E"/>',
+  roll: '<ellipse cx="40" cy="20" rx="14" ry="13" fill="#0B0C0E"/>',
+};
+const eye = (kind, h) => `<svg width="${Math.round(h * 0.8)}" height="${h}" viewBox="0 0 80 100"><ellipse cx="40" cy="50" rx="38" ry="48" fill="#fff"/>${EYES[kind]}</svg>`;
+const eyes = (kind, h) => eye(kind, h) + eye(kind, h);
+const mood = (m) => {
+  if (!m.open) return "roll";
+  const h = m.history, a = h[h.length - 1]?.heat, b = h[h.length - 2]?.heat;
+  return a != null && b != null && a > b ? "wide" : "side";
+};
+
+function toast(text) { $("toast").textContent = text; clearTimeout(toast.t); toast.t = setTimeout(() => ($("toast").textContent = ""), 4500); }
+
+async function api(method, path, body) {
+  const res = await fetch(path, { method, headers: { "content-type": "application/json", ...(token ? { authorization: "Bearer " + token } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || "Something went wrong.");
+  return data;
+}
+async function act(fn) { try { await fn(); await refresh(); } catch (e) { toast(e.message); } }
+
+function el(tag, props = {}, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) k === "class" ? (n.className = v) : k === "html" ? (n.innerHTML = v) : k.startsWith("on") ? n.addEventListener(k.slice(2), v) : n.setAttribute(k, v);
+  for (const kid of kids) n.append(kid);
+  return n;
+}
+
+function duration(seconds) {
+  if (seconds <= 0) return "closed";
+  const h = Math.floor(seconds / 3600), m = Math.floor((seconds % 3600) / 60);
+  return h > 0 ? `${h}h ${m}m` : `${m}m`;
+}
+
+function drawChart(m) {
+  const pts = m.history;
+  const max = Math.max(...pts.map((p) => p.heat), 2e6) * 1.1;
+  const t0 = m.opened_at, seen = pts[pts.length - 1].now - t0;
+  const t1 = t0 + Math.min(m.closes_at - t0, Math.max(6 * 3600, seen * 1.25));
+  const x = (t) => ((t - t0) / (t1 - t0)) * 800, y = (h) => 210 - (h / max) * 200;
+  const line = pts.map((p, i) => `${i ? "L" : "M"}${x(p.now).toFixed(1)},${y(p.heat).toFixed(1)}`).join(" ");
+  const last = pts[pts.length - 1];
+  $("chart").innerHTML =
+    [0.25, 0.5, 0.75].map((f) => `<line x1="0" x2="800" y1="${210 - f * 200}" y2="${210 - f * 200}" stroke="#1F2125" vector-effect="non-scaling-stroke"/>`).join("") +
+    `<path d="${line} L${x(last.now).toFixed(1)},220 L0,220 Z" fill="#E8FF5A" fill-opacity=".07"/>` +
+    `<path d="${line}" fill="none" stroke="#E8FF5A" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`;
+  $("chart").setAttribute("aria-label", `Heat over time, now ${points(last.heat)}, peak ${points(Math.max(...pts.map((p) => p.heat)))}`);
+}
+
+function render() {
+  const s = state;
+  $("season").textContent = `Season ${s.season}`;
+  $("signup").hidden = !!s.me;
+  $("wallet").textContent = s.me ? `${s.me.name} · ${money(s.me.wallet)} USDC` : "";
+
+  const live = s.markets.map((m, k) => ({ ...m, k }));
+  if (picked == null || !live[picked]) picked = live.length ? live.findLast((m) => m.open)?.k ?? live.length - 1 : null;
+  $("no-markets").hidden = live.length > 0;
+  $("markets").replaceChildren(...live.slice().reverse().map((m) =>
+    el("button", { class: "row", "aria-current": String(m.k === picked), onclick: () => { picked = m.k; render(); } },
+      el("span", { class: "eyes", html: eyes(mood(m), 16), "aria-hidden": "true" }),
+      el("span", { class: "grow" }, el("b", {}, `$SOON-${m.fixture.toUpperCase()}`), el("br"), el("span", { class: "mute" }, m.open ? m.label : "Closed")),
+      el("span", { class: "mono" }, points(m.heat)))));
+
+  $("posts").replaceChildren(...s.posts.map((p) =>
+    el("div", { class: "row" },
+      el("span", { class: "grow" }, p.label),
+      el("button", { ...(p.live || !s.me ? { disabled: "" } : {}), onclick: () => act(async () => { const r = await api("POST", "/api/submit", { post: p.id }); picked = r.market; toast("Market opened. Spotter bonus paid."); }) }, p.live ? "Live" : "Submit"))));
+
+  $("board").replaceChildren(...s.leaderboard.map((r, i) =>
+    el("tr", {}, el("td", { class: "mono" }, String(i + 1)), el("td", {}, r.name ?? "?"), el("td", { class: "num" }, money(r.worth)))));
+
+  const m = picked == null ? null : live[picked];
+  $("market").hidden = !m; $("welcome").hidden = !!m; $("ticket").hidden = !m || !s.me;
+  if (!m) return;
+  $("m-eyes").innerHTML = eyes(mood(m), 24);
+  $("m-title").textContent = `$SOON-${m.fixture.toUpperCase()}`;
+  $("m-sub").textContent = `${m.label} · spotted by ${m.spotter ?? "?"}`;
+  $("m-state").textContent = m.open ? (mood(m) === "wide" ? "HEAT CLIMBING" : "COOLING") : "CLOSED";
+  $("m-heat").textContent = points(m.open ? m.heat : m.final_heat ?? m.heat);
+  $("m-vague").textContent = `${m.vagueness} / 100`;
+  $("m-closes-label").textContent = m.open ? "Closes in" : "Final heat";
+  $("m-closes").textContent = m.open ? duration(m.closes_at - s.now) : points(m.final_heat);
+  const maxLev = 10000 / m.margin_bps;
+  $("m-lev").textContent = `${maxLev}x`;
+  drawChart(m);
+
+  if (!s.me) return;
+  const seat = m.seats.find((x) => x.player === s.me.player);
+  const hasPos = seat && seat.pos !== 0;
+  $("seat").replaceChildren(...(seat ? [
+    ["Side", hasPos ? (seat.pos > 0 ? "Long" : "Short") : "None", hasPos ? (seat.pos > 0 ? "long" : "short") : "mute"],
+    ["Size", `${(Math.abs(seat.pos) / 1e6).toFixed(3)} units`, "mono"],
+    ["Entry heat", hasPos ? points(seat.entry) : "", "mono"],
+    ["In this market", `${money(seat.capital)} USDC`, "mono"],
+    ["Worth now", `${money(seat.equity)} USDC`, "mono"],
+  ].map(([k, v, c]) => el("div", { class: "kv" }, el("span", { class: "mute" }, k), el("span", { class: c }, v))) : [el("p", { class: "mute" }, m.open ? "You are not in this market yet." : "This market is closed.")]));
+
+  const options = [1, 1.5, 2, 3, 4].filter((l) => l < maxLev * 0.97);
+  if (!options.includes(lev)) lev = options[0];
+  $("levs").replaceChildren(...options.map((l) => el("button", { type: "button", "aria-pressed": String(l === lev), onclick: () => { lev = l; render(); } }, `${l}x`)));
+  $("open-form").hidden = !m.open || hasPos;
+  $("close-form").hidden = !m.open || !hasPos;
+  const free = seat && !hasPos ? Math.min(seat.capital, seat.equity) : 0;
+  $("out-form").hidden = !m.open || !(free > 0);
+
+  const open = (sign) => act(async () => {
+    const amount = Math.round(Number($("amount").value) * USDC);
+    if (!(amount > 0)) throw new Error("Enter an amount to put in.");
+    await api("POST", "/api/fund", { market: m.k, amount });
+    const fresh = (await api("GET", "/api/state")).markets[m.k];
+    const mine = fresh.seats.find((x) => x.player === s.me.player);
+    const size = Math.floor((mine.equity * lev * 1e6) / fresh.heat);
+    if (size <= 0) throw new Error("That is too small to open a position.");
+    const r = await api("POST", "/api/trade", { market: m.k, size: sign * size });
+    toast(`${sign > 0 ? "Long" : "Short"} opened at ${points(r.price)}.`);
+  });
+  $("btn-long").onclick = () => open(1);
+  $("btn-short").onclick = () => open(-1);
+  $("btn-close").onclick = () => act(async () => { const r = await api("POST", "/api/trade", { market: m.k, size: -seat.pos }); toast(`Closed at ${points(r.price)}.`); });
+  $("btn-out").onclick = () => act(async () => { await api("POST", "/api/defund", { market: m.k, amount: free }); toast("Back in your wallet."); });
+}
+
+async function refresh() { state = await api("GET", "/api/state"); render(); }
+
+$("logo-eyes").innerHTML = eyes("side", 22);
+$("signup").addEventListener("submit", (e) => {
+  e.preventDefault();
+  act(async () => {
+    const r = await api("POST", "/api/signup", { name: $("name").value });
+    token = r.token;
+    try { localStorage.setItem("soon-token", token); } catch {}
+  });
+});
+refresh().catch((e) => toast(e.message));
+setInterval(() => refresh().catch(() => {}), 2000);
+</script>
+</body>
+</html>

@@ -1,7 +1,11 @@
 // The HTTP API the web app talks to. JSON in, JSON out. Sign-in is a stub: a name gets a token.
 import { createServer } from "node:http";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
+import { readFileSync } from "node:fs";
 import type { Game, Result } from "./game.ts";
+
+// The web app is one static page.
+const page = () => readFileSync(new URL("../public/index.html", import.meta.url));
 
 const readJson = (req: IncomingMessage): Promise<Record<string, unknown>> =>
   new Promise((resolve, reject) => {
@@ -35,6 +39,14 @@ export function serve(game: Game, clock: () => number, adminKey?: string): Serve
       const player = game.playerOf(token);
       const route = `${req.method} ${url.pathname}`;
 
+      if (route === "GET /" || route === "GET /index.html") {
+        res.writeHead(200, {
+          "content-type": "text/html; charset=utf-8",
+          "cache-control": "no-store",
+          "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self' 'unsafe-inline'; img-src 'self' data:",
+        });
+        return res.end(page());
+      }
       if (route === "GET /api/state") return send(200, await game.view(clock(), player));
       if (route === "POST /api/signup") {
         const body = await readJson(req);

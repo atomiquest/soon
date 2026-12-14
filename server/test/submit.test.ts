@@ -264,3 +264,54 @@ test("adding your own posts is off unless the server turns it on; a connected ju
   const ok = (await judged.submitOwn(q, { ...post, text: "big things coming" }, 20)) as any;
   assert.equal(ok.vagueness, 85);
 });
+
+test("with a moderator, a player's post waits; the moderator corrects the numbers and approves, or rejects", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "soon-"));
+  const game = await Game.open(dir, binary, { manualPosts: true, moderated: true, judgeModel: model });
+  t.after(() => game.stop());
+  const ada = ((await game.signup("ada")) as any).player as number;
+  const bob = ((await game.signup("bob")) as any).player as number;
+  const post = (n: number, over: Record<string, unknown> = {}) => ({ link: `https://x.com/BigAccount/status/186800000000000000${n}`, counters: { replies: 30, reposts: 8, quotes: 2 }, minutesOld: 20, bigAccount: true, ...over }) as any;
+
+  const sent = (await game.submitOwn(ada, post(1, { text: "big things coming" }), 1000)) as any;
+  assert.deepEqual(sent, { ok: true, pending: true });
+  assert.equal(((await game.view(1000, ada)) as any).markets.length, 0, "nothing opens before the moderator decides");
+  assert.equal(((await game.view(1000, ada)) as any).me.waiting.length, 1);
+  assert.equal(((await game.view(1000, ada)) as any).moderated, true);
+  assert.match((await game.submitOwn(bob, post(1), 1100) as any).error, /already waiting/);
+
+  // The judge advises instead of refusing; off-limits topics are still refused outright.
+  assert.equal(((await game.submitOwn(bob, post(2, { text: "v2 ships Tuesday with lower fees" }), 1200)) as any).pending, true);
+  assert.equal(((await game.submitOwn(bob, post(3), 1300)) as any).pending, true, "no text: not judged, still goes to the moderator");
+  const q = (game.queue(1900) as any).queue;
+  assert.equal(q.length, 3);
+  assert.deepEqual([q[0].by, q[0].advice.qualifies, q[0].advice.vagueness, q[0].minutes_old], ["ada", true, 85, 35]);
+  assert.equal(q[1].advice.qualifies, false);
+  assert.equal(q[2].advice, null);
+
+  const opened = (await game.approve(q[0].id, { replies: 400, reposts: 90, quotes: 30 }, 1900)) as any;
+  assert.equal(opened.ok, true);
+  const plain = await Game.open(mkdtempSync(join(tmpdir(), "soon-")), binary, { manualPosts: true });
+  t.after(() => plain.stop());
+  const p = ((await plain.signup("ada")) as any).player as number;
+  const same = (await plain.submitOwn(p, post(1, { counters: { replies: 400, reposts: 90, quotes: 30 }, minutesOld: 35 }), 1900)) as any;
+  assert.equal(opened.heat, same.heat, "it opens with the moderator's numbers and the post's age at approval");
+  const seen = (await game.view(1900, ada)) as any;
+  assert.equal(seen.markets[0].spotter, "ada");
+  assert.equal(seen.markets[0].vagueness, 85);
+  assert.equal(seen.markets[0].text, "big things coming");
+  assert.match(seen.me.notices[0].text, /moderator approved/);
+  assert.match((await game.approve(q[0].id, undefined, 1950) as any).error, /not waiting/);
+
+  assert.equal((await game.reject(q[1].id, 2000)).ok, true);
+  assert.match(((await game.view(2000, bob)) as any).me.notices[0].text, /did not approve/);
+  assert.equal((game.queue(2000) as any).queue.length, 1);
+
+  // A restart replays the queue; a post nobody decides on drops out after 6 hours.
+  const again = await Game.open(dir, binary, { manualPosts: true, moderated: true, judgeModel: model });
+  t.after(() => again.stop());
+  assert.deepEqual(again.queue(2000), game.queue(2000));
+  assert.equal(((await again.view(2000, ada)) as any).markets.length, 1);
+  assert.equal((game.queue(1300 + 6 * 3600) as any).queue.length, 0);
+  assert.match((await game.approve(q[2].id, undefined, 1300 + 6 * 3600) as any).error, /not waiting/);
+});

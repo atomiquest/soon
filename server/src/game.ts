@@ -25,7 +25,15 @@ export const MAX_POST_AGE = 2 * 3600;
 /** A season is one week of game time. */
 export const SEASON_SECONDS = 7 * 24 * 3600;
 
-type MarketInfo = { source: string; postId: string; ticker: string; label: string; data: string; author: string; authorId: string; vagueness: number | null; link?: string };
+type MarketInfo = { source: string; postId: string; ticker: string; label: string; data: string; author: string; authorId: string; vagueness: number | null; link?: string; text?: string };
+
+/** What the judge said about a post waiting for the moderator. Advice only: the moderator decides. */
+type Advice = { qualifies: boolean; vagueness: number; reason: string };
+/** A post a player sent in, waiting for the moderator. */
+type Pending = { id: number; player: number; at: number; handle: string; postId: string; counters: Counters; minutesOld: number; text?: string; advice?: Advice };
+export const MAX_PENDING = 30;
+/** A post nobody decided on is dropped after this long. */
+export const PENDING_SECONDS = 6 * 3600;
 
 /** A link to a post on X: the handle and the post's id. Nothing else is accepted as a player's own post. */
 const X_LINK = /^https:\/\/(?:www\.|mobile\.)?(?:x|twitter)\.com\/([A-Za-z0-9_]{1,15})\/status\/(\d{5,25})(?:[/?#].*)?$/;
@@ -36,7 +44,9 @@ const validCounters = (c: Counters): boolean => [c.replies, c.reposts, c.quotes]
 // counters are stored in the event, so a replay never asks a source again.
 type Event =
   | { t: "signup"; name: string; token: string }
-  | { t: "open"; player: number; now: number; age: number; info: MarketInfo; counters: Counters }
+  | { t: "open"; player: number; now: number; age: number; info: MarketInfo; counters: Counters; pending?: number }
+  | { t: "pending"; now: number; post: Pending }
+  | { t: "reject"; id: number; now: number }
   | { t: "fund" | "defund"; player: number; market: number; amount: number; now: number }
   | { t: "cashout"; player: number; market: number; now: number }
   | { t: "trade"; player: number; market: number; size: number; now: number }
@@ -60,7 +70,7 @@ export type Result = { ok: true; [key: string]: unknown } | { ok: false; error: 
 
 const refuse = (error: string): Result => ({ ok: false, error });
 
-export type Options = { sources?: PostSource[]; judgeModel?: Model; manualPosts?: boolean };
+export type Options = { sources?: PostSource[]; judgeModel?: Model; manualPosts?: boolean; moderated?: boolean };
 
 export class Game {
   private engine: Engine;
@@ -69,6 +79,9 @@ export class Game {
   private judgeModel?: Model;
   private manualPosts: boolean;
   private lastReport = new Map<string, number>();
+  private moderated: boolean;
+  private pending: Pending[] = [];
+  private pendingSeen = 0;
   private players: Array<{ name: string; token: string }> = [];
   private byToken = new Map<string, number>();
   private markets: MarketMeta[] = [];
@@ -87,6 +100,7 @@ export class Game {
     this.sources = options.sources ?? [testPosts];
     this.judgeModel = options.judgeModel;
     this.manualPosts = options.manualPosts ?? false;
+    this.moderated = options.moderated ?? false;
   }
 
   /** Start the engine and replay the saved events, so the game is where it was. */
@@ -188,16 +202,58 @@ export class Game {
     if (!Number.isSafeInteger(post.minutesOld) || post.minutesOld < 0) return refuse("How many minutes ago was it posted?");
     if (post.minutesOld * 60 > MAX_POST_AGE) return refuse("That post is more than 2 hours old.");
     if (this.markets.some((m) => !m.closed && m.postId === id)) return refuse("That post already has a market.");
+    const waiting = this.waiting(now);
+    if (waiting.some((p) => p.postId === id)) return refuse("That post is already waiting for the moderator.");
     if (this.markets.filter((m) => !m.closed).length >= MAX_LIVE_MARKETS) return refuse("20 markets are live. Wait for one to close.");
+    if (this.moderated && waiting.length >= MAX_PENDING) return refuse("The moderator's queue is full. Try again later.");
 
+    const text = post.text?.trim().slice(0, 600) || undefined;
     let vagueness: number | null = null;
-    if (this.judgeModel && post.text?.trim()) {
-      const verdict = await judge(post.text, this.judgeModel);
-      if (!opens(verdict)) return refuse(refusalText(verdict));
+    let advice: Advice | undefined;
+    if (this.judgeModel && text) {
+      const verdict = await judge(text, this.judgeModel);
+      // Off-limits topics are refused outright. Otherwise, with a moderator, the judge only advises.
+      if (verdict.off_limits.length > 0 || (!this.moderated && !opens(verdict))) return refuse(refusalText(verdict));
       vagueness = verdict.vagueness;
+      advice = { qualifies: opens(verdict), vagueness: verdict.vagueness, reason: verdict.reason };
     }
-    const info: MarketInfo = { source: "manual", postId: id, ticker: handle.toUpperCase(), label: `A post by @${handle}`, data: "numbers typed in by players", author: handle, authorId, vagueness, link: `https://x.com/${handle}/status/${id}` };
+    if (this.moderated) {
+      const id_ = this.pendingSeen;
+      const sent = await this.apply({ t: "pending", now, post: { id: id_, player, at: now, handle, postId: id, counters: post.counters, minutesOld: post.minutesOld, text, advice } });
+      return sent.ok ? { ok: true, pending: true } : sent;
+    }
+    const info: MarketInfo = { source: "manual", postId: id, ticker: handle.toUpperCase(), label: `A post by @${handle}`, data: "numbers typed in by players", author: handle, authorId, vagueness, link: `https://x.com/${handle}/status/${id}`, text };
     return this.apply({ t: "open", player, now, age: post.minutesOld * 60, info, counters: post.counters });
+  }
+
+  private waiting(now: number): Pending[] {
+    return this.pending.filter((p) => p.at + PENDING_SECONDS > now);
+  }
+
+  /** The moderator's queue: every post waiting, with the numbers the player gave and the judge's advice. */
+  queue(now: number): Record<string, unknown> {
+    return {
+      ok: true,
+      queue: this.waiting(now).map((p) => ({ id: p.id, by: this.players[p.player]?.name, link: `https://x.com/${p.handle}/status/${p.postId}`, handle: p.handle, counters: p.counters, minutes_old: p.minutesOld + Math.floor((now - p.at) / 60), text: p.text ?? null, advice: p.advice ?? null })),
+    };
+  }
+
+  /** The moderator opens the market, with the numbers as they see them on the post (or the player's). */
+  async approve(id: number, counters: Counters | undefined, now: number): Promise<Result> {
+    const p = this.waiting(now).find((q) => q.id === id);
+    if (!p) return refuse("That post is not waiting any more.");
+    const used = counters ?? p.counters;
+    if (!validCounters(used)) return refuse("Replies, reposts and quotes must be whole numbers.");
+    if (this.blocked.has(`manual:${p.handle.toLowerCase()}`)) return refuse("Posts from that account cannot be submitted.");
+    if (this.markets.some((m) => !m.closed && m.postId === p.postId)) return refuse("That post already has a market.");
+    if (this.markets.filter((m) => !m.closed).length >= MAX_LIVE_MARKETS) return refuse("20 markets are live. Wait for one to close.");
+    const info: MarketInfo = { source: "manual", postId: p.postId, ticker: p.handle.toUpperCase(), label: `A post by @${p.handle}`, data: "numbers checked by a moderator, then updated by players", author: p.handle, authorId: `manual:${p.handle.toLowerCase()}`, vagueness: p.advice?.vagueness ?? null, link: `https://x.com/${p.handle}/status/${p.postId}`, text: p.text };
+    return this.apply({ t: "open", player: p.player, now, age: p.minutesOld * 60 + Math.max(0, now - p.at), info, counters: used, pending: id });
+  }
+
+  reject(id: number, now: number): Promise<Result> {
+    if (!this.waiting(now).some((q) => q.id === id)) return Promise.resolve(refuse("That post is not waiting any more."));
+    return this.apply({ t: "reject", id, now });
   }
 
   /** Any player can update the numbers of a post that players added. A counter never goes down. */
@@ -272,6 +328,7 @@ export class Game {
       author: meta.author,
       author_id: meta.authorId,
       link: meta.link,
+      text: meta.text,
       manual: meta.source === "manual",
       spotter: this.players[meta.spotter]?.name,
       vagueness: meta.vagueness,
@@ -291,12 +348,14 @@ export class Game {
       play_money: true,
       markets,
       leaderboard,
-      me: player === undefined ? null : { player, name: this.players[player]?.name, wallet: wallets[player], notices: (this.notices.get(player) ?? []).slice().reverse() },
+      me: player === undefined ? null : { player, name: this.players[player]?.name, wallet: wallets[player], notices: (this.notices.get(player) ?? []).slice().reverse(), waiting: this.waiting(at).filter((p) => p.player === player).map((p) => ({ handle: p.handle, link: `https://x.com/${p.handle}/status/${p.postId}` })) },
       posts: this.sources.flatMap((s) => (s.list?.() ?? []).map((p) => ({ ...p, live: live(s.name, p.link) }))),
       // Whether a player can paste a link to a real post: needs a source beyond the test posts, and a judge.
       real_posts: this.sources.some((s) => !s.list) && this.judgeModel !== undefined,
       // Whether players can add posts themselves, typing the numbers in.
       own_posts: this.manualPosts,
+      // Whether a post a player adds waits for a moderator before its market opens.
+      moderated: this.moderated,
     };
   }
 
@@ -355,7 +414,8 @@ export class Game {
           finalHeat: null,
           history: [{ now, heat: reply.heat }],
         });
-        this.tell(event.player, now, `You opened $SOON-${event.info.ticker}. Spotter bonus paid.`);
+        if (event.pending !== undefined) this.pending = this.pending.filter((p) => p.id !== event.pending);
+        this.tell(event.player, now, event.pending !== undefined ? `The moderator approved your post: $SOON-${event.info.ticker} is open. Spotter bonus paid.` : `You opened $SOON-${event.info.ticker}. Spotter bonus paid.`);
         return { ok: true, market: reply.market, heat: reply.heat, vagueness: event.info.vagueness };
       }
       case "fund":
@@ -404,6 +464,21 @@ export class Game {
         const sweep = await this.engine.send({ cmd: "liquidate", market: event.market, now });
         if (sweep.ok) for (const p of sweep.liquidated as number[]) this.tell(p, now, `Liquidated in $SOON-${meta.ticker}: the heat moved against you past your margin.`);
         return { ok: true, heat: reading.heat, liquidated: sweep.liquidated ?? [] };
+      }
+      case "pending": {
+        const now = this.at(event.now);
+        this.pending = this.pending.filter((p) => p.at + PENDING_SECONDS > now);
+        this.pending.push(event.post);
+        this.pendingSeen = Math.max(this.pendingSeen, event.post.id + 1);
+        return { ok: true };
+      }
+      case "reject": {
+        const now = this.at(event.now);
+        const p = this.pending.find((q) => q.id === event.id);
+        if (!p) return refuse("That post is not waiting any more.");
+        this.pending = this.pending.filter((q) => q.id !== event.id);
+        this.tell(p.player, now, `The moderator did not approve your post by @${p.handle}.`);
+        return { ok: true };
       }
       case "remove": {
         const meta = this.markets[event.market];

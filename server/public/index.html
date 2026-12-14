@@ -100,9 +100,12 @@ td.num,th.num{text-align:right;font-family:'JetBrains Mono',monospace}
         </div>
         <label for="own-minutes" class="mute">Posted how many minutes ago? (2 hours at most)</label>
         <input id="own-minutes" inputmode="numeric" value="10">
+        <label for="own-text" class="mute">The post's text (optional; helps the moderator)</label>
+        <textarea id="own-text" rows="2" maxlength="600" style="width:100%;background:transparent;color:inherit;border:1px solid var(--line2);border-radius:10px;padding:10px;font:inherit"></textarea>
         <label style="display:flex;gap:10px;align-items:flex-start;min-height:44px"><input id="own-big" type="checkbox" style="width:22px;min-height:22px;flex:none;margin-top:2px"><span>This is a big public account (100,000 followers or more), and the post is not about someone's private life.</span></label>
-        <button class="primary">Open a market</button>
-        <p class="note">You type in what you see on the post. Anyone can update the numbers later. Wrong numbers get a market removed.</p>
+        <button class="primary" id="own-send">Open a market</button>
+        <p class="note" id="own-note">You type in what you see on the post. Anyone can update the numbers later. Wrong numbers get a market removed.</p>
+        <div id="own-waiting"></div>
       </form>
       <div id="posts"></div>
     </section>
@@ -123,6 +126,7 @@ td.num,th.num{text-align:right;font-family:'JetBrains Mono',monospace}
       </div>
       <div id="m-own" hidden style="display:flex;flex-direction:column;gap:8px">
         <div class="bar"><a id="m-link" target="_blank" rel="noopener noreferrer" style="color:var(--signal);min-height:44px;display:inline-flex;align-items:center">Open the post on X</a><span class="mute" id="m-by"></span></div>
+        <div id="m-text"></div>
         <form id="report-form" class="bar" style="align-items:flex-end">
           <div style="flex:1 1 90px"><label for="rep-replies" class="mute">Replies</label><input id="rep-replies" inputmode="numeric"></div>
           <div style="flex:1 1 90px"><label for="rep-reposts" class="mute">Reposts</label><input id="rep-reposts" inputmode="numeric"></div>
@@ -186,6 +190,9 @@ td.num,th.num{text-align:right;font-family:'JetBrains Mono',monospace}
     <h2 id="h-admin">Admin</h2>
     <label for="admin-key" class="mute">Admin key</label>
     <input id="admin-key" type="password" autocomplete="off" style="max-width:320px">
+    <h3 style="margin:12px 0 4px">Posts waiting for you</h3>
+    <div id="admin-queue" style="display:flex;flex-direction:column;gap:12px"></div>
+    <h3 style="margin:12px 0 4px">Live markets</h3>
     <div id="admin-rows"></div>
     <div><button id="admin-reset">End the season (only when every market is closed)</button></div>
   </section>
@@ -238,6 +245,39 @@ async function admin(path, body, done) {
     toast(done); await refresh();
   } catch (e) { toast(e.message); }
 }
+// The moderator's queue. Redrawn only when it changes, so numbers being corrected are not wiped.
+let queueSeen = "", queueCall = 0;
+async function loadQueue() {
+  const key = $("admin-key").value;
+  if (!key) return $("admin-queue").replaceChildren(el("span", { class: "mute" }, "Enter the admin key to see them."));
+  let data;
+  const call = ++queueCall; // an answer that arrives after a newer request was sent is dropped
+  try {
+    const res = await fetch("/api/admin/queue", { headers: { authorization: "Bearer " + key } });
+    data = await res.json();
+    if (call !== queueCall) return;
+    if (!res.ok) throw new Error(data.error);
+  } catch (e) { if (call !== queueCall) return; queueSeen = ""; return $("admin-queue").replaceChildren(el("span", { class: "mute" }, e.message || "Could not load.")); }
+  const sig = JSON.stringify(data.queue.map((q) => [q.id, q.counters]));
+  if (sig === queueSeen) return;
+  queueSeen = sig;
+  if (!data.queue.length) return $("admin-queue").replaceChildren(el("span", { class: "mute" }, "Nothing waiting."));
+  $("admin-queue").replaceChildren(...data.queue.map((q) => {
+    const box = (label, v) => { const i = el("input", { inputmode: "numeric", value: String(v), "aria-label": label, style: "max-width:110px" }); return [el("label", { class: "mute" }, label, i), i]; };
+    const [l1, replies] = box("Replies ", q.counters.replies), [l2, reposts] = box("Reposts ", q.counters.reposts), [l3, quotes] = box("Quotes ", q.counters.quotes);
+    const n = (i) => Number(i.value.replace(/[,\s]/g, ""));
+    return el("div", { style: "border:1px solid var(--line2);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px" },
+      el("div", { class: "bar" }, el("a", { href: q.link, target: "_blank", rel: "noopener noreferrer", style: "color:var(--signal)" }, `Open @${q.handle}'s post on X`), el("span", { class: "mute" }, `sent by ${q.by}, ${q.minutes_old} min old`)),
+      el("div", {}, q.text ?? "(no text given)"),
+      el("div", { class: "mute" }, q.advice ? `AI on the text: ${q.advice.qualifies ? "vague enough" : "not vague enough"}, ${q.advice.vagueness} / 100. ${q.advice.reason}` : "AI: not judged (no key connected, or no text given). The AI cannot open X; the numbers are yours to check."),
+      el("div", { class: "bar", style: "align-items:flex-end" }, l1, l2, l3,
+        el("button", { class: "primary", onclick: () => admin("/api/admin/approve", { id: q.id, replies: n(replies), reposts: n(reposts), quotes: n(quotes) }, "Approved. Market opened.") }, "Approve with these numbers"),
+        el("button", { onclick: () => admin("/api/admin/reject", { id: q.id }, "Rejected.") }, "Reject")));
+  }));
+}
+// Redraw for a new key only: leaving the key field also fires "change", and must not wipe typed numbers.
+let queueKey = "";
+$("admin-key").addEventListener("change", () => { if ($("admin-key").value !== queueKey) { queueKey = $("admin-key").value; queueSeen = ""; } loadQueue(); });
 async function act(fn) { try { await fn(); await refresh(); } catch (e) { toast(e.message); } }
 
 function el(tag, props = {}, ...kids) {
@@ -293,6 +333,9 @@ function render() {
 
   $("link-form").hidden = !s.real_posts || !s.me;
   $("own-form").hidden = !s.own_posts || !s.me;
+  $("own-send").textContent = s.moderated ? "Send to the moderator" : "Open a market";
+  $("own-note").textContent = s.moderated ? "A moderator opens the post, checks the numbers, and approves it or not. You get the spotter bonus if it opens." : "You type in what you see on the post. Anyone can update the numbers later. Wrong numbers get a market removed.";
+  $("own-waiting").replaceChildren(...(s.me?.waiting ?? []).map((w) => el("div", { class: "kv" }, el("span", {}, `@${w.handle}`), el("span", { class: "mute" }, "waiting for the moderator"))));
   $("board").replaceChildren(...s.leaderboard.map((r, i) =>
     el("tr", {}, el("td", { class: "mono" }, String(i + 1)), el("td", {}, r.name ?? "?"), el("td", { class: "num" }, money(r.worth)))));
 
@@ -314,6 +357,7 @@ function render() {
   seenNotice = news.length ? news[0].now : seenNotice ?? -1;
 
   $("admin").hidden = location.hash !== "#admin";
+  if (location.hash === "#admin") loadQueue();
   if (location.hash === "#admin") $("admin-rows").replaceChildren(...live.filter((mk) => mk.open).map((mk) =>
     el("div", { class: "row" },
       el("span", { class: "grow" }, `$SOON-${mk.ticker} by @${mk.author}`),
@@ -330,6 +374,7 @@ function render() {
   $("m-heat").textContent = points(m.open ? m.heat : m.final_heat ?? m.heat);
   $("m-vague").textContent = m.vagueness == null ? "not judged" : `${m.vagueness} / 100`;
   $("m-own").hidden = !m.manual;
+  $("m-text").textContent = m.text ?? "";
   if (m.manual) {
     $("m-link").href = m.link;
     const last = m.history[m.history.length - 1];
@@ -398,8 +443,10 @@ $("link-form").addEventListener("submit", (e) => {
 $("own-form").addEventListener("submit", (e) => {
   e.preventDefault();
   act(async () => {
-    const r = await api("POST", "/api/post", { link: $("own-link").value, replies: num("own-replies"), reposts: num("own-reposts"), quotes: num("own-quotes"), minutes: num("own-minutes"), big: $("own-big").checked });
-    picked = r.market; $("own-link").value = ""; $("own-big").checked = false;
+    const r = await api("POST", "/api/post", { link: $("own-link").value, replies: num("own-replies"), reposts: num("own-reposts"), quotes: num("own-quotes"), minutes: num("own-minutes"), text: $("own-text").value, big: $("own-big").checked });
+    $("own-link").value = ""; $("own-text").value = ""; $("own-big").checked = false;
+    if (r.pending) return toast("Sent to the moderator. You will get a notice when it is decided.");
+    picked = r.market;
     toast("Market opened. Spotter bonus paid.");
   });
 });

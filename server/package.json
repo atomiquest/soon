@@ -1,0 +1,11 @@
+{
+  "name": "soon-server",
+  "private": true,
+  "type": "module",
+  "description": "S👀N lite game server. Talks to the soon-engine binary; computes no prices or balances itself.",
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "start": "node src/main.ts",
+    "test": "node --test test/*.test.ts"
+  }
+}

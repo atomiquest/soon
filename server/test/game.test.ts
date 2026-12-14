@@ -1,0 +1,105 @@
+// End to end against the real soon-engine binary: two players, a fake post that spikes, a liquidation,
+// the leaderboard, a close, and a restart from the event log.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Game } from "../src/game.ts";
+import { serve } from "../src/http.ts";
+
+const binary = process.env.SOON_ENGINE ?? new URL("../../.lake/build/bin/soon-engine", import.meta.url).pathname;
+const USDC = 1_000_000;
+
+test("a game from sign-up to payout, with every number taken from the engine", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "soon-"));
+  const game = await Game.open(dir, binary);
+  let now = 0;
+  const server = serve(game, () => now, "admin-key").listen(0);
+  const port = (server.address() as { port: number }).port;
+  const call = async (method: string, path: string, body?: unknown, token?: string) => {
+    const res = await fetch(`http://localhost:${port}${path}`, {
+      method,
+      headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    return { status: res.status, body: (await res.json()) as Record<string, any> };
+  };
+
+  // Sign-up, and the rules around it.
+  const ada = (await call("POST", "/api/signup", { name: "ada" })).body;
+  const bob = (await call("POST", "/api/signup", { name: "bob" })).body;
+  assert.equal(ada.player, 0);
+  assert.equal(bob.player, 1);
+  assert.equal((await call("POST", "/api/signup", { name: "ADA" })).status, 400, "duplicate name");
+  assert.equal((await call("POST", "/api/trade", { market: 0, size: 1 })).status, 401, "no token");
+
+  // The stand-in judge refuses a plain announcement; a vague post opens a market and pays the spotter.
+  const refused = await call("POST", "/api/submit", { post: "announcement" }, ada.token);
+  assert.equal(refused.status, 400);
+  assert.match(refused.body.error, /not a rumor/);
+  const opened = await call("POST", "/api/submit", { post: "spike" }, ada.token);
+  assert.equal(opened.body.market, 0);
+  assert.equal((await call("POST", "/api/submit", { post: "spike" }, bob.token)).status, 400, "one market per post");
+
+  // Past the first hour (2x cap) so 5x is allowed. Bob shorts hard just before the spike; Ada goes long.
+  now = 2 * 3600;
+  await game.tick(now);
+  assert.equal((await call("POST", "/api/fund", { market: 0, amount: 1000 * USDC }, bob.token)).status, 200);
+  assert.equal((await call("POST", "/api/fund", { market: 0, amount: 1000 * USDC }, ada.token)).status, 200);
+  assert.equal((await call("POST", "/api/fund", { market: 0, amount: 99_000 * USDC }, ada.token)).status, 400, "more than the wallet");
+  const before = (await call("GET", "/api/state", undefined, bob.token)).body;
+  const heat = before.markets[0].heat as number;
+  const units = Math.floor((4 * 1000 * USDC * USDC) / heat); // about 4x of what each put in; a test choice, not a price
+  assert.equal((await call("POST", "/api/trade", { market: 0, size: -units }, bob.token)).status, 200);
+  assert.equal((await call("POST", "/api/trade", { market: 0, size: units }, ada.token)).status, 200);
+  assert.equal((await call("POST", "/api/trade", { market: 0, size: units * 100 }, ada.token)).status, 400, "over the leverage cap");
+
+  // The spike arrives; the timer's tick records it and liquidates Bob.
+  now = 3 * 3600;
+  const tick = (await game.tick(now)) as Record<string, any>;
+  assert.deepEqual(tick.liquidated, [{ market: 0, players: [1] }]);
+
+  // What the API shows is exactly what the engine says: no number is recomputed on the way.
+  const shown = (await call("GET", "/api/state", undefined, ada.token)).body;
+  const direct = await (game as any).engine.send({ cmd: "state", now });
+  assert.equal(shown.markets[0].heat, direct.markets[0].heat);
+  assert.equal(shown.markets[0].vault, direct.markets[0].vault);
+  assert.equal(shown.markets[0].drift, 0);
+  for (const [i, seat] of direct.markets[0].seats.entries()) {
+    for (const key of ["capital", "pnl", "pos", "entry", "equity", "player"]) assert.equal(shown.markets[0].seats[i][key], seat[key], key);
+  }
+  assert.deepEqual(shown.leaderboard.map((r: any) => [r.player, r.worth]), direct.leaderboard.map((r: any) => [r.player, r.worth]));
+  assert.equal(shown.me.wallet, direct.wallets[0]);
+  assert.equal(shown.leaderboard[0].name, "ada", "the long is ahead after the spike");
+  assert.equal(shown.markets[0].seats.find((s: any) => s.name === "bob").pos, 0, "bob was liquidated");
+  assert.equal(shown.play_money, true);
+
+  // A season cannot end while a market is open. After 48 hours the market closes and pays out.
+  assert.equal((await call("POST", "/api/admin/reset", {}, "wrong")).status, 403);
+  assert.equal((await call("POST", "/api/admin/reset", {}, "admin-key")).status, 400);
+  now = 48 * 3600;
+  const end = (await game.tick(now)) as Record<string, any>;
+  assert.deepEqual(end.closed, [0]);
+  const after = (await call("GET", "/api/state", undefined, ada.token)).body;
+  assert.equal(after.markets[0].settled, true);
+  assert.equal(after.markets[0].vault, 0);
+
+  // Restart: a new process replaying the event log lands on exactly the same state.
+  const again = await Game.open(dir, binary);
+  const replayed = await again.view(now, 0);
+  assert.deepEqual(replayed.leaderboard, after.leaderboard);
+  assert.deepEqual((replayed.markets as any[])[0].history, after.markets[0].history);
+  assert.deepEqual(replayed.me, after.me);
+  again.stop();
+
+  // New season: everyone back to 10,000.
+  assert.equal((await call("POST", "/api/admin/reset", {}, "admin-key")).status, 200);
+  const fresh = (await call("GET", "/api/state", undefined, bob.token)).body;
+  assert.equal(fresh.season, 2);
+  assert.equal(fresh.me.wallet, 10_000 * USDC);
+  assert.equal(fresh.markets.length, 0);
+
+  server.close();
+  game.stop();
+});

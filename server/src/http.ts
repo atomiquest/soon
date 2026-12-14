@@ -1,0 +1,69 @@
+// The HTTP API the web app talks to. JSON in, JSON out. Sign-in is a stub: a name gets a token.
+import { createServer } from "node:http";
+import type { IncomingMessage, Server, ServerResponse } from "node:http";
+import type { Game, Result } from "./game.ts";
+
+const readJson = (req: IncomingMessage): Promise<Record<string, unknown>> =>
+  new Promise((resolve, reject) => {
+    let body = "";
+    req.on("data", (chunk) => {
+      body += chunk;
+      if (body.length > 10_000) reject(new Error("too large"));
+    });
+    req.on("end", () => {
+      try {
+        resolve(body ? (JSON.parse(body) as Record<string, unknown>) : {});
+      } catch {
+        reject(new Error("bad json"));
+      }
+    });
+  });
+
+const wholeNumber = (v: unknown, allowNegative = false): number | undefined =>
+  typeof v === "number" && Number.isSafeInteger(v) && (allowNegative || v >= 0) ? v : undefined;
+
+export function serve(game: Game, clock: () => number, adminKey?: string): Server {
+  return createServer(async (req, res) => {
+    const send = (status: number, body: unknown) => {
+      res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" });
+      res.end(JSON.stringify(body));
+    };
+    const done = (r: Result) => send(r.ok ? 200 : 400, r);
+    try {
+      const url = new URL(req.url ?? "/", "http://localhost");
+      const token = req.headers.authorization?.replace(/^Bearer /, "");
+      const player = game.playerOf(token);
+      const route = `${req.method} ${url.pathname}`;
+
+      if (route === "GET /api/state") return send(200, await game.view(clock(), player));
+      if (route === "POST /api/signup") {
+        const body = await readJson(req);
+        return done(await game.signup(String(body.name ?? "")));
+      }
+      if (route === "POST /api/admin/reset") {
+        if (!adminKey || token !== adminKey) return send(403, { ok: false, error: "Admins only." });
+        return done(await game.reset());
+      }
+      if (req.method !== "POST") return send(404, { ok: false, error: "Not found." });
+      if (player === undefined) return send(401, { ok: false, error: "Sign up first." });
+
+      const body = await readJson(req);
+      const market = wholeNumber(body.market);
+      if (route === "POST /api/submit") return done(await game.submit(player, String(body.post ?? ""), clock()));
+      if (market === undefined) return send(400, { ok: false, error: "Which market?" });
+      if (route === "POST /api/fund" || route === "POST /api/defund") {
+        const amount = wholeNumber(body.amount);
+        if (amount === undefined || amount === 0) return send(400, { ok: false, error: "Amount must be a positive whole number of millionths." });
+        return done(await (route.endsWith("/fund") ? game.fund(player, market, amount, clock()) : game.defund(player, market, amount, clock())));
+      }
+      if (route === "POST /api/trade") {
+        const size = wholeNumber(body.size, true);
+        if (size === undefined || size === 0) return send(400, { ok: false, error: "Size must be a nonzero whole number of millionths." });
+        return done(await game.trade(player, market, size, clock()));
+      }
+      return send(404, { ok: false, error: "Not found." });
+    } catch (e) {
+      send(500, { ok: false, error: e instanceof Error ? e.message : "Server error." });
+    }
+  });
+}

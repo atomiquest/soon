@@ -108,6 +108,10 @@ def step (g : Game) (j : Json) : Except String (Game × Json) := do
     let now ← nat j "now"; let p ← nat j "player"; let k ← nat j "market"
     return step1 (defund g now p k (← nat j "amount"))
       (fun g' => [("wallet", toJson (g'.wallets[p]?.getD 0)), ("seat", seatJson g' now p k)])
+  | "cash_out" =>
+    let now ← nat j "now"; let p ← nat j "player"; let k ← nat j "market"
+    return step1 (cashOut g now p k)
+      (fun g' => [("wallet", toJson (g'.wallets[p]?.getD 0)), ("seat", seatJson g' now p k)])
   | "trade" =>
     let now ← nat j "now"; let p ← nat j "player"; let k ← nat j "market"; let size ← int j "size"
     let price := (g.tables[k]?.map (fun t => quote (heatAt t.market now) size)).getD 0

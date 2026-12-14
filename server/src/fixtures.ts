@@ -49,7 +49,7 @@ export const fixtures: Fixture[] = [
     source: "invented",
     verdict: { qualifies: true, vagueness: 88, off_limits: [], reason: "" },
     final: { replies: 400, reposts: 120, quotes: 60 },
-    curve: (h) => (h <= 10 ? 0.4 * decay(2.5)(h) / decay(2.5)(10) : h <= 20 ? 0.4 : 0.4 + 0.6 * decay(4)(h - 20)),
+    curve: (h) => (h <= 3 ? (0.4 * decay(1)(h)) / decay(1)(3) : h <= 6 ? 0.4 : 0.4 + 0.6 * decay(1.5)(h - 6)),
   },
   {
     id: "spike",

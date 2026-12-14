@@ -6,7 +6,7 @@ full design for later; where the two differ, this document wins for v1.
 ## The game
 
 When a big account on X posts a rumor or something cryptic, a player submits the link and a market opens on
-how loud that post gets. Everyone trades it with play money for 48 hours. There is a
+how loud that post gets. Everyone trades it with play money for 12 hours. There is a
 leaderboard. That is all.
 
 **Play money only.** No deposits, no tokens, no withdrawals, nothing on chain. Every hard problem in the full
@@ -74,7 +74,8 @@ leverage, 2x in a market's first hour. The counterparty is always the house: one
 balance, quoting the current heat plus or minus a 0.5% spread. Positions below maintenance margin are
 liquidated at the current heat.
 
-**Ending.** A market closes 48 hours after it opens. Open positions are closed at the last heat. No confirm,
+**Ending.** A market closes 12 hours after it opens. (The first plan said 48. By then nearly every post has
+gone quiet, every market ended at the 1.0 floor and shorting was free money; decided 2026-12-14 after testing.) Open positions are closed at the last heat. No confirm,
 no deny, no disputes in v1.
 
 **Seasons.** A season is one week. The leaderboard ranks players by account value at the end, then everyone

@@ -82,10 +82,10 @@ test("a game from sign-up to payout, with every number taken from the engine", a
   assert.equal(shown.markets[0].seats.find((s: any) => s.name === "bob").pos, 0, "bob was liquidated");
   assert.equal(shown.play_money, true);
 
-  // A season cannot end while a market is open. After 48 hours the market closes and pays out.
+  // A season cannot end while a market is open. After 12 hours the market closes and pays out.
   assert.equal((await call("POST", "/api/admin/reset", {}, "wrong")).status, 403);
   assert.equal((await call("POST", "/api/admin/reset", {}, "admin-key")).status, 400);
-  now = 48 * 3600;
+  now = 12 * 3600;
   const end = (await game.tick(now)) as Record<string, any>;
   assert.deepEqual(end.closed, [0]);
   const after = (await call("GET", "/api/state", undefined, ada.token)).body;

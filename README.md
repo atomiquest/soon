@@ -15,7 +15,7 @@ Written in Lean 4. Status: **v0, research code. Not audited. Do not use with rea
 | `Soon/Game.lean` | The whole game: a wallet per player, one engine per market, moving money in and out, liquidation by house takeover, closing a market and paying out, season reset. | 32 theorems, checked by Lean |
 | `SoonEngine.lean` | `soon-engine`: the game as a process. One JSON command per line in, one JSON reply per line out. It only calls the functions in `Soon/`. | Tested: a scripted game in `tests/engine/` (37 replies), run by `scripts/engine-test.sh` |
 | `server/` | The lite game server (TypeScript, no dependencies): stub sign-in, HTTP API, fake posts with made-up engagement, a timer that feeds readings, the submission rules, an event log it replays on restart. It passes engine numbers through and computes none. | Tested: one end-to-end test against the real binary (`npm test` in `server/`) |
-| `Program.lean` | The on-chain heat oracle, compiled to Solana bytecode with [lean-solana-kit](https://github.com/Lean-Client/lean-solana-kit). One market account per rumor, created by `init`: 32 bytes of oracle authority, the heat, and a status word (0 uninitialized, 1 live, 2 confirmed, 3 denied, 4 delisted). | 2 theorems (`post_ok`, `init_ok`) + 29 LiteSVM tests |
+| `Program.lean` | The on-chain heat oracle, compiled to Solana bytecode with [lean-solana-kit](https://github.com/Lean-Client/lean-solana-kit). One market account per rumor, created by `init`: 32 bytes of oracle authority, the heat, and a status word (0 uninitialized, 1 live, 2 confirmed, 3 denied, 4 delisted). | 2 theorems on what an instruction does (`post_ok`, `init_ok`), 5 on how the program is put together, 29 LiteSVM tests, and the build proven to match the source (`lsk prove`) |
 
 ### What the engine proofs say
 
@@ -87,6 +87,22 @@ replies + new reposts over the last 6 hours (since the market opened, if it is y
 - `takeOver_netPos`: when the house takes over a liquidated position, net open interest stays zero.
 - `payout_eq_equity`: a closed account is paid exactly what it was worth.
 
+### The build matches its source
+
+`lsk prove` prints `bytecode: PROVEN` for the heat oracle: `Spec.Auto.soon_refines : Refines Built.soon
+Program.entrypoint`. On every input on which `build/soon.so` finishes, `Program.entrypoint` exits with the
+same code and leaves the same bytes in the accounts and instruction data. It rests on Lean's three standard
+axioms only.
+
+Recorded on 2026-12-14: `build/soon.so` 2312 bytes, sha256 `d09d2afd93f5...`, lean-solana-kit `v0.2.0`; the
+whole run took 2.5 minutes (the proof itself 109 s) and 2.6 GB on a 32-thread, 32 GB Windows machine.
+
+Two things in `Program.lean` are written the way they are so that this proof goes through (its header says
+which): the four instructions on a live market share one `guard`, and two kit helpers are replaced by forms
+the prover reads. Before that the proof failed after 22 minutes with 180 open goals, because lean-svm stops
+inlining its key comparison past 4 uses and the prover knows only the inlined form. `live_post`,
+`live_confirm`, `live_deny` and `live_delist` show the shared form is exactly the four instructions.
+
 ### What is not proven or not built
 
 - The balance sheet across a heat *move* for accounts settled at different marks. Division truncates, so this is
@@ -102,8 +118,10 @@ replies + new reposts over the last 6 hours (since the market opened, if it is y
 - The bounded engine can refuse where the unbounded one would not (overflow, a price or position past
   Percolator's bounds). The proofs go one way only: nothing shows it accepts every step that fits.
 - The on-chain program is only the heat oracle. The engine is not wired to accounts or token transfers yet.
-- `lsk prove`'s automatic proof that the compiled bytecode matches `Program.entrypoint` did not finish in 9
-  minutes on a 2-core, 7 GB machine. The build is tested, not proven to match its source.
+- The bytecode proof covers the program as built on the day it was run (see "The build matches its source"
+  above). It is not checked automatically: after any change to `Program.lean`, run `lsk prove` again. It
+  proves the build against the kit's Lean semantics of sBPF, which are tested against Agave and not proven
+  equal to it, and it says nothing about compute limits or memory faults.
 - `init` takes an account that already exists (allocated, owned by the program, all zeros) and whoever signs
   first becomes its authority; the program does not create the account itself, and the tests allocate it
   directly. Allocate and `init` in one transaction.
@@ -171,7 +189,9 @@ On Windows, in PowerShell (the binary is `.lake\build\bin\soon-engine.exe`; the 
     cd server
     $env:SOON_SPEED = "360"; npm start
 
-`scripts/engine-test.sh` and `lsk` are shell scripts: on Windows run them from Git Bash.
+Stop the server before rebuilding: Windows will not replace `soon-engine.exe` while it runs, and `lake build`
+fails with "operation not permitted (error code: 4048)". `scripts/engine-test.sh` and `lsk` are shell scripts:
+on Windows run them from Git Bash.
 
 Then open `http://localhost:8787`: pick a name, submit one of the test posts, put money in and go long or
 short. Open it in a second browser profile to play against someone. The same actions are available as an API:
@@ -183,11 +203,13 @@ It is play money and the engagement data is made up (`server/src/fixtures.ts` sa
 ## Try it in the browser (GitHub Codespaces)
 
 On the repository page: Code, Codespaces, "Create codespace on main". The first start installs Lean and builds
-the engine, which takes several minutes. Then the game starts in a terminal and opens in a preview tab. To give
+the engine, which takes several minutes. Then the game starts in a terminal and opens in a new browser tab (if
+the browser blocks the pop-up, open the Ports tab and click the address next to 8787). To give
 someone else the address, open the Ports tab, right-click port 8787, set Port Visibility to Public and copy the
 address. Anyone with that address can play while the codespace is running; it stops when idle.
 
-This setup (`.devcontainer/`) has not been run in a real codespace yet.
+First run on 2026-12-14: the build and the server start worked. The editor's built-in preview pane cannot show
+the game while the port is private (it tries to frame GitHub's sign-in), so the game opens in a browser tab.
 
 ## Credits
 

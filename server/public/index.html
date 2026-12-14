@@ -124,12 +124,16 @@ td.num,th.num{text-align:right;font-family:'JetBrains Mono',monospace}
       <p class="note" style="margin-top:8px">Long: you think it gets louder. Short: you think the heat dies. The house takes 0.5% each way. You can lose what you put in, no more.</p>
     </div>
     <div id="close-form" class="two" hidden>
-      <button class="primary" id="btn-close">Close position</button>
+      <button class="primary" id="btn-close">Close and cash out</button>
     </div>
     <div id="out-form" hidden>
       <button id="btn-out" style="width:100%">Take money out</button>
-      <p class="note" style="margin-top:8px">Profit is paid into your wallet when the market closes.</p>
+      <p class="note" style="margin-top:8px">Moves everything you have in this market back to your wallet.</p>
     </div>
+  </section>
+  <section aria-labelledby="h-mine" id="mine" style="flex:1 1 100%" hidden>
+    <h2 id="h-mine">Your positions</h2>
+    <div style="overflow-x:auto"><table style="min-width:520px"><thead><tr><th scope="col">Market</th><th scope="col">Side</th><th scope="col" class="num">Size</th><th scope="col" class="num">Entry</th><th scope="col" class="num">Heat now</th><th scope="col" class="num">Worth</th></tr></thead><tbody id="mine-rows"></tbody></table></div>
   </section>
   <section aria-labelledby="h-board" style="flex:1 1 100%">
     <h2 id="h-board">Leaderboard</h2>
@@ -223,6 +227,17 @@ function render() {
   $("board").replaceChildren(...s.leaderboard.map((r, i) =>
     el("tr", {}, el("td", { class: "mono" }, String(i + 1)), el("td", {}, r.name ?? "?"), el("td", { class: "num" }, money(r.worth)))));
 
+  const mine = s.me ? live.flatMap((mk) => mk.seats.filter((x) => x.player === s.me.player && (x.pos !== 0 || x.equity > 0)).map((x) => ({ mk, x }))) : [];
+  $("mine").hidden = mine.length === 0;
+  $("mine-rows").replaceChildren(...mine.map(({ mk, x }) =>
+    el("tr", {},
+      el("td", {}, el("button", { style: "min-height:44px;border:0;padding:0;text-decoration:underline", onclick: () => { picked = mk.k; render(); window.scrollTo({ top: 0, behavior: "smooth" }); } }, `$SOON-${mk.fixture.toUpperCase()}`)),
+      el("td", { class: x.pos > 0 ? "long" : x.pos < 0 ? "short" : "mute" }, x.pos > 0 ? "Long" : x.pos < 0 ? "Short" : "None"),
+      el("td", { class: "num" }, (Math.abs(x.pos) / 1e6).toFixed(3)),
+      el("td", { class: "num" }, x.pos !== 0 ? points(x.entry) : ""),
+      el("td", { class: "num" }, points(mk.heat)),
+      el("td", { class: "num" }, money(x.equity)))));
+
   const m = picked == null ? null : live[picked];
   $("market").hidden = !m; $("welcome").hidden = !!m; $("ticket").hidden = !m || !s.me;
   if (!m) return;
@@ -254,8 +269,7 @@ function render() {
   $("levs").replaceChildren(...options.map((l) => el("button", { type: "button", "aria-pressed": String(l === lev), onclick: () => { lev = l; render(); } }, `${l}x`)));
   $("open-form").hidden = !m.open || hasPos;
   $("close-form").hidden = !m.open || !hasPos;
-  const free = seat && !hasPos ? Math.min(seat.capital, seat.equity) : 0;
-  $("out-form").hidden = !m.open || !(free > 0);
+  $("out-form").hidden = !m.open || hasPos || !(seat && seat.equity > 0);
 
   const open = (sign) => act(async () => {
     const amount = Math.round(Number($("amount").value) * USDC);
@@ -270,8 +284,12 @@ function render() {
   });
   $("btn-long").onclick = () => open(1);
   $("btn-short").onclick = () => open(-1);
-  $("btn-close").onclick = () => act(async () => { const r = await api("POST", "/api/trade", { market: m.k, size: -seat.pos }); toast(`Closed at ${points(r.price)}.`); });
-  $("btn-out").onclick = () => act(async () => { await api("POST", "/api/defund", { market: m.k, amount: free }); toast("Back in your wallet."); });
+  $("btn-close").onclick = () => act(async () => {
+    const r = await api("POST", "/api/trade", { market: m.k, size: -seat.pos });
+    await api("POST", "/api/cashout", { market: m.k });
+    toast(`Closed at ${points(r.price)}. ${money(r.seat.equity)} USDC back in your wallet.`);
+  });
+  $("btn-out").onclick = () => act(async () => { await api("POST", "/api/cashout", { market: m.k }); toast("Back in your wallet."); });
 }
 
 async function refresh() { state = await api("GET", "/api/state"); render(); }

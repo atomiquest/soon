@@ -1,0 +1,10 @@
+{
+  "name": "S👀N lite (play money, fake heat)",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:22",
+  "postCreateCommand": "bash .devcontainer/setup.sh",
+  "postAttachCommand": "bash .devcontainer/start.sh",
+  "forwardPorts": [8787],
+  "portsAttributes": {
+    "8787": { "label": "S👀N lite", "onAutoForward": "openBrowser" }
+  }
+}

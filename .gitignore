@@ -4,3 +4,6 @@ target/
 keys/
 # written by `lsk prove` from build/soon.so
 Proof/
+
+# Game data written when running in a codespace
+.soon-data/

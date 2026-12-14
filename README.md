@@ -168,7 +168,9 @@ On Windows, in PowerShell (the binary is `.lake\build\bin\soon-engine.exe`; the 
     cd server
     $env:SOON_SPEED = "360"; npm start
 
-`scripts/engine-test.sh` and `lsk` are shell scripts: on Windows run them from Git Bash.
+Stop the server before rebuilding: Windows will not replace `soon-engine.exe` while it runs, and `lake build`
+fails with "operation not permitted (error code: 4048)". `scripts/engine-test.sh` and `lsk` are shell scripts:
+on Windows run them from Git Bash.
 
 Then open `http://localhost:8787`: pick a name, submit one of the test posts, put money in and go long or
 short. Open it in a second browser profile to play against someone. The same actions are available as an API:
@@ -176,6 +178,17 @@ short. Open it in a second browser profile to play against someone. The same act
 `/api/fund {"market","amount"}`, `/api/trade {"market","size"}` with `Authorization: Bearer <token>`. Amounts
 and sizes are whole millionths.
 It is play money and the engagement data is made up (`server/src/fixtures.ts` says which totals were observed).
+
+## Try it in the browser (GitHub Codespaces)
+
+On the repository page: Code, Codespaces, "Create codespace on main". The first start installs Lean and builds
+the engine, which takes several minutes. Then the game starts in a terminal and opens in a new browser tab (if
+the browser blocks the pop-up, open the Ports tab and click the address next to 8787). To give
+someone else the address, open the Ports tab, right-click port 8787, set Port Visibility to Public and copy the
+address. Anyone with that address can play while the codespace is running; it stops when idle.
+
+First run on 2026-12-14: the build and the server start worked. The editor's built-in preview pane cannot show
+the game while the port is private (it tries to frame GitHub's sign-in), so the game opens in a browser tab.
 
 ## Credits
 

@@ -341,3 +341,34 @@ test("only real x.com post links get through, and the moderator's link is rebuil
   assert.equal(((await game.submitOwn(p, { link: "https://twitter.com/a/status/1868000000000000001/photo/1?ref=https://evil.io#x", counters: { replies: 0, reposts: 0, quotes: 0 }, minutesOld: 0, bigAccount: true }, now)) as any).pending, true);
   assert.equal((game.queue(now) as any).queue[0].link, "https://x.com/a/status/1868000000000000001");
 });
+
+test("the moderator adds posts directly; the house player that opens them stays off the leaderboard", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "soon-"));
+  const game = await Game.open(dir, binary, { manualPosts: true, moderated: true });
+  t.after(() => game.stop());
+  const ada = ((await game.signup("ada")) as any).player as number;
+  const post = (n: number, over: Record<string, unknown> = {}) => ({ link: `https://x.com/BigAccount/status/186800000000000000${n}`, counters: { replies: 30, reposts: 8, quotes: 2 }, minutesOld: 20, text: "big things coming", ...over }) as any;
+
+  assert.match((await game.addByModerator(post(1, { link: "https://x.com.evil.io/a/status/1868000000000000001" }), 100) as any).error, /link to a post on X/);
+  assert.match((await game.addByModerator(post(1, { minutesOld: 121 }), 100) as any).error, /more than 2 hours old/);
+  const first = (await game.addByModerator(post(1), 100)) as any;
+  const second = (await game.addByModerator(post(2), 200)) as any;
+  assert.ok(first.ok && second.ok && first.heat > 1000000);
+  assert.match((await game.addByModerator(post(1), 300) as any).error, /already has a market/);
+
+  const seen = (await game.view(300, ada)) as any;
+  assert.equal(seen.markets.length, 2);
+  assert.equal(seen.markets[0].text, "big things coming");
+  assert.deepEqual(seen.leaderboard.map((r: any) => r.name), ["ada"], "one house player, made once, not ranked");
+  assert.match((await game.signup("S\u{1F440}N") as any).error, /Names are/, "nobody can sign up under the house name");
+
+  // Players trade on it; the moderator moves the numbers.
+  assert.equal((await game.fund(ada, 0, 1000_000000, 400)).ok, true);
+  assert.equal((await game.trade(ada, 0, 500000, 400)).ok, true);
+  assert.ok(((await game.moderatorReport(0, { replies: 900, reposts: 200, quotes: 60 }, 500)) as any).heat > first.heat);
+
+  const again = await Game.open(dir, binary, { manualPosts: true, moderated: true });
+  t.after(() => again.stop());
+  assert.deepEqual(((await again.view(500, ada)) as any).markets, ((await game.view(500, ada)) as any).markets);
+  assert.deepEqual(((await again.view(500, ada)) as any).leaderboard, ((await game.view(500, ada)) as any).leaderboard);
+});

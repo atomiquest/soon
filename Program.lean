@@ -42,7 +42,10 @@ A deviation from the heat oracle this replaces: `open` checks only that the stat
 80 bytes are. The program writes a market's bytes only in an instruction that also leaves the status nonzero,
 so for an account this program owns the two are the same.
 
-## Written so that `lsk prove` can check the build
+## Written for `lsk prove`, which does not yet prove this build
+
+`lsk prove` prints `bytecode: NOT PROVEN` for this program (167 goals open, about reads of accounts after
+writes to the stack; see README). What follows removed the failures found on the way and is not enough.
 
 - `rule` and `fade` share their checks (`live`), so the 32-byte key comparison is used 3 times in the whole
   program (the prover knows it only inlined, and lean-svm inlines it up to 4 uses).

@@ -49,7 +49,7 @@ Everything below this section describes the **heat game** that came before. Its 
 | `Soon/Game.lean` | The whole game: a wallet per player, one engine per market, moving money in and out, liquidation by house takeover, closing a market and paying out, season reset. | 35 theorems, checked by Lean |
 | `SoonEngine.lean` | `soon-engine`: the game as a process. One JSON command per line in, one JSON reply per line out. It only calls the functions in `Soon/`. | Tested: a scripted game in `tests/engine/` (48 replies), run by `scripts/engine-test.sh` |
 | `server/` | The lite game server (TypeScript, no dependencies): stub sign-in, HTTP API, fake posts with made-up engagement, a timer that feeds readings, the submission rules, an event log it replays on restart. It passes engine numbers through and computes none. | Tested: one end-to-end test against the real binary (`npm test` in `server/`) |
-| `Program.lean` | The on-chain market, compiled to Solana bytecode with [lean-solana-kit](https://github.com/Lean-Client/lean-solana-kit). One 80-byte account per post: the authority, the opening level, the slope, the half-life, the open time, the mark and a status word (0 uninitialized, 1 live, 2 real, 3 faded). Three instructions: `open`, `rule` (the authority rules it real) and `fade` (anyone, once the price computed from the stored fields and the cluster's clock is at or below 0.5). No trading on chain. | 13 theorems: the 64-bit arithmetic is `Rumor.bleed`, `Rumor.price` and `Rumor.follow` (`touch_on_chain`), and what each instruction requires and stores (`open_ok`, `rule_ok`, `fade_ok`); 102 LiteSVM checks, among them 3,034 markets compared with the rules; the build is tested, **not** proven to match its source (`lsk prove` did not finish) |
+| `Program.lean` | The on-chain market, compiled to Solana bytecode with [lean-solana-kit](https://github.com/Lean-Client/lean-solana-kit). One 80-byte account per post: the authority, the opening level, the slope, the half-life, the open time, the mark and a status word (0 uninitialized, 1 live, 2 real, 3 faded). Three instructions: `open`, `rule` (the authority rules it real) and `fade` (anyone, once the price computed from the stored fields and the cluster's clock is at or below 0.5). No trading on chain. | 13 theorems: the 64-bit arithmetic is `Rumor.bleed`, `Rumor.price` and `Rumor.follow` (`touch_on_chain`), and what each instruction requires and stores (`open_ok`, `rule_ok`, `fade_ok`); 102 LiteSVM checks, among them 3,034 markets compared with the rules; the build is tested, **not** proven to match its source (`lsk prove` prints `bytecode: NOT PROVEN`) |
 
 ### What the engine proofs say
 
@@ -178,9 +178,12 @@ Recorded on 2026-12-15, `build/soon.so` 2968 bytes, sha256 `84f3f81fe0b7...`, le
   40 seconds with "maximum recursion depth has been reached". Replacing the clock read by an account read made
   that build prove, so the program now reads every account before the clock (the header of `Program.lean`
   says so).
-- On the build as it is now the bytecode step did not fail and did not finish: it ran 2 hours 34 minutes
-  (79 minutes of CPU, 5.3 GB) and was cut off when the machine restarted. Nothing says whether it would
-  finish.
+- On the build as it is now the bytecode step fails: `bytecode: NOT PROVEN` after 1 hour 42 minutes and
+  7.1 GB, with 167 goals left open. The open goals are about memory after a write to the stack (the first
+  one asks that the accounts read the same after the program saves a word at stack address `0x200000fd0`,
+  before the owner check). So reading the accounts before the clock was not enough: the compiled program
+  also keeps values on the stack, and the prover does not carry account reads across those writes. An
+  earlier run of the same build was cut off by a restart after 2 hours 34 minutes with no verdict.
 
 The heat oracle this program replaces was proven on 2026-12-14 (2312 bytes, 2.5 minutes, 2.6 GB). That proof
 says nothing about this program.

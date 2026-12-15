@@ -102,23 +102,14 @@ a{color:var(--paper)}
 @keyframes fade-in{0%{opacity:0}40%{opacity:0}100%{opacity:1}}
 .go-long{position:relative}
 .ask-ball{display:inline-block;padding:10px 4px;color:var(--paper);font-weight:600}
-.case{display:block;width:min(540px,100%);height:auto;margin:0 auto;overflow:visible}
-/* The briefcase opens: the clasps flip up, then the lid lifts on its back edge and light pours out. One
-   attribute, data-lid (shut, peek, ajar, open), set by the script; the rest is transitions. */
-.case{--lift:0px;--squash:1;--mouth:0;--glow:0}
-.case[data-lid=peek]{--lift:-26px;--squash:.97;--mouth:.25;--glow:.9}
-.case[data-lid=ajar]{--lift:-34px;--squash:.95;--mouth:.33;--glow:.7}
-.case[data-lid=open]{--lift:-92px;--squash:.62;--mouth:.9;--glow:1}
-section.deal:hover .case[data-lid=shut],section.deal:focus-within .case[data-lid=shut]{--lift:-7px}
-.case .case-lid{transform-origin:320px 156px;transform:translateY(var(--lift)) scaleY(var(--squash));transition:transform .45s cubic-bezier(.5,0,.6,1)}
-.case .case-mouth{transform-origin:320px 160px;transform:scaleY(var(--mouth));transition:transform .45s cubic-bezier(.5,0,.6,1)}
-.case .case-rays{transform-origin:320px 156px;opacity:var(--glow);transform:scale(calc(.4 + .6*var(--glow)));transition:opacity .5s ease,transform .6s ease}
-.case .case-rays-in{transform-origin:320px 156px;animation:case-shine 2.6s ease-in-out infinite}
-.case .clasp-tongue{transform-origin:0 147px;transition:transform .2s ease-out .4s}
-.case:not([data-lid=shut]) .clasp-tongue{transform:scaleY(-.8);transition:transform .2s ease-in}
-.case:not([data-lid=shut]) .case-lid,.case:not([data-lid=shut]) .case-mouth{transition:transform .55s cubic-bezier(.3,1.4,.5,1) .16s}
-.case[data-lid=shut] .case-rays-in{animation-play-state:paused}
-@keyframes case-shine{0%,100%{opacity:.8;transform:scale(.97)}50%{opacity:1;transform:scale(1.04)}}
+/* The briefcase: three photos of the same case (shut, ajar, open) on one spot; one attribute, data-lid
+   (shut, peek, ajar, open), set by the script, says which shows. They share a bottom edge, so it opens upward. */
+.case{position:relative;width:min(680px,100%);margin:0 auto;aspect-ratio:1336/360;transition:aspect-ratio .5s ease}
+.case[data-lid=open]{aspect-ratio:1336/835}
+.case img{position:absolute;left:0;bottom:0;width:100%;height:auto;display:block;opacity:0;transition:opacity .35s ease;mix-blend-mode:multiply}
+.case[data-lid=shut] .c-shut,.case[data-lid=peek] .c-ajar,.case[data-lid=ajar] .c-ajar,.case[data-lid=open] .c-open{opacity:1}
+.case[data-lid=shut] .c-shut{animation:case-breathe 3.4s ease-in-out infinite}
+@keyframes case-breathe{0%,100%{filter:brightness(1)}50%{filter:brightness(1.05) saturate(1.15)}}
 section.deal{position:relative;overflow:hidden}
 .case-flood{position:absolute;inset:0;z-index:3;pointer-events:none;opacity:0;background:radial-gradient(circle at 50% 120px,#FFFBE8 0,#FFD262 45%,#FFB020 100%)}
 section.deal.flood .case-flood{animation:case-flood 2.6s ease-out forwards}
@@ -134,7 +125,7 @@ section.deal .go-short{background:transparent;color:var(--paper);border:1.5px so
 .hero-ball{display:block;width:100%;height:auto;mix-blend-mode:multiply}
 .big{font:800 clamp(46px,9.2vw,112px)/.9 'Inter Tight',sans-serif;letter-spacing:-.045em;margin:0}
 .out-there{margin:0;font:400 12px 'JetBrains Mono',ui-monospace,monospace;letter-spacing:.04em;color:var(--mute);text-align:center}
-@media (prefers-reduced-motion:reduce){#m-call,#ball,#ball-window,#ball-window span,.fade,.case .case-light,.case .case-lid,.case .case-mouth,.case .case-rays,.case .case-rays-in,.case .clasp-tongue,.case-flood{animation:none!important;transition:none!important}}
+@media (prefers-reduced-motion:reduce){#m-call,#ball,#ball-window,#ball-window span,.fade,.case,.case img,.case-flood{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
@@ -213,37 +204,11 @@ section.deal .go-short{background:transparent;color:var(--paper);border:1.5px so
 
     <section id="guest" class="deal" aria-label="Trade" hidden>
       <div class="case-flood"></div>
-      <svg class="case" data-lid="shut" viewBox="0 0 640 320" role="img" aria-label="A metal briefcase with warm light inside it">
-        <defs>
-          <linearGradient id="case-metal" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F4F2EF"/><stop offset=".45" stop-color="#CFCBC6"/><stop offset="1" stop-color="#A9A49E"/></linearGradient>
-          <linearGradient id="case-metal2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#DEDAD5"/><stop offset="1" stop-color="#8F8A84"/></linearGradient>
-          <radialGradient id="case-glow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#FFE9A8"/><stop offset=".35" stop-color="#FFC247" stop-opacity=".85"/><stop offset="1" stop-color="#FFB020" stop-opacity="0"/></radialGradient>
-          <linearGradient id="case-mouth" x1="0" x2="1"><stop offset="0" stop-color="#FFB020"/><stop offset=".5" stop-color="#FFFBE8"/><stop offset="1" stop-color="#FFB020"/></linearGradient>
-          <filter id="case-soft" x="-20%" y="-60%" width="140%" height="220%"><feGaussianBlur stdDeviation="7"/></filter>
-        </defs>
-        <ellipse cx="320" cy="292" rx="270" ry="14" fill="#0A0A0A" opacity=".13" filter="url(#case-soft)"/>
-        <g class="case-rays"><g class="case-rays-in">
-          <ellipse cx="320" cy="150" rx="320" ry="150" fill="url(#case-glow)"/>
-          <g fill="#FFC247" opacity=".8" filter="url(#case-soft)"><polygon points="320,156 246,0 292,0"/><polygon points="320,156 348,0 394,0"/><polygon points="210,156 70,0 128,0"/><polygon points="430,156 512,0 570,0"/><polygon points="110,156 0,84 0,44"/><polygon points="530,156 640,44 640,84"/></g>
-        </g></g>
-        <g class="case-mouth"><rect x="50" y="56" width="540" height="104" rx="6" fill="url(#case-mouth)"/><rect x="66" y="56" width="7" height="104" fill="#0A0A0A" opacity=".55"/><rect x="567" y="56" width="7" height="104" fill="#0A0A0A" opacity=".55"/></g>
-        <g class="case-base">
-          <rect x="40" y="156" width="560" height="120" rx="16" fill="url(#case-metal2)" stroke="#0A0A0A" stroke-width="4"/>
-          <g stroke="#0A0A0A" stroke-opacity=".16" stroke-width="2"><line x1="56" x2="584" y1="172" y2="172"/><line x1="56" x2="584" y1="183" y2="183"/><line x1="56" x2="584" y1="194" y2="194"/><line x1="56" x2="584" y1="205" y2="205"/><line x1="56" x2="584" y1="216" y2="216"/><line x1="56" x2="584" y1="227" y2="227"/><line x1="56" x2="584" y1="238" y2="238"/><line x1="56" x2="584" y1="249" y2="249"/><line x1="56" x2="584" y1="260" y2="260"/></g>
-          <rect x="121" y="159" width="28" height="11" rx="3" fill="#8F8A84" stroke="#0A0A0A" stroke-width="2.5"/><rect x="491" y="159" width="28" height="11" rx="3" fill="#8F8A84" stroke="#0A0A0A" stroke-width="2.5"/>
-          <rect x="246" y="160" width="26" height="18" rx="4" fill="#B9B5B0" stroke="#0A0A0A" stroke-width="3"/><rect x="368" y="160" width="26" height="18" rx="4" fill="#B9B5B0" stroke="#0A0A0A" stroke-width="3"/>
-          <path d="M259 176v30a16 16 0 0 0 16 16h90a16 16 0 0 0 16-16v-30" fill="none" stroke="#0A0A0A" stroke-width="18" stroke-linecap="round"/>
-          <path d="M259 176v30a16 16 0 0 0 16 16h90a16 16 0 0 0 16-16v-30" fill="none" stroke="#DAD6D1" stroke-width="10" stroke-linecap="round"/>
-        </g>
-        <ellipse class="case-light" cx="320" cy="156" rx="300" ry="34" fill="url(#case-glow)"/>
-        <rect class="case-seam" x="52" y="151" width="536" height="9" rx="4" fill="#FFD262"/>
-        <g class="case-lid">
-          <rect x="40" y="58" width="560" height="98" rx="16" fill="url(#case-metal)" stroke="#0A0A0A" stroke-width="4"/>
-          <g stroke="#0A0A0A" stroke-opacity=".13" stroke-width="2"><line x1="56" x2="584" y1="74" y2="74"/><line x1="56" x2="584" y1="85" y2="85"/><line x1="56" x2="584" y1="96" y2="96"/><line x1="56" x2="584" y1="107" y2="107"/><line x1="56" x2="584" y1="118" y2="118"/><line x1="56" x2="584" y1="129" y2="129"/><line x1="56" x2="584" y1="140" y2="140"/></g>
-          <rect x="56" y="66" width="528" height="10" rx="5" fill="#fff" opacity=".55"/>
-          <g class="case-clasps"><g><rect x="112" y="118" width="46" height="30" rx="5" fill="#B9B5B0" stroke="#0A0A0A" stroke-width="3"/><g class="clasp-tongue"><rect x="115" y="146" width="40" height="44" rx="6" fill="#E9E6E2" stroke="#0A0A0A" stroke-width="3"/><ellipse cx="128" cy="170" rx="5.2" ry="6.6" fill="#fff" stroke="#0A0A0A" stroke-width="1.6"/><ellipse cx="126.2" cy="170.6" rx="2" ry="2.6" fill="#0A0A0A"/><ellipse cx="142" cy="170" rx="5.2" ry="6.6" fill="#fff" stroke="#0A0A0A" stroke-width="1.6"/><ellipse cx="140.2" cy="170.6" rx="2" ry="2.6" fill="#0A0A0A"/></g></g><g><rect x="482" y="118" width="46" height="30" rx="5" fill="#B9B5B0" stroke="#0A0A0A" stroke-width="3"/><g class="clasp-tongue"><rect x="485" y="146" width="40" height="44" rx="6" fill="#E9E6E2" stroke="#0A0A0A" stroke-width="3"/><ellipse cx="498" cy="170" rx="5.2" ry="6.6" fill="#fff" stroke="#0A0A0A" stroke-width="1.6"/><ellipse cx="496.2" cy="170.6" rx="2" ry="2.6" fill="#0A0A0A"/><ellipse cx="512" cy="170" rx="5.2" ry="6.6" fill="#fff" stroke="#0A0A0A" stroke-width="1.6"/><ellipse cx="510.2" cy="170.6" rx="2" ry="2.6" fill="#0A0A0A"/></g></g></g>
-        </g>
-      </svg>
+      <div class="case" data-lid="shut" role="img" aria-label="A metal briefcase with warm gold light inside it">
+        <img class="c-shut" src="/case-closed.webp" width="1336" height="360" alt="">
+        <img class="c-ajar" src="/case-ajar.webp" width="1336" height="360" alt="">
+        <img class="c-open" src="/case-open.webp" width="1336" height="835" alt="">
+      </div>
       <h2>Will the rumor come true?</h2>
       <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
         <button type="button" class="go-long" id="guest-long">I want to believe ↗<small>long</small></button>
@@ -254,37 +219,11 @@ section.deal .go-short{background:transparent;color:var(--paper);border:1.5px so
     </section>
     <section id="trade" class="deal" aria-labelledby="h-trade" hidden>
       <div class="case-flood"></div>
-      <svg class="case" data-lid="shut" viewBox="0 0 640 320" role="img" aria-label="A metal briefcase with warm light inside it">
-        <defs>
-          <linearGradient id="case2-metal" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F4F2EF"/><stop offset=".45" stop-color="#CFCBC6"/><stop offset="1" stop-color="#A9A49E"/></linearGradient>
-          <linearGradient id="case2-metal2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#DEDAD5"/><stop offset="1" stop-color="#8F8A84"/></linearGradient>
-          <radialGradient id="case2-glow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#FFE9A8"/><stop offset=".35" stop-color="#FFC247" stop-opacity=".85"/><stop offset="1" stop-color="#FFB020" stop-opacity="0"/></radialGradient>
-          <linearGradient id="case2-mouth" x1="0" x2="1"><stop offset="0" stop-color="#FFB020"/><stop offset=".5" stop-color="#FFFBE8"/><stop offset="1" stop-color="#FFB020"/></linearGradient>
-          <filter id="case2-soft" x="-20%" y="-60%" width="140%" height="220%"><feGaussianBlur stdDeviation="7"/></filter>
-        </defs>
-        <ellipse cx="320" cy="292" rx="270" ry="14" fill="#0A0A0A" opacity=".13" filter="url(#case2-soft)"/>
-        <g class="case-rays"><g class="case-rays-in">
-          <ellipse cx="320" cy="150" rx="320" ry="150" fill="url(#case2-glow)"/>
-          <g fill="#FFC247" opacity=".8" filter="url(#case2-soft)"><polygon points="320,156 246,0 292,0"/><polygon points="320,156 348,0 394,0"/><polygon points="210,156 70,0 128,0"/><polygon points="430,156 512,0 570,0"/><polygon points="110,156 0,84 0,44"/><polygon points="530,156 640,44 640,84"/></g>
-        </g></g>
-        <g class="case-mouth"><rect x="50" y="56" width="540" height="104" rx="6" fill="url(#case2-mouth)"/><rect x="66" y="56" width="7" height="104" fill="#0A0A0A" opacity=".55"/><rect x="567" y="56" width="7" height="104" fill="#0A0A0A" opacity=".55"/></g>
-        <g class="case-base">
-          <rect x="40" y="156" width="560" height="120" rx="16" fill="url(#case2-metal2)" stroke="#0A0A0A" stroke-width="4"/>
-          <g stroke="#0A0A0A" stroke-opacity=".16" stroke-width="2"><line x1="56" x2="584" y1="172" y2="172"/><line x1="56" x2="584" y1="183" y2="183"/><line x1="56" x2="584" y1="194" y2="194"/><line x1="56" x2="584" y1="205" y2="205"/><line x1="56" x2="584" y1="216" y2="216"/><line x1="56" x2="584" y1="227" y2="227"/><line x1="56" x2="584" y1="238" y2="238"/><line x1="56" x2="584" y1="249" y2="249"/><line x1="56" x2="584" y1="260" y2="260"/></g>
-          <rect x="121" y="159" width="28" height="11" rx="3" fill="#8F8A84" stroke="#0A0A0A" stroke-width="2.5"/><rect x="491" y="159" width="28" height="11" rx="3" fill="#8F8A84" stroke="#0A0A0A" stroke-width="2.5"/>
-          <rect x="246" y="160" width="26" height="18" rx="4" fill="#B9B5B0" stroke="#0A0A0A" stroke-width="3"/><rect x="368" y="160" width="26" height="18" rx="4" fill="#B9B5B0" stroke="#0A0A0A" stroke-width="3"/>
-          <path d="M259 176v30a16 16 0 0 0 16 16h90a16 16 0 0 0 16-16v-30" fill="none" stroke="#0A0A0A" stroke-width="18" stroke-linecap="round"/>
-          <path d="M259 176v30a16 16 0 0 0 16 16h90a16 16 0 0 0 16-16v-30" fill="none" stroke="#DAD6D1" stroke-width="10" stroke-linecap="round"/>
-        </g>
-        <ellipse class="case-light" cx="320" cy="156" rx="300" ry="34" fill="url(#case2-glow)"/>
-        <rect class="case-seam" x="52" y="151" width="536" height="9" rx="4" fill="#FFD262"/>
-        <g class="case-lid">
-          <rect x="40" y="58" width="560" height="98" rx="16" fill="url(#case2-metal)" stroke="#0A0A0A" stroke-width="4"/>
-          <g stroke="#0A0A0A" stroke-opacity=".13" stroke-width="2"><line x1="56" x2="584" y1="74" y2="74"/><line x1="56" x2="584" y1="85" y2="85"/><line x1="56" x2="584" y1="96" y2="96"/><line x1="56" x2="584" y1="107" y2="107"/><line x1="56" x2="584" y1="118" y2="118"/><line x1="56" x2="584" y1="129" y2="129"/><line x1="56" x2="584" y1="140" y2="140"/></g>
-          <rect x="56" y="66" width="528" height="10" rx="5" fill="#fff" opacity=".55"/>
-          <g class="case-clasps"><g><rect x="112" y="118" width="46" height="30" rx="5" fill="#B9B5B0" stroke="#0A0A0A" stroke-width="3"/><g class="clasp-tongue"><rect x="115" y="146" width="40" height="44" rx="6" fill="#E9E6E2" stroke="#0A0A0A" stroke-width="3"/><ellipse cx="128" cy="170" rx="5.2" ry="6.6" fill="#fff" stroke="#0A0A0A" stroke-width="1.6"/><ellipse cx="126.2" cy="170.6" rx="2" ry="2.6" fill="#0A0A0A"/><ellipse cx="142" cy="170" rx="5.2" ry="6.6" fill="#fff" stroke="#0A0A0A" stroke-width="1.6"/><ellipse cx="140.2" cy="170.6" rx="2" ry="2.6" fill="#0A0A0A"/></g></g><g><rect x="482" y="118" width="46" height="30" rx="5" fill="#B9B5B0" stroke="#0A0A0A" stroke-width="3"/><g class="clasp-tongue"><rect x="485" y="146" width="40" height="44" rx="6" fill="#E9E6E2" stroke="#0A0A0A" stroke-width="3"/><ellipse cx="498" cy="170" rx="5.2" ry="6.6" fill="#fff" stroke="#0A0A0A" stroke-width="1.6"/><ellipse cx="496.2" cy="170.6" rx="2" ry="2.6" fill="#0A0A0A"/><ellipse cx="512" cy="170" rx="5.2" ry="6.6" fill="#fff" stroke="#0A0A0A" stroke-width="1.6"/><ellipse cx="510.2" cy="170.6" rx="2" ry="2.6" fill="#0A0A0A"/></g></g></g>
-        </g>
-      </svg>
+      <div class="case" data-lid="shut" role="img" aria-label="A metal briefcase with warm gold light inside it">
+        <img class="c-shut" src="/case-closed.webp" width="1336" height="360" alt="">
+        <img class="c-ajar" src="/case-ajar.webp" width="1336" height="360" alt="">
+        <img class="c-open" src="/case-open.webp" width="1336" height="835" alt="">
+      </div>
       <h2 id="h-trade">Will the rumor come true?</h2>
       <div id="seat" class="box" hidden></div>
       <div id="ticket" style="display:flex;flex-direction:column;gap:10px">
@@ -677,7 +616,7 @@ let callSeen = "", caseWas = null, caseLit = null, caseUntil = 0, caseLook = "id
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 function caseShow() {
   const lid = caseLook === "real" ? "open" : caseLook === "open" ? "ajar" : casePeeking ? "peek" : "shut";
-  for (const c of document.querySelectorAll("svg.case")) if (c.dataset.lid !== lid) c.dataset.lid = lid;
+  for (const c of document.querySelectorAll(".case[data-lid]")) if (c.dataset.lid !== lid) c.dataset.lid = lid;
 }
 function casePeek() {
   if (calm() || casePeeking) return;

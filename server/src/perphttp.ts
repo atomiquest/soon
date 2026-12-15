@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import type { PerpGame, Result } from "./perpgame.ts";
 
 const page = () => readFileSync(new URL("../public/perp.html", import.meta.url));
+const picture = readFileSync(new URL("../public/vagueboy.webp", import.meta.url));
 
 const readJson = (req: IncomingMessage): Promise<Record<string, unknown>> =>
   new Promise((resolve, reject) => {
@@ -46,6 +47,10 @@ export function serve(game: PerpGame, clock: () => number, adminKey?: string): S
       const route = `${req.method} ${url.pathname}`;
       const isAdmin = adminKey !== undefined && adminKey !== "" && token === adminKey;
 
+      if (route === "GET /vagueboy.webp") {
+        res.writeHead(200, { "content-type": "image/webp", "cache-control": "public, max-age=86400" });
+        return res.end(picture);
+      }
       if (route === "GET /" || route === "GET /index.html") {
         res.writeHead(200, {
           "content-type": "text/html; charset=utf-8",

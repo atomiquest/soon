@@ -93,6 +93,29 @@ against the house; 200,000 markets per row.
 
 What the simulation does not show: real players, a real hit rate, or how good a moderator's rulings are.
 
+### The same check on the real engine (`npm run bots` in `server/`)
+
+The table above came from a script written before any Lean. The same bots run through the `soon-perp` binary
+(1,600 markets a row, 1,000 put in per market, same made-up world) give, as an average result per market:
+
+| Opens at | Long 1x | Long 2x | Long 3x | Short |
+|---|---|---|---|---|
+| 8 | +80% | +64% | +67% | −7.5% |
+| **15** | **+0.9%** | **−4.3%** | **+0.3%** | **−0.7%** |
+| 30 | −49% | −46% | −37% | +20% |
+
+At the true hit rate nothing lazy pays. The first run of this found something the script could not: a 3x long
+made 9% on average. Liquidation handed the position to the house at the mark, which paid the liquidated seat
+the top price for every unit, more than any sale along the line gets. Liquidation now sells the position back
+along the line like any other sale (`liquidateG`), and the 9% is gone.
+
+Still open, found the same way: equity is measured at the mark, which is the price of the last unit, not what
+the whole position would fetch. For an ordinary position the gap is a few percent of its notional, well inside
+the maintenance margin. A position large enough to move the index by half its level could be liquidated into a
+loss the seat cannot pay; the house absorbs it. The seat loses its whole margin first, so it is not a way to
+profit, but it is a loss the house should not take. A size limit per seat, or margin measured on what a sale
+would fetch, would close it.
+
 ## Weak points, stated plainly
 
 - **The ruling is a person's judgment.** In the curated game it is the moderator's. The bond-and-dispute plan

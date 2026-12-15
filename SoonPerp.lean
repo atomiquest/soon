@@ -85,19 +85,19 @@ def seatJson (g : Game) (p k : Nat) : Json :=
 def synced (g : Game) (now k : Nat) : Game := (syncG g now k).getD g
 
 /-- Liquidate every long seat of table `k` that is under maintenance margin. Returns the players liquidated. -/
-def sweep (g : Game) (k : Nat) : Game × List Nat :=
+def sweep (g : Game) (now k : Nat) : Game × List Nat :=
   match g.tables[k]? with
   | none => (g, [])
   | some t =>
     (List.range t.seats.length).foldl (fun (g, done) j =>
-      match liquidateG g k (j + 1) with
+      match liquidateG g now k (j + 1) with
       | some g' => (g', done ++ [t.seats[j]?.getD 0])
       | none => (g, done)) (g, [])
 
 /-- One market's part of a tick: sync, liquidate, and settle if it has faded. -/
 def tickOne (g : Game) (now k : Nat) : Game × Json :=
   let g1 := synced g now k
-  let (g2, liq) := sweep g1 k
+  let (g2, liq) := sweep g1 now k
   let (g3, faded) := match fadeG g2 k with
     | some g' => (g', true)
     | none => (g2, false)

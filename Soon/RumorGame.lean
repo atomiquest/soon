@@ -17,7 +17,8 @@ every account, paying out).
   engine marks every position at the market's **mark**; the difference between what the new units are worth
   at the mark and what was paid is the trade's profit or loss, and it is the house's loss or profit.
 - **A long** may use up to 3x: its equity must cover a third of its notional when it is opened, checked at
-  the lower of the mark and the price. It is liquidated at the mark when equity falls under a sixth.
+  the lower of the mark and the price. When its equity at the mark falls under a sixth it is liquidated: its
+  position is sold back to the house along the line, like any sale.
 - **A short** must be `Rumor.covered`: worth at least zero even if the index goes to 100.
 - A trade that only reduces a position is always allowed.
 - When a post is **ruled real**, everything settles at 100. When a market has **faded**, everything settles
@@ -218,9 +219,14 @@ def tradeG (g : Game) (now p k : Nat) (size : Int) : Option Game :=
         else none
 
 /-- Liquidate a long seat (engine account `i`, never the LP) that is under maintenance margin at the mark:
-the house takes over the position, then the loss is paid from the seat's capital and any rest is written
-off. A short is never liquidated: it posted the whole jump when it opened. -/
-def liquidateG (g : Game) (k i : Nat) : Option Game :=
+its whole position is sold back to the house **along the line**, for what `Rumor.pay` gives for that sale,
+exactly as if the player had sold it; then any loss is paid from the seat's capital and any rest is written
+off. A short is never liquidated: it posted the whole jump when it opened.
+
+Selling along the line matters. Handing the position to the house at the mark would pay the seat the top
+price for every unit, which is more than any sale could get, and a player could collect that difference by
+being liquidated on purpose. -/
+def liquidateG (g : Game) (now k i : Nat) : Option Game :=
   match g.tables[k]? with
   | none => none
   | some t =>
@@ -229,8 +235,9 @@ def liquidateG (g : Game) (k i : Nat) : Option Game :=
     | some a =>
       let o := t.market.mark
       if Live t ∧ i ≠ 0 ∧ 0 < a.pos ∧ marginOk o maintBps (settle o a) = false then
-        ((takeOver t.engine i 0 o).bind (closeAt · i o)).map (fun e =>
-          { g with tables := g.tables.set k { t with engine := e } })
+        ((tradeCost t.engine i 0 (-a.pos)
+            (Rumor.pay t.market.curve (now - t.market.openedAt) (net t) (-a.pos)) o).bind (closeAt · i o)).map
+          (fun e => { g with tables := g.tables.set k { t with engine := e } })
       else none
 
 /-- Settle a table at index `o`: close every position there, pay every player what their account is worth,
@@ -453,7 +460,7 @@ theorem tradeG_conserved {g g' : Game} {now p k : Nat} {size : Int} (h : tradeG 
               · cases h
         · cases h
 
-theorem liquidateG_conserved {g g' : Game} {k i : Nat} (h : liquidateG g k i = some g')
+theorem liquidateG_conserved {g g' : Game} {now k i : Nat} (h : liquidateG g now k i = some g')
     (hc : Conserved g) : Conserved g' := by
   unfold liquidateG at h; split at h
   · cases h
@@ -462,7 +469,7 @@ theorem liquidateG_conserved {g g' : Game} {k i : Nat} (h : liquidateG g k i = s
     · simp only at h; split at h
       · obtain ⟨e, hd, rfl⟩ := Option.map_eq_some_iff.mp h
         obtain ⟨e1, h1, h2⟩ := Option.bind_eq_some_iff.mp hd
-        exact set_same_vault ht (by rw [closeAt_vault h2, takeOver_vault h1]) hc
+        exact set_same_vault ht (by rw [closeAt_vault h2, tradeCost_vault h1]) hc
       · cases h
 
 theorem settleTable_conserved {g g' : Game} {k o : Nat} (h : settleTable g k o = some g')

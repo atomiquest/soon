@@ -67,6 +67,31 @@ a{color:var(--signal)}
 .tag.real{background:var(--long);color:var(--ink);border-color:var(--long)}
 .quote{background:var(--well);border:1px solid #1F2125;border-radius:12px;padding:10px 12px;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere}
 .box{border:1px solid var(--line2);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px}
+/* Three drawings of our own: a briefcase with light in it, a fortune ball, a saucer. All still under prefers-reduced-motion. */
+#m-call{flex-direction:row;align-items:flex-start;gap:12px;position:relative;overflow:hidden;transition:border-color .6s}
+#m-call-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px;position:relative}
+#case{flex:none;width:64px;height:56px;position:relative;z-index:1}
+#case .lid{transform-origin:8px 30px;transform:rotate(-7deg);transition:transform .6s ease}
+#case .light{opacity:.75;transition:opacity .6s ease}
+#case .pulse{transform-origin:34px 30px;animation:case-pulse 2.8s ease-in-out infinite}
+#m-call[data-case=open]{border-color:#8A6A1F}
+#m-call[data-case=open] .lid{transform:rotate(-22deg)}
+#m-call[data-case=real] .lid{transform:rotate(-30deg)}
+#m-call[data-case=open] .light,#m-call[data-case=real] .light{opacity:1}
+#case-flood{position:absolute;inset:0;pointer-events:none;opacity:0;background:radial-gradient(circle at 44px 40px,#FFF6C8 0,#FFC83D 60%,#E89A1F 100%)}
+#m-call[data-case=real] #case-flood{animation:case-flood 2.6s ease-out forwards}
+@keyframes case-pulse{0%,100%{opacity:.65;transform:scale(.92)}50%{opacity:1;transform:scale(1.06)}}
+@keyframes case-flood{0%{opacity:0}25%{opacity:1}60%{opacity:1}100%{opacity:0}}
+#ball{flex:none;width:64px;height:64px;display:block}
+#ball.shake{animation:ball-shake .5s ease-in-out}
+.fade{animation:fade-in .7s ease-out}
+@keyframes ball-shake{0%,100%{transform:none}15%{transform:translateX(-5px) rotate(-9deg)}35%{transform:translateX(5px) rotate(8deg)}55%{transform:translateX(-4px) rotate(-6deg)}75%{transform:translateX(3px) rotate(4deg)}}
+@keyframes fade-in{0%{opacity:0}40%{opacity:0}100%{opacity:1}}
+.go-long{position:relative}
+.saucer{position:absolute;top:-17px;right:4px;width:36px;height:20px;pointer-events:none;animation:saucer 3.2s ease-in-out infinite}
+@keyframes saucer{0%,100%{transform:translateY(0) rotate(-4deg)}50%{transform:translateY(-4px) rotate(3deg)}}
+.out-there{margin:0;font:400 12px 'JetBrains Mono',ui-monospace,monospace;letter-spacing:.04em;color:var(--mute);text-align:center}
+@media (prefers-reduced-motion:reduce){#case .lid,#case .light,#case .pulse,#m-call,#case-flood,#ball,.fade,.saucer{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
@@ -115,11 +140,25 @@ a{color:var(--signal)}
 
   <div class="mid">
     <section id="market" aria-live="polite">
-      <div class="bar" style="justify-content:space-between">
-        <div class="bar" style="gap:10px"><span id="m-eyes" aria-hidden="true" style="display:flex;gap:4px"></span><h2 id="m-title">Pick a rumor</h2></div>
-        <span class="tag" id="m-tag" hidden></span>
+      <div style="display:flex;align-items:center;gap:12px">
+        <svg id="ball" viewBox="0 0 64 64" aria-hidden="true" hidden>
+          <defs>
+            <radialGradient id="ball-g" cx="34%" cy="26%" r="80%"><stop offset="0" stop-color="#5A5E68"/><stop offset=".35" stop-color="#1B1D22"/><stop offset="1" stop-color="#000"/></radialGradient>
+            <radialGradient id="ball-w" cx="50%" cy="40%" r="70%"><stop offset="0" stop-color="#3147B8"/><stop offset="1" stop-color="#101A52"/></radialGradient>
+          </defs>
+          <circle cx="32" cy="32" r="30" fill="url(#ball-g)" stroke="#4A4D55" stroke-width="1.5"/>
+          <circle cx="32" cy="35" r="17" fill="url(#ball-w)" stroke="#05060A" stroke-width="2"/>
+          <text id="ball-mark" x="32" y="39" text-anchor="middle" fill="#EDEDEA" font-size="11" font-weight="700" font-family="JetBrains Mono,ui-monospace,monospace"></text>
+          <ellipse cx="21" cy="12" rx="10" ry="4.5" fill="#fff" opacity=".22" transform="rotate(-28 21 12)"/>
+        </svg>
+        <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px">
+          <div class="bar" style="justify-content:space-between">
+            <div class="bar" style="gap:10px"><span id="m-eyes" aria-hidden="true" style="display:flex;gap:4px"></span><h2 id="m-title">Pick a rumor</h2></div>
+            <span class="tag" id="m-tag" hidden></span>
+          </div>
+          <div id="m-mood" class="mono" style="font-size:14px;letter-spacing:.04em;color:var(--signal)"></div>
+        </div>
       </div>
-      <div id="m-mood" class="mono" style="font-size:14px;letter-spacing:.04em;color:var(--signal)"></div>
       <div class="quote" id="m-text" hidden></div>
       <div id="m-terms" hidden>
         <div><b>Real if:</b> <span id="m-realif"></span></div>
@@ -129,9 +168,10 @@ a{color:var(--signal)}
 
     <section id="guest" aria-label="Trade" hidden>
       <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
-        <button type="button" class="go-long" id="guest-long">I WANT TO BELIEVE 👀 (long)</button>
+        <button type="button" class="go-long" id="guest-long">I WANT TO BELIEVE 👀 (long)<svg class="saucer" viewBox="0 0 36 20" aria-hidden="true"><path d="M11 10a7 7 0 0 1 14 0z" fill="#E8FF5A" stroke="#0B0C0E" stroke-width="1.5"/><ellipse cx="18" cy="12" rx="16" ry="5" fill="#EDEDEA" stroke="#0B0C0E" stroke-width="1.5"/><circle cx="9" cy="12.5" r="1.3" fill="#0B0C0E"/><circle cx="18" cy="13.5" r="1.3" fill="#0B0C0E"/><circle cx="27" cy="12.5" r="1.3" fill="#0B0C0E"/></svg></button>
         <button type="button" class="go-short" id="guest-short">NOTHING BURGER (short)</button>
       </div>
+      <p class="out-there">The truth is out there. Probably.</p>
       <p class="note" style="margin:0">Enter a name at the top to trade. You start with 10,000 play money.</p>
     </section>
     <section id="trade" aria-labelledby="h-trade" hidden>
@@ -145,14 +185,25 @@ a{color:var(--signal)}
           <div class="levs" id="levs" role="group" aria-label="Leverage"></div>
         </div>
         <div class="two">
-          <button class="go-long" id="btn-long">I WANT TO BELIEVE 👀 (long)</button>
+          <button class="go-long" id="btn-long">I WANT TO BELIEVE 👀 (long)<svg class="saucer" viewBox="0 0 36 20" aria-hidden="true"><path d="M11 10a7 7 0 0 1 14 0z" fill="#E8FF5A" stroke="#0B0C0E" stroke-width="1.5"/><ellipse cx="18" cy="12" rx="16" ry="5" fill="#EDEDEA" stroke="#0B0C0E" stroke-width="1.5"/><circle cx="9" cy="12.5" r="1.3" fill="#0B0C0E"/><circle cx="18" cy="13.5" r="1.3" fill="#0B0C0E"/><circle cx="27" cy="12.5" r="1.3" fill="#0B0C0E"/></svg></button>
           <button class="go-short" id="btn-short">NOTHING BURGER (short)</button>
         </div>
+        <p class="out-there">The truth is out there. Probably.</p>
         <p class="note" id="preview"></p>
       </div>
     </section>
     <section id="m-more" aria-label="The briefcase, numbers and chart" hidden>
-      <div class="box" id="m-call" hidden></div>
+      <div class="box" id="m-call" data-case="idle" hidden>
+        <div id="case-flood"></div>
+        <svg id="case" viewBox="0 0 64 56" aria-hidden="true">
+          <defs><radialGradient id="case-g"><stop offset="0" stop-color="#FFF6C8"/><stop offset=".4" stop-color="#FFC83D" stop-opacity=".85"/><stop offset="1" stop-color="#FFC83D" stop-opacity="0"/></radialGradient></defs>
+          <g class="light"><ellipse class="pulse" cx="34" cy="30" rx="30" ry="26" fill="url(#case-g)"/></g>
+          <g class="lid"><path d="M26 22v-4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v4" fill="none" stroke="#B07A45" stroke-width="2.5"/><rect x="8" y="22" width="48" height="8" rx="2" fill="#4A3220" stroke="#B07A45" stroke-width="1.5"/></g>
+          <rect x="8" y="30" width="48" height="20" rx="3" fill="#4A3220" stroke="#B07A45" stroke-width="1.5"/>
+          <rect x="17" y="30" width="5" height="5" rx="1" fill="#E0B050"/><rect x="42" y="30" width="5" height="5" rx="1" fill="#E0B050"/>
+        </svg>
+        <div id="m-call-body"></div>
+      </div>
       <div class="stats" id="m-stats" hidden>
         <div class="stat"><b id="m-price"></b><span>SOON index (0 to 100)</span></div>
         <div class="stat"><b id="m-mark"></b><span>Mark (for liquidations)</span></div>
@@ -308,6 +359,22 @@ const mood = (m) => {
 // The mood in the voice of a fortune-telling ball, then what it means in plain words.
 const moodText = (m) => m.outcome === "real" ? "IT IS CERTAIN · it was real" : !m.open ? (m.outcome === "removed" ? "REMOVED" : "MY SOURCES SAY NO · nothing burger") : mood(m) === "wide" ? "SIGNS POINT TO YES · people are buying" : "REPLY HAZY · bleeding";
 const outcomeText = { real: "IT WAS REAL", faded: "NOTHING BURGER", removed: "REMOVED" };
+// The fortune ball: a short mark in its window (the whole answer does not fit at this size) and the answer next
+// to it. It is only touched when the answer changes, and it shakes only when the shown market's own mood changes.
+const ballMark = (m) => m.outcome === "real" ? "SURE" : !m.open ? (m.outcome === "removed" ? "" : "NO") : mood(m) === "wide" ? "YES" : "HAZY";
+let moodSeen = null;
+function setMood(m) {
+  const text = m ? moodText(m) : "", was = moodSeen;
+  moodSeen = m ? [m.k, text] : null;
+  $("ball").toggleAttribute("hidden", !m);
+  if (was && m && was[0] === m.k && was[1] === text) return;
+  $("m-mood").textContent = text; $("ball-mark").textContent = m ? ballMark(m) : "";
+  if (!(was && m && was[0] === m.k)) return;
+  for (const [n, c] of [[$("ball"), "shake"], [$("ball-mark"), "fade"], [$("m-mood"), "fade"]]) {
+    n.classList.remove(c); void n.getBoundingClientRect(); n.classList.add(c);
+    n.addEventListener("animationend", () => n.classList.remove(c), { once: true });
+  }
+}
 
 function pick(m) { picked = m.k; if (location.hash !== "#admin") history.replaceState(null, "", "#m=" + m.ticker); render(); refreshPreview(); }
 function toast(text) { $("toast").textContent = text; clearTimeout(toast.t); toast.t = setTimeout(() => ($("toast").textContent = ""), 5000); }
@@ -396,8 +463,8 @@ function render() {
   for (const id of ["m-terms", "m-stats", "chart"]) $(id).toggleAttribute("hidden", !m); // the chart is SVG: it has no .hidden property
   $("trade").hidden = !m || !s.me;
   $("guest").hidden = !m || !m.open || !!s.me;
-  $("m-eyes").innerHTML = m ? eyes(mood(m), 30) : ""; $("m-mood").textContent = m ? moodText(m) : "";
-  if (!m) { $("m-call").hidden = true; callSeen = ""; $("m-title").textContent = "Pick a rumor"; $("m-text").hidden = true; $("m-tag").hidden = true; renderAdmin(); return; }
+  $("m-eyes").innerHTML = m ? eyes(mood(m), 30) : ""; setMood(m);
+  if (!m) { $("m-call").hidden = true; callSeen = ""; caseWas = null; $("m-title").textContent = "Pick a rumor"; $("m-text").hidden = true; $("m-tag").hidden = true; renderAdmin(); return; }
   $("m-title").textContent = `$SOON-${m.ticker}`;
   $("m-tag").hidden = m.open;
   $("m-tag").textContent = outcomeText[m.outcome] ?? "";
@@ -478,16 +545,22 @@ async function go(side) {
 }
 
 // ---- calling a post real, and disputing a call: bonds are the engine's, this only shows them ----
-let callSeen = "";
+// The briefcase: lid ajar and a little light (idle), wider and brighter while a call is open. If the market
+// shown is ruled real while you watch, the box stays for a moment and the light fills it; then it goes, as before.
+let callSeen = "", caseWas = null, caseLit = null, caseUntil = 0;
 function renderCall(m) {
-  const box = $("m-call"), c = m.call, me = !!state.me;
+  const wrap = $("m-call"), box = $("m-call-body"), c = m.call, me = !!state.me;
   const left = c?.expires_at == null ? null : c.expires_at - state.now;
   const sig = JSON.stringify([m.k, m.open, me, c && [c.by, c.disputed_by, c.mine, left > 0]]);
-  box.hidden = !m.open;
+  if (caseWas === m.k && m.outcome === "real" && !matchMedia("(prefers-reduced-motion: reduce)").matches) { caseLit = m.k; caseUntil = Date.now() + 2600; setTimeout(render, 2650); }
+  caseWas = m.open ? m.k : null;
+  const lit = caseLit === m.k && Date.now() < caseUntil, look = lit ? "real" : c ? "open" : "idle";
+  wrap.hidden = !m.open && !lit;
+  if (wrap.dataset.case !== look) wrap.dataset.case = look;
   if (c && !c.disputed_by) { const t = box.querySelector("[data-left]"); if (t && left > 0) t.textContent = span(left); }
   if (sig === callSeen) return;
   callSeen = sig;
-  if (box.hidden) return box.replaceChildren();
+  if (!m.open) return box.replaceChildren();
   const bond = usd(state.bond), proof = (href, label) => el("a", { href, target: "_blank", rel: "noopener noreferrer" }, label);
   if (!c && !me) return box.replaceChildren(el("b", {}, "What's in the briefcase?"), el("div", { class: "note" }, "Nobody knows until someone opens it. Enter a name at the top, and if it turned out real, open it with the proof."));
   if (!c) {

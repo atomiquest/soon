@@ -257,3 +257,12 @@ test("the moderator gives a player a new sign-in; the old one stops working, and
   assert.equal(reopened.playerOf(again.token), first.player);
   assert.equal(reopened.playerOf(first.token), undefined);
 });
+
+test("the moderator may list a post up to 30 days old; players only up to a week", async (t) => {
+  const game = await open();
+  t.after(() => game.stop());
+  const terms = { realIf: "the thing it hints at is announced", half: 86400 };
+  assert.match((await game.addByModerator({ link: link(31 * 86400, 7), ...terms }, 30) as any).error, /more than 30 days old/);
+  const old12 = (await game.addByModerator({ link: link(12 * 86400, 8), ...terms }, 30)) as any;
+  assert.equal(old12.ok, true, old12.error);
+});

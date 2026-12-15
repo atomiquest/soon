@@ -16,5 +16,11 @@
     "text": "…something may happen sooner than most had realized. unfortunately confidential.",
     "real_if": "Mert posts on X that the something from this post happened, or says what it was, before 31 December 2026. Only his own post counts.",
     "half": 259200
+  },
+  {
+    "link": "https://x.com/eastdakota/status/2128329678633287903",
+    "text": "Yes, we were briefed on something. Yes, it's a big deal.",
+    "real_if": "Cloudflare or a US agency (NIST, CISA, NSA) publicly says what the something was, a real break of or attack on today's encryption, before 31 January 2027. \"Trust us\" does not count.",
+    "half": 604800
   }
 ]

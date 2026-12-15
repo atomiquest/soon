@@ -1,0 +1,95 @@
+// The HTTP API the SOON index web app talks to. JSON in, JSON out. Sign-in is a stub: a name gets a token.
+import { createServer } from "node:http";
+import type { IncomingMessage, Server } from "node:http";
+import { readFileSync } from "node:fs";
+import type { PerpGame, Result } from "./perpgame.ts";
+
+const page = () => readFileSync(new URL("../public/perp.html", import.meta.url));
+
+const readJson = (req: IncomingMessage): Promise<Record<string, unknown>> =>
+  new Promise((resolve, reject) => {
+    let body = "";
+    req.on("data", (chunk) => {
+      body += chunk;
+      if (body.length > 10_000) reject(new Error("too large"));
+    });
+    req.on("end", () => {
+      try {
+        const parsed = body ? (JSON.parse(body) as unknown) : {};
+        resolve(typeof parsed === "object" && parsed !== null && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : {});
+      } catch {
+        reject(new Error("bad json"));
+      }
+    });
+  });
+
+const whole = (v: unknown, allowNegative = false): number | undefined =>
+  typeof v === "number" && Number.isSafeInteger(v) && (allowNegative || v >= 0) ? v : undefined;
+const text = (v: unknown): string => (typeof v === "string" ? v : "");
+
+export function serve(game: PerpGame, clock: () => number, adminKey?: string): Server {
+  return createServer(async (req, res) => {
+    const send = (status: number, body: unknown) => {
+      res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" });
+      res.end(JSON.stringify(body));
+    };
+    const done = (r: Result) => send(r.ok ? 200 : 400, r);
+    try {
+      const url = new URL(req.url ?? "/", "http://localhost");
+      const token = req.headers.authorization?.replace(/^Bearer /, "");
+      const player = game.playerOf(token);
+      const route = `${req.method} ${url.pathname}`;
+      const isAdmin = adminKey !== undefined && adminKey !== "" && token === adminKey;
+
+      if (route === "GET /" || route === "GET /index.html") {
+        res.writeHead(200, {
+          "content-type": "text/html; charset=utf-8",
+          "cache-control": "no-store",
+          "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self' 'unsafe-inline'; img-src 'self' data:",
+        });
+        return res.end(page());
+      }
+      if (route === "GET /api/state") return send(200, await game.view(clock(), player));
+      if (route === "POST /api/signup") return done(await game.signup(text((await readJson(req)).name)));
+
+      if (url.pathname.startsWith("/api/admin/")) {
+        if (!isAdmin) return send(403, { ok: false, error: "Admins only." });
+        if (route === "GET /api/admin/queue") return send(200, game.queue(clock()));
+        if (req.method !== "POST") return send(404, { ok: false, error: "Not found." });
+        const b = await readJson(req);
+        const terms = { realIf: text(b.real_if), half: Number(b.half), opening: b.opening === undefined || b.opening === null || b.opening === "" ? undefined : Number(b.opening) };
+        if (route === "POST /api/admin/post") return done(await game.addByModerator({ link: text(b.link), text: text(b.text), ...terms }, clock()));
+        if (route === "POST /api/admin/reset") return done(await game.reset(clock()));
+        if (route === "POST /api/admin/block") return done(await game.block(text(b.author)));
+        const id = whole(b.id), market = whole(b.market);
+        if (route === "POST /api/admin/approve") return id === undefined ? send(400, { ok: false, error: "Which post?" }) : done(await game.approve(id, terms, clock()));
+        if (route === "POST /api/admin/reject") return id === undefined ? send(400, { ok: false, error: "Which post?" }) : done(await game.reject(id, clock()));
+        if (market === undefined) return send(400, { ok: false, error: "Which market?" });
+        if (route === "POST /api/admin/rule") return done(await game.rule(market, text(b.evidence), clock()));
+        if (route === "POST /api/admin/remove") return done(await game.remove(market, clock()));
+        return send(404, { ok: false, error: "Not found." });
+      }
+
+      if (req.method !== "POST") return send(404, { ok: false, error: "Not found." });
+      if (player === undefined) return send(401, { ok: false, error: "Sign up first." });
+      const body = await readJson(req);
+      if (route === "POST /api/post") return done(await game.submit(player, { link: text(body.link), text: text(body.text), bigAccount: body.big === true }, clock()));
+      const market = whole(body.market);
+      if (market === undefined) return send(400, { ok: false, error: "Which market?" });
+      if (route === "POST /api/fund" || route === "POST /api/defund") {
+        const amount = whole(body.amount);
+        if (amount === undefined || amount === 0) return send(400, { ok: false, error: "Amount must be a positive whole number of millionths." });
+        return done(await (route.endsWith("/fund") ? game.fund(player, market, amount, clock()) : game.defund(player, market, amount, clock())));
+      }
+      if (route === "POST /api/cashout") return done(await game.cashOut(player, market, clock()));
+      if (route === "POST /api/trade" || route === "POST /api/quote") {
+        const size = whole(body.size, true);
+        if (size === undefined || size === 0) return send(400, { ok: false, error: "Size must be a nonzero whole number of millionths." });
+        return done(await (route.endsWith("/trade") ? game.trade(player, market, size, clock()) : game.quote(market, size, clock(), player, whole(body.amount) ?? 0)));
+      }
+      return send(404, { ok: false, error: "Not found." });
+    } catch (e) {
+      send(500, { ok: false, error: e instanceof Error ? e.message : "Server error." });
+    }
+  });
+}

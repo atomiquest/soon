@@ -1,10 +1,34 @@
 # S👀N
 
-Trade it before it's real. A perp market on rumors: the price of a market is how loud X is about one vague post.
+Trade it before it's real. A perp market on rumors: each market is one vague post, and its price, the SOON index,
+is the crowd's odds that what the post hints at turns out real.
 
 Written in Lean 4. Status: **v0, research code. Not audited. Do not use with real funds.**
 
-## What is here
+## The game now: the SOON index (since 15 Dec 2026)
+
+The design, the research behind it and its weak points are in [docs/soon-perp.md](docs/soon-perp.md). In short:
+no outside price; the index bleeds by half every half-life (that is the funding); a moderator's ruling of
+"real" settles everything at 100; a rumor nobody feeds starves and closes near zero; longs take up to 3x and
+are liquidated at a slow-moving mark; shorts lock up the whole jump to 100.
+
+| File | What it is | Checked how |
+|---|---|---|
+| `Soon/Rumor.lean` | The rules of one market: the bleed, the house's price line, the exact cost of a trade (rounded against the player), the fee, the mark, the three states (live, real, faded). Definitions only. | The design's numbers are evaluated by Lean in `example`s |
+| `Soon/RumorProofs.lean` | Theorems about those rules (issue 57, in progress): the bleed never increases; the area adds up; splitting a trade never makes it cheaper; the price stays under 100, falls with time and rises with buying; a round trip never returns more than was paid. | 27 theorems so far, checked by Lean |
+| `Soon/RumorGame.lean` | The whole game: wallets, one engine per market, trades along the line, the margin rule, liquidation, ruling, fading, seasons. | 20 theorems: every operation keeps `Conserved`; a trade keeps the engine's balance sheet exact at the mark |
+| `SoonPerp.lean` | The `soon-perp` binary ([docs/perp-protocol.md](docs/perp-protocol.md)). | `scripts/perp-test.sh`: a 45-reply scripted game, its key numbers recomputed independently |
+| `server/src/perpgame.ts`, `perphttp.ts`, `main.ts`, `public/perp.html` | The server and web app: sign-up, the moderator's queue and rulings, the event log, the page. They compute no price, balance or margin. | `npm test` (5 tests through the real binary) and a headless-browser walk-through |
+
+**Not proven or not built for this game yet:** that trading alone cannot take money from the house (stated in
+issue 57, part 3; so far only simulated); that a short can never end up owing (part 4); the table-level
+statement that a trade keeps `Inv`; anything about the server; the on-chain program still stores heat. The
+rulings are one moderator's judgment. It is play money against a house that mints.
+
+Everything below this section describes the **heat game** that came before. Its Lean files, binary and server
+(`npm run start:heat`) are still in the repository and still pass their tests, but the site no longer runs it.
+
+## What is here (the heat game and the engine)
 
 | File | What it is | Checked how |
 |---|---|---|
@@ -244,9 +268,17 @@ Needs Lean 4.36.0 (elan), Rust for tests, and a clone of lean-solana-kit for `ls
 
 ## Play it locally
 
+    lake build soon-perp
+    cd server && SOON_ADMIN=pick-a-key npm start                     # real time
+    cd server && SOON_ADMIN=pick-a-key SOON_SPEED=600 npm start      # a quick demo: a day lasts 2.4 minutes
+
+Open `http://localhost:8787/#admin`, enter the key, list a post (any recent x.com post link, one line saying
+what counts as real), then open `http://localhost:8787` in another window and trade it.
+
+The heat game (below) is `lake build soon-engine` and `npm run start:heat`:
+
     lake build soon-engine
-    cd server && npm start                    # real time, to play on posts you add yourself
-    cd server && SOON_SPEED=90 npm start      # or a quick demo: a 12-hour market on a test post lasts 8 minutes
+    cd server && SOON_SPEED=90 npm run start:heat
 
 On Windows, in PowerShell (the binary is `.lake\build\bin\soon-engine.exe`; the server finds it):
 

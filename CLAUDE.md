@@ -16,6 +16,10 @@ Status: v0 research code. Not audited. Never describe it as safe for real funds.
 - `Soon/Limbs.lean`: 128-bit arithmetic on two `UInt64` words (pure `@[inline]` functions lean-svm compiles),
   each operation proven against the number it stands for. `LimbsProgram.lean` is a test program that runs them;
   `scripts/limbs-test.sh` compares it with Rust's `u128` in LiteSVM. It is never deployed.
+- `Soon/Rumor.lean`, `Soon/RumorProofs.lean`, `Soon/RumorGame.lean`, `SoonPerp.lean`: **the game the site runs**, the
+  SOON index perp (`docs/soon-perp.md`): rules of one market, their proofs, the whole game with `Conserved`
+  for every operation, and the `soon-perp` binary (`docs/perp-protocol.md`, `scripts/perp-test.sh`). Its server
+  is `server/src/perpgame.ts`, `perphttp.ts`, `main.ts` and `server/public/perp.html`.
 - `Soon/Heat.lean`: heat market rules (post, confirm ×2, deny ÷5, delist) and leverage caps. Pure Lean with proofs.
 - `Soon/Lite.lean`: the rules of S👀N lite (`docs/lite-v1.md`): heat from counters, market lifetime, house quote,
   spotter bonus, season reset. Pure Lean with proofs, on top of the engine.
@@ -36,7 +40,8 @@ Needs Lean 4.36.0 (elan reads `lean-toolchain`), Rust 1.97.1+, Node 18+, and a c
 `bin/` on `PATH` for `lsk`.
 
     lake build      # checks every proof; must pass with no `sorry`
-    scripts/engine-test.sh   # the scripted game through the soon-engine binary
+    scripts/perp-test.sh     # the scripted SOON index game through the soon-perp binary
+    scripts/engine-test.sh   # the scripted heat game through the soon-engine binary
     scripts/limbs-test.sh    # the limb arithmetic, compiled by lean-svm, against Rust's u128
     lsk build       # build/soon.so
     lsk test        # LiteSVM tests

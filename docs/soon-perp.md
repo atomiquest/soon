@@ -1,7 +1,8 @@
 # S👀N as a perp: the SOON index
 
-Status: design, 15 Dec 2026. Nothing here is built yet. It replaces the heat game described in
-`lite-v1.md` and `heat-index.md`.
+Status: built and running as the game since 15 Dec 2026 (`Soon/Rumor.lean`, `Soon/RumorGame.lean`, the
+`soon-perp` binary, `server/src/perpgame.ts`, `server/public/perp.html`). It replaced the heat game described
+in `lite-v1.md` and `heat-index.md`, which are kept for the record.
 
 ## Why the heat game is being dropped
 
@@ -92,6 +93,29 @@ against the house; 200,000 markets per row.
 
 What the simulation does not show: real players, a real hit rate, or how good a moderator's rulings are.
 
+### The same check on the real engine (`npm run bots` in `server/`)
+
+The table above came from a script written before any Lean. The same bots run through the `soon-perp` binary
+(1,600 markets a row, 1,000 put in per market, same made-up world) give, as an average result per market:
+
+| Opens at | Long 1x | Long 2x | Long 3x | Short |
+|---|---|---|---|---|
+| 8 | +80% | +64% | +67% | −7.5% |
+| **15** | **+0.9%** | **−4.3%** | **+0.3%** | **−0.7%** |
+| 30 | −49% | −46% | −37% | +20% |
+
+At the true hit rate nothing lazy pays. The first run of this found something the script could not: a 3x long
+made 9% on average. Liquidation handed the position to the house at the mark, which paid the liquidated seat
+the top price for every unit, more than any sale along the line gets. Liquidation now sells the position back
+along the line like any other sale (`liquidateG`), and the 9% is gone.
+
+Still open, found the same way: equity is measured at the mark, which is the price of the last unit, not what
+the whole position would fetch. For an ordinary position the gap is a few percent of its notional, well inside
+the maintenance margin. A position large enough to move the index by half its level could be liquidated into a
+loss the seat cannot pay; the house absorbs it. The seat loses its whole margin first, so it is not a way to
+profit, but it is a loss the house should not take. A size limit per seat, or margin measured on what a sale
+would fetch, would close it.
+
 ## Weak points, stated plainly
 
 - **The ruling is a person's judgment.** In the curated game it is the moderator's. The bond-and-dispute plan
@@ -120,7 +144,8 @@ New, in `Soon/Rumor.lean`, replacing `Soon/Lite.lean`:
 
 - `bleed`: halving with straight lines in between, in whole millionths. Theorem: it never increases.
 - `price` and `cost`: the curve and the exact cost of moving along it, rounded in the house's favor.
-  Theorems: the price stays within 0 and 100; the cost of a trade does not depend on how it is split.
+  Theorems: the price stays within 0 and 100; the area a trade covers does not depend on how it is split (its cost can differ by the rounding, a
+  millionth of a USDC per piece, never in the player's favor).
 - **No extraction**: for any sequence of trades by a group that is never net short and ends flat, with no
   ruling, what the group gets back is at most what it paid. This is the simulation's result as a theorem.
 - **Shorts are always covered**: a short's locked margin is at least its loss at any price up to 100, so a

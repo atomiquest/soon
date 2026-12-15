@@ -1,4 +1,4 @@
-import Soon.Game
+import Soon.Table
 import Soon.Rumor
 
 /-!
@@ -33,8 +33,7 @@ trade keeps the engine's balance sheet (`Inv`) exact at the mark.
 namespace Soon.RumorGame
 
 open Soon
-open Soon.Lite (closeAt closeAt_inv playersNet)
-open Soon.Game (sum_set addAccount addAccount_inv freshEngine freshEngine_inv realize realize_vault realize_inv
+open Soon.Table (closeAt closeAt_inv playersNet sum_set addAccount addAccount_inv freshEngine freshEngine_inv realize realize_vault realize_inv
   takeOver takeOver_vault takeOver_inv closeAll closeAll_vault closeAll_inv payout paysFrom payAll payAll_sum
   total settledEngine deposit_vault closeAt_vault startBalance spotterBonus lpSeed sum_replicate)
 

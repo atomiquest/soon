@@ -27,7 +27,7 @@ Not from Percolator: this is the game's own rule, in the style of an optimistic 
 namespace Soon.Court
 
 open Soon Soon.RumorGame
-open Soon.Game (sum_set startBalance)
+open Soon.Table (sum_set startBalance)
 
 /-- The bond for a claim, and for a dispute: 500 play USDC. -/
 def bond : Nat := 500000000

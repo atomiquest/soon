@@ -82,14 +82,17 @@ a{color:var(--signal)}
 #m-call[data-case=real] #case-flood{animation:case-flood 2.6s ease-out forwards}
 @keyframes case-pulse{0%,100%{opacity:.65;transform:scale(.92)}50%{opacity:1;transform:scale(1.06)}}
 @keyframes case-flood{0%{opacity:0}25%{opacity:1}60%{opacity:1}100%{opacity:0}}
-#ball{flex:none;width:64px;height:64px;display:block}
-#ball.shake{animation:ball-shake .5s ease-in-out}
+#ball{flex:none;width:150px;height:150px;padding:0;border:0;border-radius:50%;background:none;min-height:0;cursor:pointer}
+#ball svg{display:block;width:100%;height:100%;filter:drop-shadow(0 10px 18px rgba(0,0,0,.6))}
+#ball.shake svg{animation:ball-shake .7s ease-in-out}
+#ball:focus-visible{outline:3px solid var(--signal);outline-offset:4px}
 .fade{animation:fade-in .7s ease-out}
-@keyframes ball-shake{0%,100%{transform:none}15%{transform:translateX(-5px) rotate(-9deg)}35%{transform:translateX(5px) rotate(8deg)}55%{transform:translateX(-4px) rotate(-6deg)}75%{transform:translateX(3px) rotate(4deg)}}
+@keyframes ball-shake{0%,100%{transform:none}15%{transform:translateX(-9px) rotate(-12deg)}35%{transform:translateX(9px) rotate(10deg)}55%{transform:translateX(-7px) rotate(-8deg)}75%{transform:translateX(5px) rotate(5deg)}}
 @keyframes fade-in{0%{opacity:0}40%{opacity:0}100%{opacity:1}}
 .go-long{position:relative}
+.ask-ball{display:inline-block;padding:10px 4px;color:var(--signal);font-weight:500}
 .out-there{margin:0;font:400 12px 'JetBrains Mono',ui-monospace,monospace;letter-spacing:.04em;color:var(--mute);text-align:center}
-@media (prefers-reduced-motion:reduce){#case .lid,#case .light,#case .pulse,#m-call,#case-flood,#ball,.fade{animation:none!important;transition:none!important}}
+@media (prefers-reduced-motion:reduce){#case .lid,#case .light,#case .pulse,#m-call,#case-flood,#ball svg,.fade{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
@@ -139,16 +142,6 @@ a{color:var(--signal)}
   <div class="mid">
     <section id="market" aria-live="polite">
       <div style="display:flex;align-items:center;gap:12px">
-        <svg id="ball" viewBox="0 0 64 64" aria-hidden="true" hidden>
-          <defs>
-            <radialGradient id="ball-g" cx="34%" cy="26%" r="80%"><stop offset="0" stop-color="#5A5E68"/><stop offset=".35" stop-color="#1B1D22"/><stop offset="1" stop-color="#000"/></radialGradient>
-            <radialGradient id="ball-w" cx="50%" cy="40%" r="70%"><stop offset="0" stop-color="#3147B8"/><stop offset="1" stop-color="#101A52"/></radialGradient>
-          </defs>
-          <circle cx="32" cy="32" r="30" fill="url(#ball-g)" stroke="#4A4D55" stroke-width="1.5"/>
-          <circle cx="32" cy="35" r="17" fill="url(#ball-w)" stroke="#05060A" stroke-width="2"/>
-          <text id="ball-mark" x="32" y="39" text-anchor="middle" fill="#EDEDEA" font-size="11" font-weight="700" font-family="JetBrains Mono,ui-monospace,monospace"></text>
-          <ellipse cx="21" cy="12" rx="10" ry="4.5" fill="#fff" opacity=".22" transform="rotate(-28 21 12)"/>
-        </svg>
         <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px">
           <div class="bar" style="justify-content:space-between">
             <div class="bar" style="gap:10px"><span id="m-eyes" aria-hidden="true" style="display:flex;gap:4px"></span><h2 id="m-title">Pick a rumor</h2></div>
@@ -169,7 +162,7 @@ a{color:var(--signal)}
         <button type="button" class="go-long" id="guest-long">I WANT TO BELIEVE 👀 (long)</button>
         <button type="button" class="go-short" id="guest-short">NOTHING BURGER (short)</button>
       </div>
-      <p class="out-there">The truth is out there. Probably.</p>
+      <p class="out-there">The truth is out there. Probably. <a href="#oracle" class="ask-ball">Can't decide? Ask the ball ↓</a></p>
       <p class="note" style="margin:0">Enter a name at the top to trade. You start with 10,000 play money.</p>
     </section>
     <section id="trade" aria-labelledby="h-trade" hidden>
@@ -186,8 +179,32 @@ a{color:var(--signal)}
           <button class="go-long" id="btn-long">I WANT TO BELIEVE 👀 (long)</button>
           <button class="go-short" id="btn-short">NOTHING BURGER (short)</button>
         </div>
-        <p class="out-there">The truth is out there. Probably.</p>
+        <p class="out-there">The truth is out there. Probably. <a href="#oracle" class="ask-ball">Can't decide? Ask the ball ↓</a></p>
         <p class="note" id="preview"></p>
+      </div>
+    </section>
+    <section id="oracle" aria-labelledby="h-oracle" hidden>
+      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:20px">
+        <button id="ball" type="button" aria-label="Ask the ball: long or short?">
+          <svg viewBox="0 0 150 150" aria-hidden="true">
+            <defs>
+              <radialGradient id="ball-g" cx="32%" cy="24%" r="85%"><stop offset="0" stop-color="#6B7080"/><stop offset=".3" stop-color="#22242B"/><stop offset=".75" stop-color="#050506"/><stop offset="1" stop-color="#1A1C22"/></radialGradient>
+              <radialGradient id="ball-w" cx="50%" cy="35%" r="75%"><stop offset="0" stop-color="#3D57E0"/><stop offset=".6" stop-color="#1B2A8A"/><stop offset="1" stop-color="#0A1040"/></radialGradient>
+            </defs>
+            <circle cx="75" cy="75" r="72" fill="url(#ball-g)" stroke="#3A3D46" stroke-width="2"/>
+            <circle cx="75" cy="82" r="44" fill="#05060A"/>
+            <circle cx="75" cy="82" r="39" fill="url(#ball-w)"/>
+            <circle cx="75" cy="82" r="39" fill="none" stroke="#6F86FF" stroke-opacity=".35" stroke-width="1.5"/>
+            <text id="ball-mark" x="75" y="88" text-anchor="middle" fill="#F2F3FF" font-size="16" font-weight="700" font-family="JetBrains Mono,ui-monospace,monospace">ASK</text>
+            <ellipse cx="48" cy="28" rx="26" ry="11" fill="#fff" opacity=".2" transform="rotate(-28 48 28)"/>
+            <ellipse cx="40" cy="24" rx="9" ry="4" fill="#fff" opacity=".35" transform="rotate(-28 40 24)"/>
+          </svg>
+        </button>
+        <div style="flex:1 1 200px;min-width:0;display:flex;flex-direction:column;gap:6px">
+          <h2 id="h-oracle" style="margin:0">Long or short? Can't decide? Ask the ball.</h2>
+          <p id="ball-says" aria-live="polite" style="margin:0;font:700 22px/1.2 'Space Grotesk',sans-serif;color:var(--signal);min-height:1.2em">Tap it.</p>
+          <p class="note" style="margin:0">It answers the way they post: vaguely. Not advice. It is a ball.</p>
+        </div>
       </div>
     </section>
     <section id="m-more" aria-label="The briefcase, numbers and chart" hidden>
@@ -354,24 +371,18 @@ const mood = (m) => {
   const h = m.history, last = h[h.length - 1], then = [...h].reverse().find((p) => last.now - p.now >= 3600) ?? h[0];
   return Number(last?.price) > Number(then?.price) ? "wide" : "side";
 };
-// The mood in the voice of a fortune-telling ball, then what it means in plain words.
-const moodText = (m) => m.outcome === "real" ? "IT IS CERTAIN · it was real" : !m.open ? (m.outcome === "removed" ? "REMOVED" : "MY SOURCES SAY NO · nothing burger") : mood(m) === "wide" ? "SIGNS POINT TO YES · people are buying" : "REPLY HAZY · bleeding";
+const moodText = (m) => m.outcome === "real" ? "IT WAS REAL" : !m.open ? (m.outcome === "removed" ? "REMOVED" : "NOTHING BURGER") : mood(m) === "wide" ? "PEOPLE ARE BUYING" : "BLEEDING";
 const outcomeText = { real: "IT WAS REAL", faded: "NOTHING BURGER", removed: "REMOVED" };
-// The fortune ball: a short mark in its window (the whole answer does not fit at this size) and the answer next
-// to it. It is only touched when the answer changes, and it shakes only when the shown market's own mood changes.
-const ballMark = (m) => m.outcome === "real" ? "SURE" : !m.open ? (m.outcome === "removed" ? "" : "NO") : mood(m) === "wide" ? "YES" : "HAZY";
+// The mood line is only touched when it changes, and fades in when the shown market's own mood changes.
 let moodSeen = null;
 function setMood(m) {
   const text = m ? moodText(m) : "", was = moodSeen;
   moodSeen = m ? [m.k, text] : null;
-  $("ball").toggleAttribute("hidden", !m);
   if (was && m && was[0] === m.k && was[1] === text) return;
-  $("m-mood").textContent = text; $("ball-mark").textContent = m ? ballMark(m) : "";
+  $("m-mood").textContent = text;
   if (!(was && m && was[0] === m.k)) return;
-  for (const [n, c] of [[$("ball"), "shake"], [$("ball-mark"), "fade"], [$("m-mood"), "fade"]]) {
-    n.classList.remove(c); void n.getBoundingClientRect(); n.classList.add(c);
-    n.addEventListener("animationend", () => n.classList.remove(c), { once: true });
-  }
+  const n = $("m-mood"); n.classList.remove("fade"); void n.getBoundingClientRect(); n.classList.add("fade");
+  n.addEventListener("animationend", () => n.classList.remove("fade"), { once: true });
 }
 
 function pick(m) { picked = m.k; if (location.hash !== "#admin") history.replaceState(null, "", "#m=" + m.ticker); render(); refreshPreview(); }
@@ -458,6 +469,7 @@ function render() {
 
   const m = picked == null ? null : s.markets[picked];
   $("m-more").hidden = !m;
+  $("oracle").hidden = !m || !m.open;
   for (const id of ["m-terms", "m-stats", "chart"]) $(id).toggleAttribute("hidden", !m); // the chart is SVG: it has no .hidden property
   $("trade").hidden = !m || !s.me;
   $("guest").hidden = !m || !m.open || !!s.me;
@@ -645,6 +657,19 @@ $("signup").addEventListener("submit", (e) => {
   act(async () => { const r = await api("POST", "/api/signup", { name: $("name").value }); token = r.token; try { localStorage.setItem("soon-token", token); localStorage.setItem("soon-keep", "1"); } catch {} toast(`You're in, ${r.name}. You have 10,000 play money: pick a rumor and go long or short.`); }).then(refreshPreview);
 });
 for (const id of ["guest-long", "guest-short"]) $(id).onclick = () => { $("name").scrollIntoView({ block: "center", behavior: "smooth" }); $("name").focus({ preventScroll: true }); toast("Enter a name first. It takes two seconds."); };
+// The ball: asked, it shakes and gives one of our own vague answers. It never repeats itself twice in a row.
+const BALL = [["SOON", "Signs point to soon."], ["HAZY", "Reply hazy. Like the post."], ["LATER", "Ask again after the announcement."], ["HMM", "My sources say: something."], ["VAGUE", "Outlook: vague."], ["YES?", "It is certain. Probably."], ["SHH", "Cannot say more at this time."], ["BIG", "Big things are coming. Or not."], ["2 WKS", "Two more weeks."], ["BURGER", "I smell a nothing burger."], ["BELIEVE", "You want to believe. So believe."], ["NOPE", "Don't count on it. Or do."], ["TRUST", "Trust the plan. There is no plan."], ["BRIEFED", "We were briefed. Can't share."], ["LONG", "Long. No reason."], ["SHORT", "Short. No reason."]];
+let ballLast = -1, ballBusy = false;
+$("ball").onclick = () => {
+  if (ballBusy) return;
+  let k; do { k = Math.floor(Math.random() * BALL.length); } while (k === ballLast);
+  ballLast = k; ballBusy = true;
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches, b = $("ball");
+  $("ball-mark").textContent = "…"; $("ball-says").textContent = "…";
+  b.classList.remove("shake"); void b.getBoundingClientRect(); if (!still) b.classList.add("shake");
+  setTimeout(() => { b.classList.remove("shake"); $("ball-mark").textContent = BALL[k][0]; $("ball-says").textContent = BALL[k][1]; ballBusy = false; }, still ? 0 : 700);
+};
+for (const a of document.querySelectorAll(".ask-ball")) a.onclick = (e) => { e.preventDefault(); $("oracle").scrollIntoView({ block: "center", behavior: "smooth" }); $("ball").focus({ preventScroll: true }); };
 $("send-form").addEventListener("submit", (e) => {
   e.preventDefault();
   act(async () => {

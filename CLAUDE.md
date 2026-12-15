@@ -52,7 +52,8 @@ Needs Lean 4.36.0 (elan reads `lean-toolchain`), Rust 1.97.1+, Node 18+, and a c
     lsk prove       # axioms of Program.lean's theorems, then the bytecode-matches-source proof
 
 `lsk prove` has not printed `bytecode: PROVEN` for the program as it is now (the SOON index market, 2026-12-15):
-the bytecode step ran 2 hours 34 minutes without a verdict and was cut off by a restart. Say the build is
+it prints `bytecode: NOT PROVEN` after 1 hour 42 minutes and 7.1 GB, with 167 goals open (account reads
+across writes to the stack). Say the build is
 tested, not proven to match its source, until it does. It is not run automatically: after any change to
 `Program.lean`, run it again. Keep `pubkeyEq` (through `requireOwner`, `requireKey`) to at most 4 uses, avoid
 `Kit.copyKey` and `Kit.checkedMul64`, and read every account before the clock (`getClock`) in `Program.lean`:

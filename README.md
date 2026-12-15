@@ -1,5 +1,7 @@
 # S👀N
 
+**Play it: https://tradesoon.onrender.com** (play money, a name is all it takes; the free server sleeps, so the first load can take a minute)
+
 Trade it before it's real. A perp market on rumors: each market is one vague post, and its price, the SOON index,
 is the crowd's odds that what the post hints at turns out real.
 

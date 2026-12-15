@@ -68,7 +68,7 @@ type Event =
   | { t: "call"; player: number; market: number; now: number; evidence: string }
   | { t: "dispute"; player: number; market: number; now: number; counter?: string }
   | { t: "notreal"; market: number; now: number }
-  | { t: "remove"; market: number; now: number }
+  | { t: "remove"; market: number; now: number; season?: boolean }
   | { t: "block"; author: string }
   | { t: "reset"; now: number };
 
@@ -109,6 +109,8 @@ export class PerpGame {
   private notices = new Map<number, Array<{ now: number; text: string }>>();
   /** How past markets ended, over every season: the opening level of the next one comes from this. */
   private record = { real: 0, faded: 0 };
+  /** Posts that turned out real, in any season: they are never listed again. */
+  private cameTrue = new Set<string>();
   season = 1;
   lastNow = 0;
   /** When this game began, in seconds since 1970. */
@@ -206,6 +208,7 @@ export class PerpGame {
     const age = this.wallClock() - postTime(postId);
     if (age < -300) return { error: "That link does not point to a real post." };
     if (age > maxAge) return { error: `That post is more than ${maxAge === MAX_POST_AGE ? "a week" : "30 days"} old (posted ${Math.floor(age / 86400)} days ago).` };
+    if (this.cameTrue.has(postId)) return { error: "That post already turned out real." };
     if (this.markets.some((m) => m.outcome === "live" && m.postId === postId)) return { error: "That post already has a market." };
     if (this.markets.filter((m) => m.outcome === "live").length >= MAX_LIVE_MARKETS) return { error: "20 markets are live. Wait for one to end." };
     return { handle, postId };
@@ -351,11 +354,23 @@ export class PerpGame {
     return PerpGame.pass(await this.engine.send({ cmd: "quote", market, size, now: Math.max(now, this.lastNow), ...(player === undefined ? {} : { player, amount }) }));
   }
 
+  /** The words shown for a listed post's terms, by its link. Not logged: the starter list sets them at every start. */
+  retext(link: string, realIf: string): void {
+    const match = X_LINK.exec(link.trim());
+    const meta = match && this.markets.find((m) => m.postId === match[2]);
+    if (meta) meta.realIf = realIf.trim().slice(0, 200);
+  }
+
   /** The timer: marks follow prices, longs under maintenance margin are liquidated, faded markets settle. */
   async tick(now: number): Promise<Result> {
     const result = await this.apply({ t: "tick", now });
-    // A season ends by itself: a week after it began, as soon as no market is still live.
-    if (result.ok && now >= this.seasonStart + SEASON_SECONDS && this.players.length > 0 && this.markets.every((m) => m.outcome !== "live")) {
+    // A season ends on time: a week after it began, every market still live is closed at its mark (the engine's
+    // void: positions are paid at the mark, bonds of an open call go back), and then the season resets.
+    if (result.ok && now >= this.seasonStart + SEASON_SECONDS && this.players.length > 0) {
+      for (let k = 0; k < this.markets.length; k++) {
+        if (this.markets[k].outcome === "live") await this.apply({ t: "remove", market: k, now, season: true });
+      }
+      if (!this.markets.every((m) => m.outcome !== "live")) return result;
       const ended = await this.apply({ t: "reset", now });
       if (ended.ok) return { ...result, season_ended: this.season - 1 };
     }
@@ -535,7 +550,7 @@ export class PerpGame {
             // Nobody disputed the call in time: it stands, and the engine has settled the market at 100.
             quiet = false;
             const players = new Set([meta.call.claimant, ...(await this.seated(row.market, now))]);
-            meta.outcome = "real";
+            meta.outcome = "real"; this.cameTrue.add(meta.postId);
             meta.settledAt = 100 * POINT;
             meta.evidence = meta.call.evidence;
             this.record.real += 1;
@@ -577,7 +592,7 @@ export class PerpGame {
           if (meta.call.disputer !== undefined) this.tell(meta.call.disputer, now, `The moderator ruled $SOON-${meta.ticker} real. Your dispute bond went to the caller.`);
           meta.call = undefined;
         }
-        meta.outcome = "real";
+        meta.outcome = "real"; this.cameTrue.add(meta.postId);
         meta.settledAt = reply.settled_at;
         meta.evidence = event.evidence;
         this.record.real += 1;
@@ -599,7 +614,7 @@ export class PerpGame {
         meta.outcome = "removed";
         meta.settledAt = reply.settled_at;
         this.note(meta, now, reply.settled_at);
-        for (const p of players) this.tell(p, now, `$SOON-${meta.ticker} was removed. What you had there is back in your wallet.`);
+        for (const p of players) this.tell(p, now, event.season ? `The season ended. $SOON-${meta.ticker} closed at its price; what you had there is in your wallet.` : `$SOON-${meta.ticker} was removed. What you had there is back in your wallet.`);
         return { ok: true, market: event.market, settled_at: reply.settled_at };
       }
       case "call": {

@@ -46,21 +46,25 @@ for (const signal of ["SIGTERM", "SIGINT"] as const) {
 // Starter posts (server/seed.json): listed by the house at start if they have no market yet this season, so a
 // new visitor does not find an empty site. The moderator can remove any of them. One that cannot be listed
 // (too old, or the season is over) is skipped with a line in the log.
-try {
-  const seeds = JSON.parse(readFileSync(new URL("../seed.json", import.meta.url), "utf8")) as Array<{ link: string; text?: string; real_if: string; half: number; opening?: number }>;
-  for (const seed of seeds) {
-    if (game.hasPost(seed.link)) continue;
-    const r = await game.addByModerator({ link: seed.link, text: seed.text, realIf: seed.real_if, half: seed.half, opening: seed.opening }, clock());
-    console.log(r.ok ? `Starter post listed: ${seed.link}` : `Starter post skipped (${r.error}): ${seed.link}`);
+const listStarters = async (): Promise<void> => {
+  try {
+    const seeds = JSON.parse(readFileSync(new URL("../seed.json", import.meta.url), "utf8")) as Array<{ link: string; text?: string; real_if: string; half: number; opening?: number }>;
+    for (const seed of seeds) {
+      if (game.hasPost(seed.link)) { game.retext(seed.link, seed.real_if); continue; }
+      const r = await game.addByModerator({ link: seed.link, text: seed.text, realIf: seed.real_if, half: seed.half, opening: seed.opening }, clock());
+      console.log(r.ok ? `Starter post listed: ${seed.link}` : `Starter post skipped (${r.error}): ${seed.link}`);
+    }
+  } catch (e) {
+    if ((e as { code?: string }).code !== "ENOENT") console.error("seed.json could not be read:", e instanceof Error ? e.message : e);
   }
-} catch (e) {
-  if ((e as { code?: string }).code !== "ENOENT") console.error("seed.json could not be read:", e instanceof Error ? e.message : e);
-}
+};
+await listStarters();
 
 // The timer: marks follow prices, leveraged longs are liquidated, faded markets settle. Every 5 game minutes,
 // and once at start to catch up after a sleep.
 const TICK_EVERY = 300;
-const tick = () => void game.tick(clock()).catch((e) => console.error("tick failed:", e));
+// When a tick ends the season, the starter posts are listed again for the new one.
+const tick = () => void game.tick(clock()).then((r) => ((r as { season_ended?: number }).season_ended === undefined ? undefined : listStarters())).catch((e) => console.error("tick failed:", e));
 tick();
 setInterval(tick, Math.max(1000, (TICK_EVERY / speed) * 1000));
 

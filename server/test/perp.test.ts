@@ -266,3 +266,45 @@ test("the moderator may list a post up to 30 days old; players only up to a week
   const old12 = (await game.addByModerator({ link: link(12 * 86400, 8), ...terms }, 30)) as any;
   assert.equal(old12.ok, true, old12.error);
 });
+
+test("a season ends on time: markets still live are closed at their mark, everyone is paid, and it resets", async (t) => {
+  const game = await open();
+  t.after(() => game.stop());
+  const ada = ((await game.signup("ada")) as any).player as number;
+  const bob = ((await game.signup("bob")) as any).player as number;
+  const terms = { realIf: "the thing it hints at is announced", half: 604800 };
+  assert.equal((await game.addByModerator({ link: link(600), ...terms }, 0)).ok, true);
+  assert.equal((await game.fund(ada, 0, 1000 * U, 0)).ok, true);
+  assert.equal((await game.trade(ada, 0, 50 * U, 0)).ok, true);
+  assert.equal((await game.fund(bob, 0, 5000 * U, 60)).ok, true);
+  assert.equal((await game.trade(bob, 0, -40 * U, 60)).ok, true);
+  // One tick short of a week: nothing ends.
+  const before = (await game.tick(7 * 86400 - 300)) as any;
+  assert.equal(before.season_ended, undefined);
+  let v = (await game.view(7 * 86400 - 300, ada)) as any;
+  assert.deepEqual([v.season, v.markets[0].outcome], [1, "live"]);
+  const worth = Object.fromEntries(v.leaderboard.map((r: any) => [r.name, Number(r.worth)]));
+  // The week is up: the market is still live (a 7-day half-life), and the season ends anyway.
+  const end = (await game.tick(7 * 86400)) as any;
+  assert.equal(end.season_ended, 1);
+  v = (await game.view(7 * 86400, ada)) as any;
+  assert.deepEqual([v.season, v.markets.length, v.me.wallet], [2, 0, 10000 * U]);
+  // The podium is what everyone was worth when it closed: the long lost a little to the bleed, the short gained.
+  const podium = Object.fromEntries(v.last_season.podium.map((r: any) => [r.name, Number(r.worth)]));
+  assert.ok(podium.bob > 10000 * U && podium.ada < 10000 * U, JSON.stringify(podium));
+  assert.ok(Math.abs(podium.ada - worth.ada) < 2 * U && Math.abs(podium.bob - worth.bob) < 2 * U, "closed at the mark, close to the worth just before");
+  assert.deepEqual(v.record, { real: 0, faded: 0 }, "a market closed by the season is neither real nor a nothing burger");
+});
+
+test("a post that turned out real is not listed again, in this season or the next", async (t) => {
+  const game = await open();
+  t.after(() => game.stop());
+  await game.signup("ada");
+  const terms = { realIf: "the thing it hints at is announced", half: 86400 };
+  const l = link(600);
+  assert.equal((await game.addByModerator({ link: l, ...terms }, 0)).ok, true);
+  assert.equal((await game.rule(0, "https://example.com/proof", 100)).ok, true);
+  assert.match((await game.addByModerator({ link: l, ...terms }, 200) as any).error, /already turned out real/);
+  assert.equal(((await game.tick(7 * 86400)) as any).season_ended, 1);
+  assert.match((await game.addByModerator({ link: l, ...terms }, 7 * 86400 + 60) as any).error, /already turned out real/);
+});

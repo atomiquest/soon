@@ -12,11 +12,12 @@ import { serve } from "../src/http.ts";
 const binary = process.env.SOON_ENGINE ?? defaultBinary();
 const USDC = 1_000_000;
 
-test("a game from sign-up to payout, with every number taken from the engine", async () => {
+test("a game from sign-up to payout, with every number taken from the engine", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "soon-"));
   const game = await Game.open(dir, binary);
   let now = 0;
   const server = serve(game, () => now, "admin-key").listen(0);
+  t.after(() => { server.close(); game.stop(); });
   const port = (server.address() as { port: number }).port;
   const call = async (method: string, path: string, body?: unknown, token?: string) => {
     const res = await fetch(`http://localhost:${port}${path}`, {
@@ -42,15 +43,15 @@ test("a game from sign-up to payout, with every number taken from the engine", a
   assert.equal((await call("POST", "/api/trade", { market: 0, size: 1 })).status, 401, "no token");
 
   // The stand-in judge refuses a plain announcement; a vague post opens a market and pays the spotter.
-  const refused = await call("POST", "/api/submit", { post: "announcement" }, ada.token);
+  const refused = await call("POST", "/api/submit", { link: "test:announcement" }, ada.token);
   assert.equal(refused.status, 400);
   assert.match(refused.body.error, /not a rumor/);
-  const opened = await call("POST", "/api/submit", { post: "spike" }, ada.token);
+  const opened = await call("POST", "/api/submit", { link: "test:spike" }, ada.token);
   assert.equal(opened.body.market, 0);
-  assert.equal((await call("POST", "/api/submit", { post: "spike" }, bob.token)).status, 400, "one market per post");
+  assert.equal((await call("POST", "/api/submit", { link: "test:spike" }, bob.token)).status, 400, "one market per post");
 
   // Past the first hour (2x cap) so 5x is allowed. Bob shorts hard just before the spike; Ada goes long.
-  now = 2 * 3600;
+  now = 4500;
   await game.tick(now);
   assert.equal((await call("POST", "/api/fund", { market: 0, amount: 1000 * USDC }, bob.token)).status, 200);
   assert.equal((await call("POST", "/api/fund", { market: 0, amount: 1000 * USDC }, ada.token)).status, 200);
@@ -63,9 +64,12 @@ test("a game from sign-up to payout, with every number taken from the engine", a
   assert.equal((await call("POST", "/api/trade", { market: 0, size: units * 100 }, ada.token)).status, 400, "over the leverage cap");
 
   // The spike arrives; the timer's tick records it and liquidates Bob.
-  now = 3 * 3600;
+  now = 2 * 3600;
   const tick = (await game.tick(now)) as Record<string, any>;
   assert.deepEqual(tick.liquidated, [{ market: 0, players: [1] }]);
+  const bobSees = (await call("GET", "/api/state", undefined, bob.token)).body;
+  assert.match(bobSees.me.notices[0].text, /Liquidated in \$SOON-SPIKE/);
+  assert.equal((await call("GET", "/api/state", undefined, ada.token)).body.me.notices.some((n: any) => /Liquidated/.test(n.text)), false, "notices are per player");
 
   // What the API shows is exactly what the engine says: no number is recomputed on the way.
   const shown = (await call("GET", "/api/state", undefined, ada.token)).body;
@@ -94,14 +98,15 @@ test("a game from sign-up to payout, with every number taken from the engine", a
 
   // Restart: a new process replaying the event log lands on exactly the same state.
   const again = await Game.open(dir, binary);
+  t.after(() => again.stop());
   const replayed = await again.view(now, 0);
   assert.deepEqual(replayed.leaderboard, after.leaderboard);
   assert.deepEqual((replayed.markets as any[])[0].history, after.markets[0].history);
   assert.deepEqual(replayed.me, after.me);
-  again.stop();
+  assert.match(after.me.notices[0].text, /\$SOON-SPIKE closed/);
 
   // An admin can take a market down while it is live; it settles at the heat of that moment, once.
-  assert.equal((await call("POST", "/api/submit", { post: "slow-burn" }, bob.token)).body.market, 1);
+  assert.equal((await call("POST", "/api/submit", { link: "test:slow-burn" }, bob.token)).body.market, 1);
   now += 3 * 3600;
   await game.tick(now);
   assert.equal((await call("POST", "/api/fund", { market: 1, amount: 500 * USDC }, bob.token)).status, 200);
@@ -115,6 +120,28 @@ test("a game from sign-up to payout, with every number taken from the engine", a
   assert.equal(gone.markets[1].vault, 0);
   assert.equal((await call("POST", "/api/trade", { market: 1, size: 1000 }, bob.token)).status, 400, "no trading a removed market");
 
+  // Closing a position and cashing out puts everything, profit or loss included, back in the wallet at once.
+  assert.equal((await call("POST", "/api/submit", { link: "test:second-wind" }, ada.token)).body.market, 2);
+  now += 2 * 3600;
+  await game.tick(now);
+  assert.equal((await call("POST", "/api/fund", { market: 2, amount: 400 * USDC }, ada.token)).status, 200);
+  const h2 = (await call("GET", "/api/state", undefined, ada.token)).body.markets[2].heat as number;
+  const lot = Math.floor((400 * USDC * USDC) / h2);
+  assert.equal((await call("POST", "/api/trade", { market: 2, size: lot }, ada.token)).status, 200);
+  assert.equal((await call("POST", "/api/cashout", { market: 2 }, ada.token)).status, 400, "not with a position open");
+  now += 1800;
+  await game.tick(now);
+  const shut = await call("POST", "/api/trade", { market: 2, size: -lot }, ada.token);
+  assert.equal(shut.status, 200);
+  const out = await call("POST", "/api/cashout", { market: 2 }, ada.token);
+  assert.equal(out.status, 200);
+  assert.equal(out.body.seat.capital, 0);
+  assert.equal(out.body.seat.equity, 0);
+  const cashed = (await call("GET", "/api/state", undefined, ada.token)).body;
+  assert.equal(cashed.me.wallet, out.body.wallet);
+  assert.equal(cashed.leaderboard.find((r: any) => r.name === "ada").worth, out.body.wallet, "nothing of ada's is left in any market");
+  assert.equal((await call("POST", "/api/admin/remove", { market: 2 }, "admin-key")).status, 200);
+
   // New season: everyone back to 10,000.
   assert.equal((await call("POST", "/api/admin/reset", {}, "admin-key")).status, 200);
   const fresh = (await call("GET", "/api/state", undefined, bob.token)).body;
@@ -122,6 +149,4 @@ test("a game from sign-up to payout, with every number taken from the engine", a
   assert.equal(fresh.me.wallet, 10_000 * USDC);
   assert.equal(fresh.markets.length, 0);
 
-  server.close();
-  game.stop();
 });

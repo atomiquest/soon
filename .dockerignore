@@ -1,0 +1,11 @@
+.git
+.lake
+build
+target
+tests
+keys
+Proof
+.soon-data
+server/data
+server/test
+**/node_modules

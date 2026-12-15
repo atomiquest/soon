@@ -70,12 +70,12 @@ def addPlayer (g : Game) : Game :=
 def freshEngine : Engine := ⟨lpSeed, 0, 0, [⟨lpSeed, 0, 0, 0⟩]⟩
 
 /-- Open a table for a submitted post and pay the spotter. -/
-def openTable (g : Game) (now : Nat) (c : Counters) (spotter : Nat) : Option Game :=
+def openTable (g : Game) (now age : Nat) (c : Counters) (spotter : Nat) : Option Game :=
   match g.wallets[spotter]? with
   | none => none
   | some w => some { g with
       wallets := g.wallets.set spotter (w + spotterBonus)
-      tables := g.tables ++ [⟨openMarket now c, freshEngine, [], false⟩]
+      tables := g.tables ++ [⟨openMarket now age c, freshEngine, [], false⟩]
       minted := g.minted + spotterBonus + lpSeed }
 
 /-- A new engine account holding `amt`. -/
@@ -109,6 +109,44 @@ def defund (g : Game) (now p k amt : Nat) : Option Game :=
         (withdraw t.engine i amt (heatAt t.market now) (marginBps t.market now)).map (fun e =>
           { g with wallets := g.wallets.set p (w + amt), tables := g.tables.set k { t with engine := e } })
       else none
+  | _, _ => none
+
+/-- Turn a flat account's profit into capital, so it can be withdrawn. Only for an account with no position
+and no debt. The account's worth does not change; only which column it sits in.
+
+Not from Percolator, which releases profit gradually (warmup, not ported). In a play-money game a closed
+position's profit is the player's at once. -/
+def realize (e : Engine) (i : Nat) : Option Engine :=
+  match e.accounts[i]? with
+  | none => none
+  | some a =>
+    if a.pos = 0 ∧ 0 ≤ a.pnl then
+      some { e with accounts := e.accounts.set i { a with capital := a.capital + a.pnl.toNat, pnl := 0 } }
+    else none
+
+/-- A player with no open position takes everything they have at a table back to their wallet: any loss is
+paid from the seat first, any profit is added, and the whole balance leaves the table. -/
+def cashOut (g : Game) (now p k : Nat) : Option Game :=
+  match g.wallets[p]?, g.tables[k]? with
+  | some w, some t =>
+    match seatOf t p with
+    | none => none
+    | some i =>
+      match t.engine.accounts[i]? with
+      | none => none
+      | some a =>
+        let o := heatAt t.market now
+        if t.settled = false ∧ a.pos = 0 then
+          match (closeAt t.engine i o).bind (realize · i) with
+          | none => none
+          | some e2 =>
+            match e2.accounts[i]? with
+            | none => none
+            | some a2 =>
+              (withdraw e2 i a2.capital o (marginBps t.market now)).map (fun e3 =>
+                { g with wallets := g.wallets.set p (w + a2.capital),
+                         tables := g.tables.set k { t with engine := e3 } })
+        else none
   | _, _ => none
 
 /-- A player trades against the house at a table. -/
@@ -262,8 +300,8 @@ theorem empty_conserved : Conserved empty := by simp [Conserved, empty, vaults]
 theorem addPlayer_conserved {g : Game} (h : Conserved g) : Conserved (addPlayer g) := by
   simp only [Conserved, addPlayer] at h ⊢; simp [List.sum_append]; omega
 
-theorem openTable_conserved {g g' : Game} {now : Nat} {c : Counters} {s : Nat}
-    (h : openTable g now c s = some g') (hc : Conserved g) : Conserved g' := by
+theorem openTable_conserved {g g' : Game} {now age : Nat} {c : Counters} {s : Nat}
+    (h : openTable g now age c s = some g') (hc : Conserved g) : Conserved g' := by
   unfold openTable at h; split at h
   · cases h
   · rename_i w hw; cases h
@@ -326,6 +364,22 @@ theorem defund_conserved {g g' : Game} {now p k amt : Nat} (h : defund g now p k
       · cases h
   · cases h
 
+theorem realize_vault {e e' : Engine} {i : Nat} (h : realize e i = some e') : e'.vault = e.vault := by
+  unfold realize at h; split at h
+  · cases h
+  · split at h <;> cases h; rfl
+
+/-- Realizing a flat account's profit keeps the engine's balance sheet exact, at any heat. -/
+theorem realize_inv {e e' : Engine} {i o : Nat} (h : realize e i = some e') (hi : Inv o e) : Inv o e' := by
+  unfold realize at h; split at h
+  · cases h
+  · rename_i a ha; split at h
+    · rename_i hc; cases h
+      simp only [Inv] at hi ⊢
+      rw [sumOf_set _ _ _ _ _ ha]
+      simp [equityAt, markPnl, hc.1] at hi ⊢; omega
+    · cases h
+
 theorem trade_vault {e e' : Engine} {u lp : Nat} {size : Int} {exec o bps : Nat}
     (h : trade e u lp size exec o bps = some e') : e'.vault = e.vault := by
   unfold trade at h; split at h
@@ -336,6 +390,31 @@ theorem closeAt_vault {e e' : Engine} {i o : Nat} (h : closeAt e i o = some e') 
   unfold closeAt at h; split at h
   · cases h
   · simp only at h; split at h <;> cases h <;> rfl
+
+theorem cashOut_conserved {g g' : Game} {now p k : Nat} (h : cashOut g now p k = some g')
+    (hc : Conserved g) : Conserved g' := by
+  unfold cashOut at h; split at h
+  · rename_i w t hw ht; split at h
+    · cases h
+    · rename_i i hi; split at h
+      · cases h
+      · rename_i a ha; simp only at h; split at h
+        · split at h
+          · cases h
+          · rename_i e2 he2; split at h
+            · cases h
+            · rename_i a2 ha2
+              obtain ⟨e3, hd, rfl⟩ := Option.map_eq_some_iff.mp h
+              obtain ⟨e1, h1, h2⟩ := Option.bind_eq_some_iff.mp he2
+              obtain ⟨_, _, _, hv⟩ := withdraw_le_capital hd
+              have hv1 := closeAt_vault h1
+              have hv2 := realize_vault h2
+              simp only [Conserved] at hc ⊢
+              have s1 := sum_set (w + a2.capital) hw
+              have s2 := vaults_set { t with engine := e3 } ht
+              simp at s2; omega
+        · cases h
+  · cases h
 
 /-- Replacing a table's engine by one with the same vault, or changing only its market, keeps the books. -/
 theorem set_same_vault {g : Game} {k : Nat} {t t' : Table} (ht : g.tables[k]? = some t)
@@ -354,7 +433,7 @@ theorem tradeG_conserved {g g' : Game} {now p k : Nat} {size : Int} (h : tradeG 
       · obtain ⟨e, hd, rfl⟩ := Option.map_eq_some_iff.mp h
         refine set_same_vault ht ?_ hc
         unfold tradeAt at hd; split at hd
-        · exact trade_vault hd
+        · exact tradeHouse_vault hd
         · cases hd
       · cases h
 

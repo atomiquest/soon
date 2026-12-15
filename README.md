@@ -12,9 +12,9 @@ Written in Lean 4. Status: **v0, research code. Not audited. Do not use with rea
 | `Soon/EngineFixed.lean` | The same engine on Percolator's widths: `u64` prices, `u128` capital, `i128` PnL and positions, with its bounds on price, position, vault and margin. A value that does not fit is an error, never a wrapped number. | 29 theorems, checked by Lean |
 | `Soon/Limbs.lean`, `Soon/LimbsMargin.lean` | 128-bit arithmetic on two 64-bit words, the form lean-svm can compile. So far: unsigned add and subtract with overflow reported, compare, min; signed (two's complement) add, subtract, negate, sign test, compare, absolute value; multiply, divide by 1,000,000 and the mark PnL; the margin comparison. | 66 theorems, checked by Lean; and `LimbsProgram.lean`, a test program that runs them, compared with Rust's `u128` and `i128` in LiteSVM on 10,211 cases per operation (`scripts/limbs-test.sh`) |
 | `Soon/Heat.lean` | Heat market rules: init (once), post, confirm (×2), deny (÷5), delist, the status words the chain stores, and the leverage caps (5x, 2x for the first hour). | 9 theorems, checked by Lean |
-| `Soon/Lite.lean` | The rules of S👀N lite, the play-money game ([docs/lite-v1.md](docs/lite-v1.md)): heat from a post's counters, the 12-hour market, the house quote, trading and closing against the engine, the spotter bonus and the season reset. | 34 theorems, checked by Lean |
-| `Soon/Game.lean` | The whole game: a wallet per player, one engine per market, moving money in and out, liquidation by house takeover, closing a market and paying out, season reset. | 32 theorems, checked by Lean |
-| `SoonEngine.lean` | `soon-engine`: the game as a process. One JSON command per line in, one JSON reply per line out. It only calls the functions in `Soon/`. | Tested: a scripted game in `tests/engine/` (37 replies), run by `scripts/engine-test.sh` |
+| `Soon/Lite.lean` | The rules of S👀N lite, the play-money game ([docs/lite-v1.md](docs/lite-v1.md)): heat from a post's counters, the 12-hour market, the house quote, trading and closing against the engine, the spotter bonus and the season reset. | 39 theorems, checked by Lean |
+| `Soon/Game.lean` | The whole game: a wallet per player, one engine per market, moving money in and out, liquidation by house takeover, closing a market and paying out, season reset. | 35 theorems, checked by Lean |
+| `SoonEngine.lean` | `soon-engine`: the game as a process. One JSON command per line in, one JSON reply per line out. It only calls the functions in `Soon/`. | Tested: a scripted game in `tests/engine/` (48 replies), run by `scripts/engine-test.sh` |
 | `server/` | The lite game server (TypeScript, no dependencies): stub sign-in, HTTP API, fake posts with made-up engagement, a timer that feeds readings, the submission rules, an event log it replays on restart. It passes engine numbers through and computes none. | Tested: one end-to-end test against the real binary (`npm test` in `server/`) |
 | `Program.lean` | The on-chain heat oracle, compiled to Solana bytecode with [lean-solana-kit](https://github.com/Lean-Client/lean-solana-kit). One market account per rumor, created by `init`: 32 bytes of oracle authority, the heat, and a status word (0 uninitialized, 1 live, 2 confirmed, 3 denied, 4 delisted). | 2 theorems on what an instruction does (`post_ok`, `init_ok`), 5 on how the program is put together, 29 LiteSVM tests, and the build proven to match the source (`lsk prove`) |
 
@@ -107,8 +107,12 @@ replies + new reposts over the last 6 hours (since the market opened, if it is y
   keeps its readings in the order this needs (a counter X reports lower than before is stored as unchanged).
 - `closed_is_final`: 12 hours after opening, a market takes no reading and no trade, and its heat is the last
   heat whatever the time.
-- `halfSpread_exact`, `quote_house_edge`: the house quote is heat ± 0.5% with no rounding, and the spread is
-  never in the player's favor.
+- `mid_round_trip`, `quote_round_trip`: the house's price is heat moved by how one-sided the players are, plus
+  or minus 0.5% of heat. Buying and selling back the same size at the same heat happens at the same mid, so a
+  round trip only loses the two spreads. `mid_mono`: the more the players hold, the more the next unit costs.
+  `tradeHouse_inv`: a trade against the house keeps the balance sheet exact. The earlier `quote_house_edge`
+  (the house never loses on execution) no longer holds and was removed on purpose: with a price that follows
+  demand, the house can sell below heat when players are net short.
 - `tradeAt_inv`, `closeAt_inv`, `closePosition_inv`, `paySpotter_inv`, `seasonReset_inv`: trading, closing a
   position at the last heat, the 250 spotter bonus and the season reset each keep the balance sheet exact.
 - `closeAt_flat`: a closed position leaves no position and no debt. `seasonReset_balances`: after a reset
@@ -121,12 +125,15 @@ replies + new reposts over the last 6 hours (since the market opened, if it is y
 
 - Every operation keeps it: `addPlayer_conserved`, `openTable_conserved`, `fund_conserved`,
   `defund_conserved`, `tradeG_conserved`, `recordG_conserved`, `liquidateG_conserved`, `closeTable_conserved`,
-  `voidTable_conserved`, `seasonReset_conserved`. `settle_once`: a settled table cannot be paid out twice.
+  `voidTable_conserved`, `cashOut_conserved`, `seasonReset_conserved`. `settle_once`: a settled table cannot be paid out twice.
 - Each market has an engine of its own, so a player can lose at a table at most what they moved into it.
   `freshEngine_inv`, `addAccount_inv`, `fundTable_inv`, `takeOver_inv` and `closeAll_inv` show the table
   operations keep that engine's balance sheet (`Inv`).
 - `takeOver_netPos`: when the house takes over a liquidated position, net open interest stays zero.
 - `payout_eq_equity`: a closed account is paid exactly what it was worth.
+- `realize_inv`: turning a flat account's profit into capital, so a player can cash out before the market
+  closes, changes nothing on the engine's balance sheet. `realize` is the game's own rule, not Percolator's,
+  which releases profit gradually.
 
 ### The build matches its source
 
@@ -180,13 +187,26 @@ inlining its key comparison past 4 uses and the prover knows only the inlined fo
   `Program.lean` follows `Soon/Heat.lean`: the two state the same rules separately.
 - No playable game yet. `docs/lite-v1.md` is the plan for the first one (play money, off chain). Its rules are
   in `Soon/Lite.lean` and `Soon/Game.lean` and run in the `soon-engine` binary, and `server/` plays them over
-  HTTP with fake heat, with a web app at `/` (`server/public/index.html`). The X reader is not built, so the
-  only posts are six made-up ones.
+  HTTP, with a web app at `/` (`server/public/index.html`). Until an X token and a judge key are set, the only
+  posts are six made-up ones.
+- The X source (`server/src/xsource.ts`) has never been run against the real API. It is written from X's
+  documentation for `GET /2/tweets/{id}` and tested against responses of that documented shape, with no network.
+  It reads through the official API only, counts every read against a daily budget, and gives no reading on any
+  error or rate limit. The first real run needs `SOON_X_BEARER` and may show differences.
+- Real posts are one piece away. The server takes posts from "sources" (`server/src/sources.ts`); the test posts
+  are one, and X will be another, needing only `lookup` (the post behind a link) and `counters`. Everything
+  after that is built and tested with a stand-in source: the follower minimum, top-level only, the 2-hour age
+  limit, one market per post, 20 live, 3 submissions an hour, the account blocklist, the judge, and readings
+  that are skipped, not invented, when a post cannot be read. The link box in the web app appears only when a
+  real source and a judge are both connected.
 - The judge (`server/src/judge.ts`) is built but has never been run against a real model: there is no key here.
   Its tests use a stand-in model and check the plumbing (the post is passed only as data, a malformed answer or
   a failing model is a refusal). How well a real model follows the instructions, including on the injection
   attempts in the 34-post test set, is unmeasured; `npm run judge:eval` in `server/` measures it. No game path
-  calls the judge yet, because fake posts carry fixed verdicts. Admin override of a verdict is not built.
+  calls it with real input yet: test posts carry fixed verdicts, and there is no source of real posts. Admin
+  override of a verdict is not built.
+- The event log stores what a replay needs (which post, its counters at each reading, the verdict's score) and
+  not the post's text.
 - The web app is one page of plain JavaScript, checked by hand in a browser at desktop and phone width; it has
   no automated test beyond "the page is served". It shows what the server sends and does one calculation: the
   position size to ask for from an amount and a leverage, which the engine then accepts or refuses.
@@ -198,22 +218,29 @@ inlining its key comparison past 4 uses and the prover knows only the inlined fo
   It has no clock and no storage: the server supplies `now` and replays accepted commands to restore a game.
 - Lite, margin is isolated per market: a player moves money from a wallet into a market and gets it back when
   the market closes (or earlier, free capital only). There is no shared margin across markets.
+- Lite, heat is still predictable: it measures growth over the last 6 hours, so it climbs for hours while that
+  window fills. A bot that goes long the moment a market opens and holds 6 hours turns 10,250 into about 24,000
+  on the slow-burn test post and 84,000 on the spike (before the opening-heat and price-impact changes it was
+  9 to 22 million). The price impact lets competing players take that edge from each other; it does not remove
+  it for the first one. The fix is to measure pace, not accumulated growth; that is a change to the formula
+  and its proofs, tracked as its own issue.
 - Lite, the house is the mint: each table's LP is created with 1,000,000 play USDC and what it ends with is
   burned. `Conserved` accounts for that; nothing limits how much the house can lose.
 - Lite, `takeOver` is not from Percolator: a liquidated position moves to the house LP at the current heat.
   `Soon/Lite.lean`'s `paySpotter` and `seasonReset` (engine-level) are not used by the game, which pays the
   bonus into the wallet and resets wallets.
 - Lite, a market's heat measures growth over the last 6 hours, so a post that has gone quiet ends at the 1.0
-  floor: most markets close near the floor and a long held to the close loses nearly everything. This follows
-  from the plan's formula; whether it makes a good game is untested.
+  floor. Markets were shortened from 48 to 12 hours for this reason; over 12 hours the test posts close between
+  40% and 100% of their peak. Whether that makes a good game is untested with real players.
 - Lite, rules not in Lean yet: who may be posted about (100,000 followers, the blocklist), the judge that
   decides whether a post is a rumor or vague, one market per post, at most 20 live markets, a post under 2
-  hours old, 3 submissions per player per hour, admin removal, the one-week season and the leaderboard order,
+  hours old, 3 submissions per player per hour, when a season ends and the leaderboard order,
   and a maintenance margin number (the plan names none). `paySpotter` pays the bonus; nothing in Lean stops
   it being paid twice for one market or for a post that did not open one.
 - Lite, `closeAt` is not from Percolator: it is `liquidate`'s close-out without the margin test. A profit it
-  realizes stays in `pnl`, which `withdraw` never pays out (no PnL warmup is ported); for play money only the
-  account's value matters.
+  realizes stays in `pnl`; the game's `realize` moves it to capital when a player cashes out. Percolator
+  releases profit gradually (warmup) to blunt manipulation; that is not ported, so a player can take a profit
+  out at once. Fine for play money, not for real money.
 - Lite, heat is only as right as its readings: the proofs say nothing about what X returns, and nothing proves
   that readings arrive every 30 minutes.
 - Nothing computes the heat index yet. `docs/heat-index.md` is a draft specification of it (formula, listing,
@@ -227,13 +254,15 @@ Needs Lean 4.36.0 (elan), Rust for tests, and a clone of lean-solana-kit for `ls
     scripts/engine-test.sh   # builds soon-engine and replays the scripted game in tests/engine/
     scripts/limbs-test.sh    # compiles LimbsProgram.lean with lean-svm and compares it with Rust's u128 in LiteSVM
     (cd server && npm test)  # the game server end to end against the binary (Node 22.18+)
+    (cd server && npm run bots)  # what a no-skill strategy earns; if it multiplies its money, the rules are broken
     lsk build           # build/soon.so
     lsk test            # the 29 LiteSVM tests (needs rustc 1.97.1+; with 1.97.0 add --ignore-rust-version to cargo)
 
-## Play it locally (fake heat)
+## Play it locally
 
     lake build soon-engine
-    cd server && SOON_SPEED=90 npm start      # a 12-hour market lasts 8 minutes
+    cd server && npm start                    # real time, to play on posts you add yourself
+    cd server && SOON_SPEED=90 npm start      # or a quick demo: a 12-hour market on a test post lasts 8 minutes
 
 On Windows, in PowerShell (the binary is `.lake\build\bin\soon-engine.exe`; the server finds it):
 
@@ -252,6 +281,43 @@ short. Open it in a second browser profile to play against someone. The same act
 and sizes are whole millionths.
 It is play money and the engagement data is made up (`server/src/fixtures.ts` says which totals were observed).
 
+## Running it for other people
+
+- **Notices.** Each player sees what happened to them while they were away: liquidated, a market closed or was
+  removed. Notices are rebuilt from the saved game on restart.
+- **Seasons.** A season is one week of game time. When the week is up no new market opens; once the last
+  market has closed, the season ends by itself: the top three are recorded and shown, everyone goes back to
+  10,000, and the next season starts. An admin can also end a season early when no market is live.
+- **Posts added by players (on by default).** No API and no keys: a player pastes a link to a post on X, types
+  in its replies, reposts and quotes and how many minutes old it is, and confirms it is from a big public
+  account. Any player can update the numbers later; a counter never goes down; the last updater's name is
+  shown. Everything is the players' word, so wrong numbers are handled by people: an admin removes the market
+  or blocks the account. The follower count cannot be checked this way. Run in real time (`SOON_SPEED=1`).
+  Turn it off with `SOON_OWN_POSTS=0`.
+- **The moderator adds posts directly.** On the `#admin` page, "Add a post yourself" takes a link, the
+  numbers, the age and optionally the text, and opens the market at once. No API, no cost, no queue. These
+  markets are opened by a house player (`S👀N`) that nobody can sign up as and that is left off the
+  leaderboard, so no player gets a spotter bonus for them.
+- **A moderator approves them and enters the numbers (on whenever `SOON_ADMIN` is set).** A player sends
+  only the link, and optionally the post's text. It waits in a queue on the `#admin` page. The moderator
+  opens the post, enters its replies and reposts (quotes if shown), and approves or rejects it; the market opens
+  only on approval, and the player who sent it gets the spotter bonus. Afterwards only the moderator can
+  update a market's numbers, from the same page. Players never enter numbers in this mode, so they cannot
+  make them up; the price is that heat moves only when the moderator updates it. If the judge's key is set
+  and the text was pasted, the queue shows the AI's opinion on how vague it is. That is advice: the AI reads
+  the pasted text, it cannot open X or see the numbers. Off-limits topics are refused before they reach the
+  queue. A post nobody decides on drops out after 6 hours. `SOON_MODERATE=0` goes back to players typing
+  numbers with nobody approving.
+- **Real posts.** Set `SOON_X_BEARER` (an X API bearer token; optionally `SOON_X_DAILY_READS`, default 2000)
+  and the judge's `SOON_JUDGE_KEY`, `SOON_JUDGE_MODEL`, `SOON_JUDGE_API_VERSION`, and run at `SOON_SPEED=1`.
+  The web app then shows a box to paste a link to a post. Neither the X source nor the judge has been run
+  against the real services yet. Keep the keys in the environment; never commit them.
+- **Admin.** Start the server with `SOON_ADMIN=<a long random key>`. Add `#admin` to the game's address and
+  enter the key to remove a live market, block an account from being submitted, or end the season. The same
+  actions are `POST /api/admin/remove`, `/api/admin/block` and `/api/admin/reset` with the key as the bearer
+  token. Without `SOON_ADMIN` the admin routes are off. In a codespace a key is generated for each run and
+  printed in the terminal.
+
 ## Try it in the browser (GitHub Codespaces)
 
 On the repository page: Code, Codespaces, "Create codespace on main". The first start installs Lean and builds
@@ -262,6 +328,11 @@ address. Anyone with that address can play while the codespace is running; it st
 
 First run on 2026-12-14: the build and the server start worked. The editor's built-in preview pane cannot show
 the game while the port is private (it tries to frame GitHub's sign-in), so the game opens in a browser tab.
+
+## A real address
+
+`Dockerfile` builds the whole game as one container, and `render.yaml` runs it on Render's free plan with the
+saved game kept in a private GitHub repository. Steps and limits: [docs/deploy.md](docs/deploy.md).
 
 ## Credits
 

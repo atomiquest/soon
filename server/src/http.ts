@@ -52,9 +52,37 @@ export function serve(game: Game, clock: () => number, adminKey?: string): Serve
         const body = await readJson(req);
         return done(await game.signup(String(body.name ?? "")));
       }
+      if (route === "GET /api/admin/queue") {
+        if (!adminKey || token !== adminKey) return send(403, { ok: false, error: "Admins only." });
+        return send(200, game.queue(clock()));
+      }
+      if (route === "POST /api/admin/approve" || route === "POST /api/admin/reject") {
+        if (!adminKey || token !== adminKey) return send(403, { ok: false, error: "Admins only." });
+        const b = await readJson(req);
+        const id = wholeNumber(b.id);
+        if (id === undefined) return send(400, { ok: false, error: "Which post?" });
+        if (route.endsWith("/reject")) return done(await game.reject(id, clock()));
+        return done(await game.approve(id, { counters: { replies: Number(b.replies), reposts: Number(b.reposts), quotes: Number(b.quotes ?? 0) } }, clock()));
+      }
+      if (route === "POST /api/admin/post") {
+        if (!adminKey || token !== adminKey) return send(403, { ok: false, error: "Admins only." });
+        const b = await readJson(req);
+        return done(await game.addByModerator({ link: String(b.link ?? ""), counters: { replies: Number(b.replies), reposts: Number(b.reposts), quotes: Number(b.quotes ?? 0) }, text: typeof b.text === "string" ? b.text : undefined }, clock()));
+      }
+      if (route === "POST /api/admin/report") {
+        if (!adminKey || token !== adminKey) return send(403, { ok: false, error: "Admins only." });
+        const b = await readJson(req);
+        const target = wholeNumber(b.market);
+        if (target === undefined) return send(400, { ok: false, error: "Which market?" });
+        return done(await game.moderatorReport(target, { replies: Number(b.replies), reposts: Number(b.reposts), quotes: Number(b.quotes ?? 0) }, clock()));
+      }
       if (route === "POST /api/admin/reset") {
         if (!adminKey || token !== adminKey) return send(403, { ok: false, error: "Admins only." });
-        return done(await game.reset());
+        return done(await game.reset(clock()));
+      }
+      if (route === "POST /api/admin/block") {
+        if (!adminKey || token !== adminKey) return send(403, { ok: false, error: "Admins only." });
+        return done(await game.block(String((await readJson(req)).author ?? "")));
       }
       if (route === "POST /api/admin/remove") {
         if (!adminKey || token !== adminKey) return send(403, { ok: false, error: "Admins only." });
@@ -67,13 +95,20 @@ export function serve(game: Game, clock: () => number, adminKey?: string): Serve
 
       const body = await readJson(req);
       const market = wholeNumber(body.market);
-      if (route === "POST /api/submit") return done(await game.submit(player, String(body.post ?? ""), clock()));
+      if (route === "POST /api/submit") return done(await game.submit(player, String(body.link ?? ""), clock()));
+      // Quotes are not shown on every view of a post, so they may be left out: 0 then.
+      const counted = () => ({ replies: Number(body.replies), reposts: Number(body.reposts), quotes: Number(body.quotes ?? 0) });
+      if (route === "POST /api/post") {
+        return done(await game.submitOwn(player, { link: String(body.link ?? ""), counters: counted(), text: typeof body.text === "string" ? body.text : undefined, bigAccount: body.big === true }, clock()));
+      }
       if (market === undefined) return send(400, { ok: false, error: "Which market?" });
       if (route === "POST /api/fund" || route === "POST /api/defund") {
         const amount = wholeNumber(body.amount);
         if (amount === undefined || amount === 0) return send(400, { ok: false, error: "Amount must be a positive whole number of millionths." });
         return done(await (route.endsWith("/fund") ? game.fund(player, market, amount, clock()) : game.defund(player, market, amount, clock())));
       }
+      if (route === "POST /api/report") return done(await game.report(player, market, counted(), clock()));
+      if (route === "POST /api/cashout") return done(await game.cashOut(player, market, clock()));
       if (route === "POST /api/trade") {
         const size = wholeNumber(body.size, true);
         if (size === undefined || size === 0) return send(400, { ok: false, error: "Size must be a nonzero whole number of millionths." });

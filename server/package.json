@@ -6,7 +6,8 @@
   "engines": { "node": ">=22.18" },
   "scripts": {
     "start": "node src/main.ts",
-    "test": "node --test test/*.test.ts",
-    "judge:eval": "node scripts/judge-eval.ts"
+    "test": "node --test --test-timeout=60000 test/*.test.ts",
+    "judge:eval": "node scripts/judge-eval.ts",
+    "bots": "node scripts/lazy-bots.ts"
   }
 }

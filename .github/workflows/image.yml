@@ -1,0 +1,33 @@
+# Builds the container and checks that the game answers. Runs when the things inside the image change.
+name: image
+on:
+  push:
+    branches: [main, deploy]
+    paths: [Dockerfile, .dockerignore, lakefile.toml, lake-manifest.json, lean-toolchain, "Soon/**", "*.lean", "server/src/**", "server/public/**", "server/package.json", .github/workflows/image.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t soon .
+      - name: The game answers, a moderator's post opens a market, and a restart keeps it
+        run: |
+          set -euo pipefail
+          docker volume create soon-data
+          docker run -d --name soon -p 8787:8787 -e SOON_ADMIN=ci-key -v soon-data:/data soon
+          for i in $(seq 1 30); do curl -sf localhost:8787/api/state > /dev/null && break; sleep 1; done
+          curl -sf localhost:8787/ | grep -q "<title"
+          # A post id carries its time: make one that is ten minutes old. No quotes sent: they are optional.
+          ID=$(( ($(date +%s%3N) - 1288834974657 - 600000) << 22 ))
+          curl -sf -X POST localhost:8787/api/admin/post -H 'authorization: Bearer ci-key' -H 'content-type: application/json' \
+            -d "{\"link\":\"https://x.com/example/status/$ID\",\"replies\":3,\"reposts\":5}" | tee /tmp/open.json
+          grep -q '"ok":true' /tmp/open.json
+          docker stop soon && docker rm soon
+          docker run -d --name soon -p 8787:8787 -e SOON_ADMIN=ci-key -v soon-data:/data soon
+          for i in $(seq 1 30); do curl -sf localhost:8787/api/state > /tmp/state.json && break; sleep 1; done
+          grep -q '"ticker":"EXAMPLE"' /tmp/state.json
+          docker logs soon

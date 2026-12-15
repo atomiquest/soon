@@ -74,6 +74,7 @@ td.num,th.num{text-align:right;font-family:'JetBrains Mono',monospace}
   </div>
 </header>
 
+<p id="podium" class="mono" style="margin:0;padding:10px 20px;background:#1C1D21;border-bottom:1px solid var(--line);color:var(--signal)" hidden></p>
 <main>
   <div class="side" style="display:flex;flex-direction:column;gap:16px">
     <section aria-labelledby="h-live">
@@ -84,6 +85,28 @@ td.num,th.num{text-align:right;font-family:'JetBrains Mono',monospace}
     <section aria-labelledby="h-spot">
       <h2 id="h-spot">Spot a post</h2>
       <p class="note">These are test posts with made-up engagement. Open a market on one and you get a 250 bonus. Only rumors and vague posts qualify.</p>
+      <form id="link-form" hidden>
+        <label for="link" class="mute">Paste a link to a post</label>
+        <div class="two" style="margin-top:6px"><input id="link" autocomplete="off" inputmode="url" style="flex:3"><button class="primary">Submit</button></div>
+      </form>
+      <form id="own-form" hidden style="display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--line2);border-radius:12px">
+        <b>Add a post from X</b>
+        <label for="own-link" class="mute">Link to the post</label>
+        <input id="own-link" autocomplete="off" inputmode="url" placeholder="https://x.com/name/status/...">
+        <div id="own-numbers" style="display:flex;flex-direction:column;gap:8px">
+        <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">
+          <div><label for="own-replies" class="mute">Replies</label><input id="own-replies" inputmode="numeric" value="0"></div>
+          <div><label for="own-reposts" class="mute">Reposts</label><input id="own-reposts" inputmode="numeric" value="0"></div>
+          <div><label for="own-quotes" class="mute">Quotes (if shown)</label><input id="own-quotes" inputmode="numeric" value="0"></div>
+        </div>
+        </div>
+        <label for="own-text" class="mute">The post's text (optional; lets the AI check it is vague)</label>
+        <textarea id="own-text" rows="2" maxlength="600" style="width:100%;background:transparent;color:inherit;border:1px solid var(--line2);border-radius:10px;padding:10px;font:inherit"></textarea>
+        <label style="display:flex;gap:10px;align-items:flex-start;min-height:44px"><input id="own-big" type="checkbox" style="width:22px;min-height:22px;flex:none;margin-top:2px"><span>This is a big public account (100,000 followers or more), and the post is not about someone's private life.</span></label>
+        <button class="primary" id="own-send">Open a market</button>
+        <p class="note" id="own-note">You type in what you see on the post. Anyone can update the numbers later. Wrong numbers get a market removed.</p>
+        <div id="own-waiting"></div>
+      </form>
       <div id="posts"></div>
     </section>
   </div>
@@ -101,7 +124,31 @@ td.num,th.num{text-align:right;font-family:'JetBrains Mono',monospace}
         <div class="stat"><span id="m-closes-label">Closes in</span><b id="m-closes"></b></div>
         <div class="stat"><span>Max leverage now</span><b id="m-lev"></b></div>
       </div>
+      <div id="m-own" hidden style="display:flex;flex-direction:column;gap:8px">
+        <div class="bar"><a id="m-link" target="_blank" rel="noopener noreferrer" style="color:var(--signal);min-height:44px;display:inline-flex;align-items:center">Open the post on X</a><span class="mute" id="m-by"></span></div>
+        <div id="m-text"></div>
+        <form id="report-form" class="bar" style="align-items:flex-end">
+          <div style="flex:1 1 90px"><label for="rep-replies" class="mute">Replies</label><input id="rep-replies" inputmode="numeric"></div>
+          <div style="flex:1 1 90px"><label for="rep-reposts" class="mute">Reposts</label><input id="rep-reposts" inputmode="numeric"></div>
+          <div style="flex:1 1 90px"><label for="rep-quotes" class="mute">Quotes (if shown)</label><input id="rep-quotes" inputmode="numeric"></div>
+          <button>Update numbers</button>
+        </form>
+      </div>
       <svg class="chart" id="chart" viewBox="0 0 800 220" preserveAspectRatio="none" role="img" aria-label="Heat over time"></svg>
+    </section>
+    <section>
+      <details>
+        <summary style="cursor:pointer;min-height:44px;display:flex;align-items:center;font:500 18px 'Space Grotesk',sans-serif">How it works</summary>
+        <ul style="margin:8px 0 0;padding-left:20px;display:flex;flex-direction:column;gap:8px;color:#C9CAC5">
+          <li><b>Heat</b> is how hard people are reacting to a post, from its replies, reposts and quotes. A market opens at the heat the post already has.</li>
+          <li><b>Long</b> wins if heat goes up from where you got in. <b>Short</b> wins if it goes down.</li>
+          <li><b>Put in</b> is the most you can lose in that market. <b>Leverage</b> makes wins and losses bigger. If the heat moves far enough against you, you are <b>liquidated</b>: the position is closed for you and most of what you put in is gone.</li>
+          <li>The price is not exactly the heat. It leans against the crowd: the more players are long, the more a long costs. Each trade also costs 0.5%.</li>
+          <li>A market runs 12 hours. When it closes, every open position is settled at the last heat and the money returns to wallets.</li>
+          <li>A season lasts a week. Everyone starts it with 10,000. Highest worth at the end wins, then everyone resets.</li>
+          <li>It is play money. There is nothing to deposit, buy or cash out.</li>
+        </ul>
+      </details>
     </section>
     <section id="welcome">
       <h2>Trade it before it's real</h2>
@@ -121,15 +168,47 @@ td.num,th.num{text-align:right;font-family:'JetBrains Mono',monospace}
         <button class="go-long" id="btn-long">Long</button>
         <button class="go-short" id="btn-short">Short</button>
       </div>
-      <p class="note" style="margin-top:8px">Long: you think it gets louder. Short: you think the heat dies. The house takes 0.5% each way. You can lose what you put in, no more.</p>
+      <p class="note" style="margin-top:8px">Long: you think it gets louder. Short: you think the heat dies. The house takes 0.5% each way, and the price moves against you the more players are already on your side. You can lose what you put in, no more.</p>
     </div>
     <div id="close-form" class="two" hidden>
-      <button class="primary" id="btn-close">Close position</button>
+      <button class="primary" id="btn-close">Close and cash out</button>
     </div>
     <div id="out-form" hidden>
       <button id="btn-out" style="width:100%">Take money out</button>
-      <p class="note" style="margin-top:8px">Profit is paid into your wallet when the market closes.</p>
+      <p class="note" style="margin-top:8px">Moves everything you have in this market back to your wallet.</p>
     </div>
+  </section>
+  <section aria-labelledby="h-mine" id="mine" style="flex:1 1 100%" hidden>
+    <h2 id="h-mine">Your positions</h2>
+    <div style="overflow-x:auto"><table style="min-width:520px"><thead><tr><th scope="col">Market</th><th scope="col">Side</th><th scope="col" class="num">Size</th><th scope="col" class="num">Entry</th><th scope="col" class="num">Heat now</th><th scope="col" class="num">Worth</th></tr></thead><tbody id="mine-rows"></tbody></table></div>
+  </section>
+  <section aria-labelledby="h-news" id="news" style="flex:1 1 100%" hidden>
+    <h2 id="h-news">What happened</h2>
+    <div id="news-rows"></div>
+  </section>
+  <section aria-labelledby="h-admin" id="admin" style="flex:1 1 100%" hidden>
+    <h2 id="h-admin">Admin</h2>
+    <label for="admin-key" class="mute">Admin key</label>
+    <input id="admin-key" type="password" autocomplete="off" style="max-width:320px">
+    <h3 style="margin:12px 0 4px">Add a post yourself</h3>
+    <form id="mod-form" style="display:flex;flex-direction:column;gap:8px;max-width:640px">
+      <label for="mod-link" class="mute">Link to the post on X</label>
+      <input id="mod-link" autocomplete="off" inputmode="url" placeholder="https://x.com/name/status/...">
+      <div class="bar" style="align-items:flex-end">
+        <label class="mute">Replies <input id="mod-replies" inputmode="numeric" style="max-width:110px"></label>
+        <label class="mute">Reposts <input id="mod-reposts" inputmode="numeric" style="max-width:110px"></label>
+        <label class="mute">Quotes (if shown) <input id="mod-quotes" inputmode="numeric" style="max-width:110px"></label>
+      </div>
+      <p class="note">Type the replies and reposts you see under the post. Quotes only appear on some views; leave it empty if you do not see them. Likes and views are not used. The post's age is read from the link: it must be under 2 hours old.</p>
+      <label for="mod-text" class="mute">The post's text (optional; shown on the market)</label>
+      <textarea id="mod-text" rows="2" maxlength="600" style="width:100%;background:transparent;color:inherit;border:1px solid var(--line2);border-radius:10px;padding:10px;font:inherit"></textarea>
+      <div><button class="primary">Open the market now</button></div>
+    </form>
+    <h3 style="margin:12px 0 4px">Posts waiting for you</h3>
+    <div id="admin-queue" style="display:flex;flex-direction:column;gap:12px"></div>
+    <h3 style="margin:12px 0 4px">Live markets</h3>
+    <div id="admin-rows"></div>
+    <div><button id="admin-reset">End the season (only when every market is closed)</button></div>
   </section>
   <section aria-labelledby="h-board" style="flex:1 1 100%">
     <h2 id="h-board">Leaderboard</h2>
@@ -146,7 +225,9 @@ const $ = (id) => document.getElementById(id);
 const USDC = 1e6;
 const money = (v) => (v == null ? "" : (Math.round(v / 1e4) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const points = (v) => (v == null ? "" : (v / 1e6).toFixed(1));
-let token = null, state = null, picked = null, lev = 1;
+let token = null, state = null, picked = null, lev = 1, seenNotice = null, reportMarket = null;
+const num = (id) => Number($(id).value.replace(/[,\s]/g, ""));
+const ago = (seconds) => (seconds < 60 ? "just now" : seconds < 3600 ? `${Math.floor(seconds / 60)}m ago` : `${Math.floor(seconds / 3600)}h ago`);
 try { token = localStorage.getItem("soon-token"); } catch {}
 
 const EYES = {
@@ -170,6 +251,51 @@ async function api(method, path, body) {
   if (!res.ok) throw new Error(data.error || "Something went wrong.");
   return data;
 }
+async function admin(path, body, done) {
+  try {
+    const res = await fetch(path, { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + $("admin-key").value }, body: JSON.stringify(body) });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Refused.");
+    toast(done); await refresh();
+  } catch (e) { toast(e.message); }
+}
+// The moderator's queue. Redrawn only when it changes, so numbers being corrected are not wiped.
+let queueSeen = "", queueCall = 0, rowsSeen = "";
+async function loadQueue() {
+  const key = $("admin-key").value;
+  if (!key) return $("admin-queue").replaceChildren(el("span", { class: "mute" }, "Enter the admin key to see them."));
+  let data;
+  const call = ++queueCall; // an answer that arrives after a newer request was sent is dropped
+  try {
+    const res = await fetch("/api/admin/queue", { headers: { authorization: "Bearer " + key } });
+    data = await res.json();
+    if (call !== queueCall) return;
+    if (!res.ok) throw new Error(data.error);
+  } catch (e) { if (call !== queueCall) return; queueSeen = ""; return $("admin-queue").replaceChildren(el("span", { class: "mute" }, e.message || "Could not load.")); }
+  const sig = JSON.stringify(data.queue.map((q) => q.id));
+  if (sig === queueSeen) return;
+  queueSeen = sig;
+  if (!data.queue.length) return $("admin-queue").replaceChildren(el("span", { class: "mute" }, "Nothing waiting."));
+  $("admin-queue").replaceChildren(...data.queue.map((q) => {
+    const box = (label, v) => { const i = el("input", { inputmode: "numeric", value: String(v), "aria-label": label, style: "max-width:110px" }); return [el("label", { class: "mute" }, label, i), i]; };
+    const [l1, replies] = box("Replies ", ""), [l2, reposts] = box("Reposts ", ""), [l3, quotes] = box("Quotes (if shown) ", "");
+    const n = (i) => Number(i.value.replace(/[,\s]/g, ""));
+    return el("div", { style: "border:1px solid var(--line2);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px" },
+      el("div", { class: "bar" }, el("a", { href: q.link, target: "_blank", rel: "noopener noreferrer", style: "color:var(--signal)" }, `Open @${q.handle}'s post on X`), el("span", { class: "mute" }, `sent by ${q.by} ${q.sent_minutes_ago} min ago; posted ${q.posted_minutes_ago} min ago`)),
+      el("div", {}, q.text ?? "(no text given)"),
+      el("div", { class: "mute" }, q.advice ? `AI on the text: ${q.advice.qualifies ? "vague enough" : "not vague enough"}, ${q.advice.vagueness} / 100. ${q.advice.reason}` : "AI: not judged (no key connected, or no text given). The AI cannot open X."),
+      el("div", { class: "mute" }, "Open the post and enter what it shows. Players do not enter numbers."),
+      el("div", { class: "bar", style: "align-items:flex-end" }, l1, l2, l3,
+        el("button", { class: "primary", onclick: () => { if ([replies, reposts].some((i) => i.value.trim() === "")) return toast("Enter the replies and reposts first."); admin("/api/admin/approve", { id: q.id, replies: n(replies), reposts: n(reposts), quotes: n(quotes) }, "Approved. Market opened."); } }, "Approve with these numbers"),
+        el("button", { onclick: () => admin("/api/admin/reject", { id: q.id }, "Rejected.") }, "Reject")));
+  }));
+}
+// Redraw for a new key only: leaving the key field also fires "change", and must not wipe typed numbers.
+let queueKey = "";
+// The admin key is remembered for this browser tab only, so a refresh does not ask again.
+try { const k = sessionStorage.getItem("soon-admin"); if (k) { $("admin-key").value = k; queueKey = k; } } catch {}
+$("admin-key").addEventListener("change", () => { try { sessionStorage.setItem("soon-admin", $("admin-key").value); } catch {} });
+$("admin-key").addEventListener("change", () => { if ($("admin-key").value !== queueKey) { queueKey = $("admin-key").value; queueSeen = ""; } loadQueue(); });
 async function act(fn) { try { await fn(); await refresh(); } catch (e) { toast(e.message); } }
 
 function el(tag, props = {}, ...kids) {
@@ -202,7 +328,10 @@ function drawChart(m) {
 
 function render() {
   const s = state;
-  $("season").textContent = `Season ${s.season}`;
+  const left = s.season_ends_at - s.now;
+  $("season").textContent = left > 0 ? `Season ${s.season} · ends in ${left >= 86400 ? `${Math.floor(left / 86400)}d ${Math.floor((left % 86400) / 3600)}h` : duration(left)}` : `Season ${s.season} · over, last markets closing`;
+  $("podium").hidden = !s.last_season;
+  if (s.last_season) $("podium").textContent = `Season ${s.last_season.season} winners: ` + s.last_season.podium.map((p, i) => `${i + 1}. ${p.name ?? "?"} (${money(p.worth)})`).join("   ");
   $("signup").hidden = !!s.me;
   $("wallet").textContent = s.me ? `${s.me.name} · ${money(s.me.wallet)} USDC` : "";
 
@@ -212,26 +341,78 @@ function render() {
   $("markets").replaceChildren(...live.slice().reverse().map((m) =>
     el("button", { class: "row", "aria-current": String(m.k === picked), onclick: () => { picked = m.k; render(); } },
       el("span", { class: "eyes", html: eyes(mood(m), 16), "aria-hidden": "true" }),
-      el("span", { class: "grow" }, el("b", {}, `$SOON-${m.fixture.toUpperCase()}`), el("br"), el("span", { class: "mute" }, m.open ? m.label : m.removed ? "Removed" : "Closed")),
+      el("span", { class: "grow" }, el("b", {}, `$SOON-${m.ticker}`), el("br"), el("span", { class: "mute" }, m.open ? m.label : m.removed ? "Removed" : "Closed")),
       el("span", { class: "mono" }, points(m.heat)))));
 
   $("posts").replaceChildren(...s.posts.map((p) =>
     el("div", { class: "row" },
       el("span", { class: "grow" }, p.label),
-      el("button", { ...(p.live || !s.me ? { disabled: "" } : {}), onclick: () => act(async () => { const r = await api("POST", "/api/submit", { post: p.id }); picked = r.market; toast("Market opened. Spotter bonus paid."); }) }, p.live ? "Live" : "Submit"))));
+      el("button", { ...(p.live || !s.me ? { disabled: "" } : {}), onclick: () => act(async () => { const r = await api("POST", "/api/submit", { link: p.link }); picked = r.market; toast("Market opened. Spotter bonus paid."); }) }, p.live ? "Live" : "Submit"))));
 
+  $("link-form").hidden = !s.real_posts || !s.me;
+  $("own-form").hidden = !s.own_posts || !s.me;
+  $("own-numbers").hidden = !!s.moderated;
+  $("own-send").textContent = s.moderated ? "Send to the moderator" : "Open a market";
+  $("own-note").textContent = s.moderated ? "Send the link. A moderator opens the post, enters its numbers, and approves it or not. Only the moderator updates the numbers afterwards. You get the spotter bonus if it opens." : "You type in what you see on the post. Anyone can update the numbers later. Wrong numbers get a market removed.";
+  $("own-waiting").replaceChildren(...(s.me?.waiting ?? []).map((w) => el("div", { class: "kv" }, el("span", {}, `@${w.handle}`), el("span", { class: "mute" }, "waiting for the moderator"))));
   $("board").replaceChildren(...s.leaderboard.map((r, i) =>
     el("tr", {}, el("td", { class: "mono" }, String(i + 1)), el("td", {}, r.name ?? "?"), el("td", { class: "num" }, money(r.worth)))));
+
+  const mine = s.me ? live.flatMap((mk) => mk.seats.filter((x) => x.player === s.me.player && (x.pos !== 0 || x.equity > 0)).map((x) => ({ mk, x }))) : [];
+  $("mine").hidden = mine.length === 0;
+  $("mine-rows").replaceChildren(...mine.map(({ mk, x }) =>
+    el("tr", {},
+      el("td", {}, el("button", { style: "min-height:44px;border:0;padding:0;text-decoration:underline", onclick: () => { picked = mk.k; render(); window.scrollTo({ top: 0, behavior: "smooth" }); } }, `$SOON-${mk.ticker}`)),
+      el("td", { class: x.pos > 0 ? "long" : x.pos < 0 ? "short" : "mute" }, x.pos > 0 ? "Long" : x.pos < 0 ? "Short" : "None"),
+      el("td", { class: "num" }, (Math.abs(x.pos) / 1e6).toFixed(3)),
+      el("td", { class: "num" }, x.pos !== 0 ? points(x.entry) : ""),
+      el("td", { class: "num" }, points(mk.heat)),
+      el("td", { class: "num" }, money(x.equity)))));
+
+  const news = s.me ? s.me.notices : [];
+  $("news").hidden = news.length === 0;
+  $("news-rows").replaceChildren(...news.slice(0, 8).map((n) => el("div", { class: "kv" }, el("span", {}, n.text), el("span", { class: "mono mute" }, ago(s.now - n.now)))));
+  if (news.length && seenNotice !== null && news[0].now > seenNotice) toast(news[0].text);
+  seenNotice = news.length ? news[0].now : seenNotice ?? -1;
+
+  $("admin").hidden = location.hash !== "#admin";
+  if (location.hash === "#admin") loadQueue();
+  // Redrawn only when the set of live markets changes, so numbers being typed are not wiped.
+  const rowsSig = JSON.stringify(live.filter((mk) => mk.open).map((mk) => mk.k)) + s.moderated;
+  if (location.hash === "#admin" && rowsSig !== rowsSeen) {
+    rowsSeen = rowsSig;
+    $("admin-rows").replaceChildren(...live.filter((mk) => mk.open).map((mk) => {
+      const kids = [el("span", { class: "grow" }, mk.link ? el("a", { href: mk.link, target: "_blank", rel: "noopener noreferrer", style: "color:var(--signal)" }, `$SOON-${mk.ticker} by @${mk.author}`) : `$SOON-${mk.ticker} by @${mk.author}`)];
+      if (mk.manual) {
+        const box = (label) => el("input", { inputmode: "numeric", placeholder: label, "aria-label": label, style: "max-width:100px" });
+        const r = box("Replies"), p = box("Reposts"), q = box("Quotes (if shown)");
+        const n = (i) => Number(i.value.replace(/[,\s]/g, ""));
+        kids.push(r, p, q, el("button", { onclick: async () => { if ([r, p].some((i) => i.value.trim() === "")) return toast("Enter the replies and reposts."); await admin("/api/admin/report", { market: mk.k, replies: n(r), reposts: n(p), quotes: n(q) }, "Numbers updated."); r.value = p.value = q.value = ""; } }, "Update numbers"));
+      }
+      kids.push(el("button", { onclick: () => admin("/api/admin/remove", { market: mk.k }, "Market removed.") }, "Remove market"),
+        el("button", { onclick: () => admin("/api/admin/block", { author: mk.author_id }, "Account blocked.") }, "Block account"));
+      return el("div", { class: "row", style: "flex-wrap:wrap;gap:8px" }, ...kids);
+    }));
+  }
 
   const m = picked == null ? null : live[picked];
   $("market").hidden = !m; $("welcome").hidden = !!m; $("ticket").hidden = !m || !s.me;
   if (!m) return;
   $("m-eyes").innerHTML = eyes(mood(m), 24);
-  $("m-title").textContent = `$SOON-${m.fixture.toUpperCase()}`;
+  $("m-title").textContent = `$SOON-${m.ticker}`;
   $("m-sub").textContent = `${m.label} · spotted by ${m.spotter ?? "?"}`;
   $("m-state").textContent = m.open ? (mood(m) === "wide" ? "HEAT CLIMBING" : "COOLING") : m.removed ? "REMOVED" : "CLOSED";
   $("m-heat").textContent = points(m.open ? m.heat : m.final_heat ?? m.heat);
-  $("m-vague").textContent = `${m.vagueness} / 100`;
+  $("m-vague").textContent = m.vagueness == null ? "not judged" : `${m.vagueness} / 100`;
+  $("m-own").hidden = !m.manual;
+  $("m-text").textContent = m.text ?? "";
+  if (m.manual) {
+    $("m-link").href = m.link;
+    const last = m.history[m.history.length - 1];
+    $("m-by").textContent = last.by ? `numbers updated by ${last.by}, ${ago(s.now - last.now)}` : `numbers from ${m.spotter ?? "?"} when it opened`;
+    $("report-form").hidden = !m.open || !s.me || s.moderated;
+    reportMarket = m.k;
+  }
   $("m-closes-label").textContent = m.open ? "Closes in" : "Final heat";
   $("m-closes").textContent = m.open ? duration(m.closes_at - s.now) : points(m.final_heat);
   const maxLev = 10000 / m.margin_bps;
@@ -254,8 +435,7 @@ function render() {
   $("levs").replaceChildren(...options.map((l) => el("button", { type: "button", "aria-pressed": String(l === lev), onclick: () => { lev = l; render(); } }, `${l}x`)));
   $("open-form").hidden = !m.open || hasPos;
   $("close-form").hidden = !m.open || !hasPos;
-  const free = seat && !hasPos ? Math.min(seat.capital, seat.equity) : 0;
-  $("out-form").hidden = !m.open || !(free > 0);
+  $("out-form").hidden = !m.open || hasPos || !(seat && seat.equity > 0);
 
   const open = (sign) => act(async () => {
     const amount = Math.round(Number($("amount").value) * USDC);
@@ -270,13 +450,53 @@ function render() {
   });
   $("btn-long").onclick = () => open(1);
   $("btn-short").onclick = () => open(-1);
-  $("btn-close").onclick = () => act(async () => { const r = await api("POST", "/api/trade", { market: m.k, size: -seat.pos }); toast(`Closed at ${points(r.price)}.`); });
-  $("btn-out").onclick = () => act(async () => { await api("POST", "/api/defund", { market: m.k, amount: free }); toast("Back in your wallet."); });
+  $("btn-close").onclick = () => act(async () => {
+    const r = await api("POST", "/api/trade", { market: m.k, size: -seat.pos });
+    await api("POST", "/api/cashout", { market: m.k });
+    toast(`Closed at ${points(r.price)}. ${money(r.seat.equity)} USDC back in your wallet.`);
+  });
+  $("btn-out").onclick = () => act(async () => { await api("POST", "/api/cashout", { market: m.k }); toast("Back in your wallet."); });
 }
 
 async function refresh() { state = await api("GET", "/api/state"); render(); }
 
 $("logo-eyes").innerHTML = eyes("side", 22);
+$("admin-reset").onclick = () => admin("/api/admin/reset", {}, "New season started.");
+window.addEventListener("hashchange", () => state && render());
+$("link-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  act(async () => {
+    const r = await api("POST", "/api/submit", { link: $("link").value });
+    picked = r.market; $("link").value = "";
+    toast(`Market opened. Vagueness ${r.vagueness} of 100. Spotter bonus paid.`);
+  });
+});
+$("mod-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const ids = ["mod-replies", "mod-reposts", "mod-quotes"];
+  if (["mod-replies", "mod-reposts"].some((id) => $(id).value.trim() === "")) return toast("Enter the replies and reposts first.");
+  const before = $("toast").textContent;
+  await admin("/api/admin/post", { link: $("mod-link").value, replies: num("mod-replies"), reposts: num("mod-reposts"), quotes: num("mod-quotes"), text: $("mod-text").value }, "Market opened.");
+  if ($("toast").textContent === "Market opened.") for (const id of ["mod-link", "mod-text", ...ids]) $(id).value = "";
+});
+$("own-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  act(async () => {
+    const r = await api("POST", "/api/post", { link: $("own-link").value, replies: num("own-replies") || 0, reposts: num("own-reposts") || 0, quotes: num("own-quotes") || 0, text: $("own-text").value, big: $("own-big").checked });
+    $("own-link").value = ""; $("own-text").value = ""; $("own-big").checked = false;
+    if (r.pending) return toast("Sent to the moderator. You will get a notice when it is decided.");
+    picked = r.market;
+    toast("Market opened. Spotter bonus paid.");
+  });
+});
+$("report-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  act(async () => {
+    const r = await api("POST", "/api/report", { market: reportMarket, replies: num("rep-replies"), reposts: num("rep-reposts"), quotes: num("rep-quotes") });
+    for (const id of ["rep-replies", "rep-reposts", "rep-quotes"]) $(id).value = "";
+    toast(`Numbers updated. Heat is now ${points(r.heat)}.`);
+  });
+});
 $("signup").addEventListener("submit", (e) => {
   e.preventDefault();
   act(async () => {

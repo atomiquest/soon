@@ -50,6 +50,8 @@ section.dark{background:var(--ink);border:0;border-radius:20px;padding:24px;over
 .row:hover{background:var(--well)}
 .rows-head{display:grid;grid-template-columns:44px minmax(0,2.2fr) minmax(0,1fr) minmax(0,1fr) 28px;gap:12px;padding:8px 4px;border-bottom:1px solid var(--paper);color:var(--mute);font-size:15px}
 @media (max-width:560px){.row,.rows-head{grid-template-columns:30px minmax(0,1fr) 58px 50px 14px;gap:8px;font-size:15px}.row b{font-size:15px}.row .eyes{width:30px}.rows-head{font-size:13px}header{padding:14px 20px}header nav a{padding:12px 8px}.top,main{padding-left:20px;padding-right:20px}}
+.go-long,.go-short{padding:6px 8px;line-height:1.15}
+@media (max-width:560px){.go-long,.go-short{font-size:15px!important}}
 .go-long small,.go-short small{display:block;font:500 12px Inter,sans-serif;opacity:.8}
 .row .grow{flex:1;min-width:0}
 .eyes{flex:none;display:flex;gap:3px;align-items:center;justify-content:center;width:40px;height:40px}
@@ -93,10 +95,10 @@ a{color:var(--paper)}
 #m-call[data-case=real] #case-flood{animation:case-flood 2.6s ease-out forwards}
 @keyframes case-pulse{0%,100%{opacity:.65;transform:scale(.92)}50%{opacity:1;transform:scale(1.06)}}
 @keyframes case-flood{0%{opacity:0}25%{opacity:1}60%{opacity:1}100%{opacity:0}}
-#ball{flex:none;width:210px;height:210px;padding:0;border:0;border-radius:50%;background:none;min-height:0;cursor:pointer;position:relative}
+#ball{flex:none;width:250px;height:250px;padding:0;border:0;border-radius:50%;background:none;min-height:0;cursor:pointer;position:relative}
 #ball img{display:block;width:100%;height:100%;mix-blend-mode:multiply}
 #ball.shake{animation:ball-shake .7s ease-in-out}
-#ball-window{position:absolute;left:27.6%;top:27.3%;width:40.8%;height:43.4%;border-radius:50%;background:#EEEBE9;display:flex;align-items:center;justify-content:center;font:800 19px 'Inter Tight',sans-serif;letter-spacing:-.01em;color:#0A0A0A;text-align:center;line-height:1}
+#ball-window{position:absolute;left:27.6%;top:27.3%;width:40.8%;height:43.4%;border-radius:50%;background:#EEEBE9;display:flex;align-items:center;justify-content:center;font:800 21px 'Inter Tight',sans-serif;letter-spacing:-.02em;color:#0A0A0A;text-align:center;line-height:.95;padding:6px}
 #ball-window:empty{display:none}
 #ball:focus-visible{outline:3px solid var(--signal);outline-offset:4px}
 .fade{animation:fade-in .7s ease-out}
@@ -104,11 +106,22 @@ a{color:var(--paper)}
 @keyframes fade-in{0%{opacity:0}40%{opacity:0}100%{opacity:1}}
 .go-long{position:relative}
 .ask-ball{display:inline-block;padding:10px 4px;color:var(--paper);font-weight:600}
-.case-photo{display:block;width:calc(100% + 48px);max-width:none;margin:-8px -24px 0;height:auto}
+.case{display:block;width:min(540px,100%);height:auto;margin:0 auto;overflow:visible}
+.case .case-lid,.case .case-clasps{transition:transform .5s cubic-bezier(.3,1.4,.5,1)}
+.case .case-light{opacity:.55;transform-origin:320px 156px;animation:case-breathe 3.2s ease-in-out infinite}
+.case .case-seam{opacity:.9}
+section.deal:hover .case-lid,section.deal:focus-within .case-lid{transform:translateY(-7px)}
+section.deal:hover .case-clasps,section.deal:focus-within .case-clasps{transform:translateY(-3px)}
+section.deal{border-top:1px solid var(--paper);align-items:stretch;gap:14px}
+section.deal h2{font-size:clamp(24px,3.4vw,34px);text-align:center;font-weight:600}
+section.deal .go-long{background:var(--paper);color:var(--ink);border-color:var(--paper)}
+section.deal .go-short{background:transparent;color:var(--paper);border:1.5px solid var(--paper)}
+@keyframes case-breathe{0%,100%{opacity:.4;transform:scale(.94,.8)}50%{opacity:.8;transform:scale(1.03,1.15)}}
+#case{display:none}
 .hero-ball{display:block;width:100%;height:auto;mix-blend-mode:multiply}
 .big{font:800 clamp(46px,9.2vw,112px)/.9 'Inter Tight',sans-serif;letter-spacing:-.045em;margin:0}
 .out-there{margin:0;font:400 12px 'JetBrains Mono',ui-monospace,monospace;letter-spacing:.04em;color:var(--mute);text-align:center}
-@media (prefers-reduced-motion:reduce){#case .lid,#case .light,#case .pulse,#m-call,#case-flood,#ball,.fade{animation:none!important;transition:none!important}}
+@media (prefers-reduced-motion:reduce){#case .lid,#case .light,#case .pulse,#m-call,#case-flood,#ball,.fade,.case .case-light,.case .case-lid,.case .case-clasps{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
@@ -176,13 +189,36 @@ a{color:var(--paper)}
       <iframe id="m-post" title="The post on X" hidden sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" loading="lazy" style="width:100%;max-width:550px;height:0;border:0;border-radius:12px;color-scheme:light"></iframe>
       <div id="m-terms" hidden>
         <div><b>Real if:</b> <span id="m-realif"></span></div>
-        <div class="bar"><a id="m-link" target="_blank" rel="noopener noreferrer" style="min-height:44px;display:inline-flex;align-items:center">Open the post on X</a><button id="m-share" type="button">Copy link</button><span class="mute" id="m-by"></span><a id="m-evidence" target="_blank" rel="noopener noreferrer" hidden>The evidence</a></div>
+        <div class="bar"><a id="m-link" target="_blank" rel="noopener noreferrer" style="min-height:44px;display:inline-flex;align-items:center">Open the post on X</a><button id="m-share" type="button" hidden>Copy link</button><span class="mute" id="m-by"></span><a id="m-evidence" target="_blank" rel="noopener noreferrer" hidden>The evidence</a></div>
       </div>
     </section>
 
-    <section id="guest" class="dark" aria-label="Trade" hidden>
-      <img class="case-photo" src="/case.webp" width="1490" height="430" alt="A metal briefcase, shut, with warm light leaking from under its lid">
-      <h2 style="font-size:clamp(24px,3.4vw,34px);text-align:center;font-weight:500">Will the rumor come true?</h2>
+    <section id="guest" class="deal" aria-label="Trade" hidden>
+      <svg class="case" viewBox="0 0 640 320" role="img" aria-label="A metal briefcase, shut, with warm light leaking from under its lid">
+        <defs>
+          <linearGradient id="case-metal" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F4F2EF"/><stop offset=".45" stop-color="#CFCBC6"/><stop offset="1" stop-color="#A9A49E"/></linearGradient>
+          <linearGradient id="case-metal2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#DEDAD5"/><stop offset="1" stop-color="#8F8A84"/></linearGradient>
+          <radialGradient id="case-glow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#FFE9A8"/><stop offset=".35" stop-color="#FFC247" stop-opacity=".85"/><stop offset="1" stop-color="#FFB020" stop-opacity="0"/></radialGradient>
+          <filter id="case-soft" x="-20%" y="-60%" width="140%" height="220%"><feGaussianBlur stdDeviation="7"/></filter>
+        </defs>
+        <ellipse cx="320" cy="292" rx="270" ry="14" fill="#0A0A0A" opacity=".13" filter="url(#case-soft)"/>
+        <g class="case-base">
+          <rect x="40" y="156" width="560" height="120" rx="16" fill="url(#case-metal2)" stroke="#0A0A0A" stroke-width="4"/>
+          <g stroke="#0A0A0A" stroke-opacity=".16" stroke-width="2"><line x1="56" x2="584" y1="172" y2="172"/><line x1="56" x2="584" y1="183" y2="183"/><line x1="56" x2="584" y1="194" y2="194"/><line x1="56" x2="584" y1="205" y2="205"/><line x1="56" x2="584" y1="216" y2="216"/><line x1="56" x2="584" y1="227" y2="227"/><line x1="56" x2="584" y1="238" y2="238"/><line x1="56" x2="584" y1="249" y2="249"/><line x1="56" x2="584" y1="260" y2="260"/></g>
+          <rect x="246" y="160" width="26" height="18" rx="4" fill="#B9B5B0" stroke="#0A0A0A" stroke-width="3"/><rect x="368" y="160" width="26" height="18" rx="4" fill="#B9B5B0" stroke="#0A0A0A" stroke-width="3"/>
+          <path d="M259 176v30a16 16 0 0 0 16 16h90a16 16 0 0 0 16-16v-30" fill="none" stroke="#0A0A0A" stroke-width="18" stroke-linecap="round"/>
+          <path d="M259 176v30a16 16 0 0 0 16 16h90a16 16 0 0 0 16-16v-30" fill="none" stroke="#DAD6D1" stroke-width="10" stroke-linecap="round"/>
+        </g>
+        <ellipse class="case-light" cx="320" cy="156" rx="300" ry="34" fill="url(#case-glow)"/>
+        <rect class="case-seam" x="52" y="151" width="536" height="9" rx="4" fill="#FFD262"/>
+        <g class="case-lid">
+          <rect x="40" y="58" width="560" height="98" rx="16" fill="url(#case-metal)" stroke="#0A0A0A" stroke-width="4"/>
+          <g stroke="#0A0A0A" stroke-opacity=".13" stroke-width="2"><line x1="56" x2="584" y1="74" y2="74"/><line x1="56" x2="584" y1="85" y2="85"/><line x1="56" x2="584" y1="96" y2="96"/><line x1="56" x2="584" y1="107" y2="107"/><line x1="56" x2="584" y1="118" y2="118"/><line x1="56" x2="584" y1="129" y2="129"/><line x1="56" x2="584" y1="140" y2="140"/></g>
+          <rect x="56" y="66" width="528" height="10" rx="5" fill="#fff" opacity=".55"/>
+        </g>
+        <g class="case-clasps"><g><rect x="112" y="118" width="46" height="30" rx="5" fill="#B9B5B0" stroke="#0A0A0A" stroke-width="3"/><rect x="115" y="146" width="40" height="44" rx="6" fill="#E9E6E2" stroke="#0A0A0A" stroke-width="3"/><ellipse cx="128" cy="170" rx="5.2" ry="6.6" fill="#fff" stroke="#0A0A0A" stroke-width="1.6"/><ellipse cx="126.2" cy="170.6" rx="2" ry="2.6" fill="#0A0A0A"/><ellipse cx="142" cy="170" rx="5.2" ry="6.6" fill="#fff" stroke="#0A0A0A" stroke-width="1.6"/><ellipse cx="140.2" cy="170.6" rx="2" ry="2.6" fill="#0A0A0A"/></g><g><rect x="482" y="118" width="46" height="30" rx="5" fill="#B9B5B0" stroke="#0A0A0A" stroke-width="3"/><rect x="485" y="146" width="40" height="44" rx="6" fill="#E9E6E2" stroke="#0A0A0A" stroke-width="3"/><ellipse cx="498" cy="170" rx="5.2" ry="6.6" fill="#fff" stroke="#0A0A0A" stroke-width="1.6"/><ellipse cx="496.2" cy="170.6" rx="2" ry="2.6" fill="#0A0A0A"/><ellipse cx="512" cy="170" rx="5.2" ry="6.6" fill="#fff" stroke="#0A0A0A" stroke-width="1.6"/><ellipse cx="510.2" cy="170.6" rx="2" ry="2.6" fill="#0A0A0A"/></g></g>
+      </svg>
+      <h2>Will the rumor come true?</h2>
       <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
         <button type="button" class="go-long" id="guest-long">I want to believe ↗<small>long</small></button>
         <button type="button" class="go-short" id="guest-short">Nothing burger ↘<small>short</small></button>
@@ -190,9 +226,32 @@ a{color:var(--paper)}
       <p class="out-there">The truth is out there. Probably. <a href="#oracle" class="ask-ball">Can't decide? Ask the ball ↓</a></p>
       <p class="note" style="margin:0">Enter a name at the top to trade. You start with 10,000 play money.</p>
     </section>
-    <section id="trade" class="dark" aria-labelledby="h-trade" hidden>
-      <img class="case-photo" src="/case.webp" width="1490" height="430" alt="A metal briefcase, shut, with warm light leaking from under its lid">
-      <h2 id="h-trade" style="font-size:clamp(24px,3.4vw,34px);text-align:center;font-weight:500">Will the rumor come true?</h2>
+    <section id="trade" class="deal" aria-labelledby="h-trade" hidden>
+      <svg class="case" viewBox="0 0 640 320" role="img" aria-label="A metal briefcase, shut, with warm light leaking from under its lid">
+        <defs>
+          <linearGradient id="case2-metal" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F4F2EF"/><stop offset=".45" stop-color="#CFCBC6"/><stop offset="1" stop-color="#A9A49E"/></linearGradient>
+          <linearGradient id="case2-metal2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#DEDAD5"/><stop offset="1" stop-color="#8F8A84"/></linearGradient>
+          <radialGradient id="case2-glow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#FFE9A8"/><stop offset=".35" stop-color="#FFC247" stop-opacity=".85"/><stop offset="1" stop-color="#FFB020" stop-opacity="0"/></radialGradient>
+          <filter id="case2-soft" x="-20%" y="-60%" width="140%" height="220%"><feGaussianBlur stdDeviation="7"/></filter>
+        </defs>
+        <ellipse cx="320" cy="292" rx="270" ry="14" fill="#0A0A0A" opacity=".13" filter="url(#case2-soft)"/>
+        <g class="case-base">
+          <rect x="40" y="156" width="560" height="120" rx="16" fill="url(#case2-metal2)" stroke="#0A0A0A" stroke-width="4"/>
+          <g stroke="#0A0A0A" stroke-opacity=".16" stroke-width="2"><line x1="56" x2="584" y1="172" y2="172"/><line x1="56" x2="584" y1="183" y2="183"/><line x1="56" x2="584" y1="194" y2="194"/><line x1="56" x2="584" y1="205" y2="205"/><line x1="56" x2="584" y1="216" y2="216"/><line x1="56" x2="584" y1="227" y2="227"/><line x1="56" x2="584" y1="238" y2="238"/><line x1="56" x2="584" y1="249" y2="249"/><line x1="56" x2="584" y1="260" y2="260"/></g>
+          <rect x="246" y="160" width="26" height="18" rx="4" fill="#B9B5B0" stroke="#0A0A0A" stroke-width="3"/><rect x="368" y="160" width="26" height="18" rx="4" fill="#B9B5B0" stroke="#0A0A0A" stroke-width="3"/>
+          <path d="M259 176v30a16 16 0 0 0 16 16h90a16 16 0 0 0 16-16v-30" fill="none" stroke="#0A0A0A" stroke-width="18" stroke-linecap="round"/>
+          <path d="M259 176v30a16 16 0 0 0 16 16h90a16 16 0 0 0 16-16v-30" fill="none" stroke="#DAD6D1" stroke-width="10" stroke-linecap="round"/>
+        </g>
+        <ellipse class="case-light" cx="320" cy="156" rx="300" ry="34" fill="url(#case2-glow)"/>
+        <rect class="case-seam" x="52" y="151" width="536" height="9" rx="4" fill="#FFD262"/>
+        <g class="case-lid">
+          <rect x="40" y="58" width="560" height="98" rx="16" fill="url(#case2-metal)" stroke="#0A0A0A" stroke-width="4"/>
+          <g stroke="#0A0A0A" stroke-opacity=".13" stroke-width="2"><line x1="56" x2="584" y1="74" y2="74"/><line x1="56" x2="584" y1="85" y2="85"/><line x1="56" x2="584" y1="96" y2="96"/><line x1="56" x2="584" y1="107" y2="107"/><line x1="56" x2="584" y1="118" y2="118"/><line x1="56" x2="584" y1="129" y2="129"/><line x1="56" x2="584" y1="140" y2="140"/></g>
+          <rect x="56" y="66" width="528" height="10" rx="5" fill="#fff" opacity=".55"/>
+        </g>
+        <g class="case-clasps"><g><rect x="112" y="118" width="46" height="30" rx="5" fill="#B9B5B0" stroke="#0A0A0A" stroke-width="3"/><rect x="115" y="146" width="40" height="44" rx="6" fill="#E9E6E2" stroke="#0A0A0A" stroke-width="3"/><ellipse cx="128" cy="170" rx="5.2" ry="6.6" fill="#fff" stroke="#0A0A0A" stroke-width="1.6"/><ellipse cx="126.2" cy="170.6" rx="2" ry="2.6" fill="#0A0A0A"/><ellipse cx="142" cy="170" rx="5.2" ry="6.6" fill="#fff" stroke="#0A0A0A" stroke-width="1.6"/><ellipse cx="140.2" cy="170.6" rx="2" ry="2.6" fill="#0A0A0A"/></g><g><rect x="482" y="118" width="46" height="30" rx="5" fill="#B9B5B0" stroke="#0A0A0A" stroke-width="3"/><rect x="485" y="146" width="40" height="44" rx="6" fill="#E9E6E2" stroke="#0A0A0A" stroke-width="3"/><ellipse cx="498" cy="170" rx="5.2" ry="6.6" fill="#fff" stroke="#0A0A0A" stroke-width="1.6"/><ellipse cx="496.2" cy="170.6" rx="2" ry="2.6" fill="#0A0A0A"/><ellipse cx="512" cy="170" rx="5.2" ry="6.6" fill="#fff" stroke="#0A0A0A" stroke-width="1.6"/><ellipse cx="510.2" cy="170.6" rx="2" ry="2.6" fill="#0A0A0A"/></g></g>
+      </svg>
+      <h2 id="h-trade">Will the rumor come true?</h2>
       <div id="seat" class="box" hidden></div>
       <div id="ticket" style="display:flex;flex-direction:column;gap:10px">
         <label for="amount" class="mute">Put in (play USDC)</label>
@@ -503,6 +562,7 @@ function render() {
     if (id) frame.src = `https://platform.twitter.com/embed/Tweet.html?id=${id}&theme=light&dnt=true&hideThread=true`;
     else frame.removeAttribute("src");
   }
+  $("m-link").hidden = !!id && frame.dataset.shown === id; // the link is only the fallback
   $("m-text").hidden = !m.text || (!!id && frame.dataset.shown === id); // the short excerpt steps aside once X shows the post
   $("m-text").textContent = m.text ?? "";
   $("m-realif").textContent = m.real_if;
@@ -682,7 +742,7 @@ $("signup").addEventListener("submit", (e) => {
 });
 for (const id of ["guest-long", "guest-short"]) $(id).onclick = () => { $("name").scrollIntoView({ block: "center", behavior: "smooth" }); $("name").focus({ preventScroll: true }); toast("Enter a name first. It takes two seconds."); };
 // The ball: asked, it shakes and answers in the short, flat voice of a fortune ball. It never repeats itself twice in a row.
-const BALL = [["YES", "IT IS CERTAIN"], ["YES", "WITHOUT A DOUBT"], ["YES", "SIGNS POINT TO YES"], ["YES", "OUTLOOK GOOD"], ["HAZY", "REPLY HAZY, TRY AGAIN"], ["LATER", "ASK AGAIN LATER"], ["HAZY", "CANNOT PREDICT NOW"], ["SHH", "BETTER NOT TELL YOU NOW"], ["NO", "DON'T COUNT ON IT"], ["NO", "MY SOURCES SAY NO"], ["NO", "VERY DOUBTFUL"], ["SOON", "SIGNS POINT TO SOON"], ["SOON", "ASK AGAIN SOON"], ["VAGUE", "OUTLOOK VAGUE"]];
+const BALL = [["SOON", "SOON."], ["VERY SOON", "VERY SOON."], ["2 MORE WEEKS", "TWO MORE WEEKS."], ["BIG", "BIG THINGS COMING."], ["CAN'T SAY", "CAN'T SAY MORE."], ["👀", "👀"], ["WATCH", "WATCH THIS SPACE."], ["TRUST ME", "SOURCE: TRUST ME."], ["HUGE", "HUGE IF TRUE."], ["HAZY", "REPLY HAZY. POST DELETED."], ["BRIEFED", "WE WERE BRIEFED. IT'S A BIG DEAL."], ["COOKING", "THEY ARE COOKING."], ["NOTHING", "NOTHING BURGER."], ["IYKYK", "IF YOU KNOW, YOU KNOW."], ["NFA", "NOT FINANCIAL ADVICE. LONG."], ["NFA", "NOT FINANCIAL ADVICE. SHORT."], ["LATER", "ASK AGAIN AFTER THE ANNOUNCEMENT."], ["VAGUE", "OUTLOOK VAGUE."], ["IMMINENT", "IMMINENT. FOR SIX MONTHS NOW."], ["NO", "MY SOURCES SAY NO. THEY'RE VAGUE TOO."]];
 let ballLast = -1, ballBusy = false;
 $("ball").onclick = () => {
   if (ballBusy) return;
@@ -698,7 +758,7 @@ for (const a of document.querySelectorAll(".ask-ball")) a.onclick = (e) => { e.p
 addEventListener("message", (e) => {
   if (e.origin !== "https://platform.twitter.com" || e.source !== $("m-post").contentWindow) return;
   const h = Number(e.data?.["twttr.embed"]?.params?.[0]?.height);
-  if (e.data?.["twttr.embed"]?.method === "twttr.private.resize" && h > 0 && h < 3000) { const f = $("m-post"); f.style.height = Math.ceil(h) + "px"; f.dataset.shown = f.dataset.post; $("m-text").hidden = true; }
+  if (e.data?.["twttr.embed"]?.method === "twttr.private.resize" && h > 0 && h < 3000) { const f = $("m-post"); f.style.height = Math.ceil(h) + "px"; f.dataset.shown = f.dataset.post; $("m-text").hidden = true; $("m-link").hidden = true; }
 });
 $("send-form").addEventListener("submit", (e) => {
   e.preventDefault();

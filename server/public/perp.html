@@ -116,7 +116,7 @@ a{color:var(--signal)}
   <div class="mid">
     <section id="market" aria-live="polite">
       <div class="bar" style="justify-content:space-between">
-        <h2 id="m-title">Pick a rumor</h2>
+        <div class="bar" style="gap:10px"><span id="m-eyes" aria-hidden="true" style="display:flex;gap:4px"></span><h2 id="m-title">Pick a rumor</h2><span class="mono mute" id="m-mood" style="font-size:12px;letter-spacing:.06em"></span></div>
         <span class="tag" id="m-tag" hidden></span>
       </div>
       <div class="quote" id="m-text" hidden></div>
@@ -258,9 +258,11 @@ const eyes = (kind, h) => eye(kind, h) + eye(kind, h);
 const mood = (m) => {
   if (m.outcome === "real") return "wide";
   if (!m.open) return "roll";
-  const h = m.history, a = Number(h[h.length - 1]?.price), b = Number(h[h.length - 2]?.price);
-  return a > b ? "wide" : "side";
+  // Wide while people are buying: the price is above where it stood an hour ago (it only bleeds if left alone).
+  const h = m.history, last = h[h.length - 1], then = [...h].reverse().find((p) => last.now - p.now >= 3600) ?? h[0];
+  return Number(last?.price) > Number(then?.price) ? "wide" : "side";
 };
+const moodText = (m) => m.outcome === "real" ? "IT WAS REAL" : !m.open ? (m.outcome === "removed" ? "REMOVED" : "NOTHING BURGER") : mood(m) === "wide" ? "PEOPLE ARE BUYING" : "BLEEDING";
 const outcomeText = { real: "IT WAS REAL", faded: "NOTHING BURGER", removed: "REMOVED" };
 
 function pick(m) { picked = m.k; if (location.hash !== "#admin") history.replaceState(null, "", "#m=" + m.ticker); render(); refreshPreview(); }
@@ -350,6 +352,7 @@ function render() {
   for (const id of ["m-terms", "m-stats", "chart"]) $(id).toggleAttribute("hidden", !m); // the chart is SVG: it has no .hidden property
   $("trade").hidden = !m || !s.me;
   $("guest").hidden = !m || !m.open || !!s.me;
+  $("m-eyes").innerHTML = m ? eyes(mood(m), 30) : ""; $("m-mood").textContent = m ? moodText(m) : "";
   if (!m) { $("m-call").hidden = true; callSeen = ""; $("m-title").textContent = "Pick a rumor"; $("m-text").hidden = true; $("m-tag").hidden = true; renderAdmin(); return; }
   $("m-title").textContent = `$SOON-${m.ticker}`;
   $("m-tag").hidden = m.open;

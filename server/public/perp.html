@@ -136,7 +136,7 @@ a{color:var(--signal)}
 
     <section id="guest" aria-label="Trade" hidden>
       <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
-        <button type="button" class="go-long" id="guest-long">SOON 👀 (long)</button>
+        <button type="button" class="go-long" id="guest-long">I WANT TO BELIEVE 👀 (long)</button>
         <button type="button" class="go-short" id="guest-short">NOTHING BURGER (short)</button>
       </div>
       <p class="note" style="margin:0">Enter a name at the top to trade. You start with 10,000 play money.</p>
@@ -152,7 +152,7 @@ a{color:var(--signal)}
           <div class="levs" id="levs" role="group" aria-label="Leverage"></div>
         </div>
         <div class="two">
-          <button class="go-long" id="btn-long">SOON 👀 (long)</button>
+          <button class="go-long" id="btn-long">I WANT TO BELIEVE 👀 (long)</button>
           <button class="go-short" id="btn-short">NOTHING BURGER (short)</button>
         </div>
         <p class="note" id="preview"></p>
@@ -173,10 +173,10 @@ a{color:var(--signal)}
       <h2 id="h-how">How it works</h2>
       <ul style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:8px">
         <li>Each market is one vague post. Its <b>SOON index</b>, 0 to 100, is the crowd's odds that what it hints at turns out real.</li>
-        <li><b>Long</b> if you think it is real and soon. <b>Short</b> if you think it is a nothing burger.</li>
+        <li><b>Long</b> ("I want to believe") if you think it is real and soon. <b>Short</b> if you think it is a nothing burger.</li>
         <li><b>The index bleeds.</b> Left alone it halves every half-life. Only buying holds it up. A rumor nobody believes starves and closes near zero.</li>
         <li><b>If it turns out real</b>, the index jumps to 100 and everything settles there.</li>
-        <li><b>Anyone can call it.</b> Post a link to the proof and a 500 bond. If nobody disputes it within 6 hours, it settles at 100 and you get the bond back plus 250. Anyone can dispute with their own 500; then the moderator decides and the one who was right takes both bonds.</li>
+        <li><b>Anyone can open the briefcase.</b> Post a link to the proof and a 500 bond. If nobody disputes it within 6 hours, it settles at 100 and you get the bond back plus 250. Anyone can dispute with their own 500; then the moderator decides and the one who was right takes both bonds.</li>
         <li><b>Buying moves the price</b>, so the first in can sell to the later ones.</li>
         <li><b>Longs can use up to 3x.</b> A leveraged long is liquidated if the index falls past its margin. The bleed alone does that to a 3x long in about half a half-life.</li>
         <li><b>Shorts lock up the whole jump</b> to 100, so they are never liquidated and never owe more.</li>
@@ -262,7 +262,8 @@ const mood = (m) => {
   const h = m.history, last = h[h.length - 1], then = [...h].reverse().find((p) => last.now - p.now >= 3600) ?? h[0];
   return Number(last?.price) > Number(then?.price) ? "wide" : "side";
 };
-const moodText = (m) => m.outcome === "real" ? "IT WAS REAL" : !m.open ? (m.outcome === "removed" ? "REMOVED" : "NOTHING BURGER") : mood(m) === "wide" ? "PEOPLE ARE BUYING" : "BLEEDING";
+// The mood in the voice of a fortune-telling ball, then what it means in plain words.
+const moodText = (m) => m.outcome === "real" ? "IT IS CERTAIN · it was real" : !m.open ? (m.outcome === "removed" ? "REMOVED" : "MY SOURCES SAY NO · nothing burger") : mood(m) === "wide" ? "SIGNS POINT TO YES · people are buying" : "REPLY HAZY · bleeding";
 const outcomeText = { real: "IT WAS REAL", faded: "NOTHING BURGER", removed: "REMOVED" };
 
 function pick(m) { picked = m.k; if (location.hash !== "#admin") history.replaceState(null, "", "#m=" + m.ticker); render(); refreshPreview(); }
@@ -447,8 +448,8 @@ function renderCall(m) {
   const bond = usd(state.bond), proof = (href, label) => el("a", { href, target: "_blank", rel: "noopener noreferrer" }, label);
   if (!c) {
     const ev = el("input", { placeholder: "https://... link to the proof", "aria-label": "Link to the proof that it is real", inputmode: "url", autocomplete: "off", style: "flex:1 1 220px" });
-    return box.replaceChildren(el("b", {}, "Did it turn out real?"),
-      el("div", { class: "bar" }, ev, el("button", { onclick: () => act(async () => { await api("POST", "/api/call", { market: m.k, evidence: ev.value }); toast(`Called. ${bond} bond posted.`); }) }, `Call it real (${bond} bond)`)),
+    return box.replaceChildren(el("b", {}, "What's in the briefcase?"), el("div", { class: "note" }, "Nobody knows until someone opens it. If it turned out real, post the proof."),
+      el("div", { class: "bar" }, ev, el("button", { onclick: () => act(async () => { await api("POST", "/api/call", { market: m.k, evidence: ev.value }); toast(`Called. ${bond} bond posted.`); }) }, `Open the briefcase: call it real (${bond} bond)`)),
       el("p", { class: "note" }, `If nobody disputes within 6 hours, it settles at 100 and you get the bond back plus ${usd(state.finder)}. If the moderator finds you wrong, the bond is gone.`));
   }
   const head = el("div", {}, el("b", {}, c.by), " says this is real: ", proof(c.evidence, "the proof"));

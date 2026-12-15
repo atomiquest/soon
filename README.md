@@ -45,7 +45,8 @@ The **heat game** that came before (a market's price was how loud X was about a 
 |---|---|---|
 | `Soon/Engine.lean` | The risk engine: a Lean port of the core of [Percolator](https://github.com/aeyakovenko/percolator). Deposit, withdraw, mark-to-oracle settlement, trades against an LP, liquidation at the oracle. | 9 theorems, checked by Lean |
 | `Soon/EngineFixed.lean` | The same engine on Percolator's widths: `u64` prices, `u128` capital, `i128` PnL and positions, with its bounds on price, position, vault and margin. A value that does not fit is an error, never a wrapped number. | 29 theorems, checked by Lean |
-| `Soon/Limbs.lean` | 128-bit arithmetic on two 64-bit words, the form lean-svm can compile. So far: unsigned add and subtract with overflow reported, compare, min; signed (two's complement) add, subtract, negate, sign test, compare, absolute value; multiply, divide by 1,000,000 and the mark PnL. | 55 theorems, checked by Lean; and `LimbsProgram.lean`, a test program that runs them, compared with Rust's `u128` and `i128` in LiteSVM on 7,201 cases per operation (`scripts/limbs-test.sh`) |
+| `Soon/EngineLimbs.lean` | The fixed-width engine with every 128-bit value as two 64-bit words and every step done by the limb arithmetic. Each of its five operations is proven equal to the one in `Soon/EngineFixed.lean`: same result, same error. | 40 theorems, checked by Lean |
+| `Soon/Limbs.lean`, `Soon/LimbsMargin.lean` | 128-bit arithmetic on two 64-bit words, the form lean-svm can compile. So far: unsigned add and subtract with overflow reported, compare, min; signed (two's complement) add, subtract, negate, sign test, compare, absolute value; multiply, divide by 1,000,000 and the mark PnL; the margin comparison; the equity sum. | 74 theorems, checked by Lean; and `LimbsProgram.lean`, a test program that runs them, compared with Rust's `u128` and `i128` in LiteSVM on 10,226 cases per operation (`scripts/limbs-test.sh`) |
 | `Soon/Heat.lean` | Heat market rules: init (once), post, confirm (×2), deny (÷5), delist, the status words the chain stores, and the leverage caps (5x, 2x for the first hour). | 9 theorems, checked by Lean |
 | `Soon/Lite.lean` | The heat game's rules. **Kept only because the SOON index game reuses three pieces** (`closeAt`, `closeAt_inv`, `playersNet`); the heat formula, the 12-hour market and the house quote in it are no longer used by anything. Moving those three pieces out and deleting the rest is a refactor that touches the game's proofs; not done. | 39 theorems, checked by Lean |
 | `Soon/Game.lean` | The heat game's wallets and tables. **Kept because the SOON index game reuses its engine-level pieces** (seating an account, taking over a position, closing every account, paying out, and their theorems). Its own `Game`, `Table` and operations are no longer used. Same refactor as above. | 35 theorems, checked by Lean |
@@ -103,6 +104,28 @@ Multiply and divide:
 - `markPnl?_ok`, `markPnl?_none_iff`: the mark PnL on limbs is `(oracle − entry) × position / 1,000,000`
   truncated toward zero, and fails exactly when the product is outside `[-2^127, 2^127)`. That is the
   condition under which `markPnlF` in `Soon/EngineFixed.lean` reports overflow.
+
+The margin comparison (`Soon/LimbsMargin.lean`):
+
+- `mul128?_ok`, `mul128?_none_iff`: the product of two 128-bit values, failing exactly when it is `2^128` or
+  more.
+- `marginOk?_ok`: the comparison says yes exactly when `|position| × price × bps ≤ equity × 10000 × 1000000`
+  and `0 ≤ equity`, which is `marginOk` in `Soon/Engine.lean`. `marginOk?_none_iff`: it fails exactly when one
+  of the two sides is `2^128` or more, which is when `marginOkF` in `Soon/EngineFixed.lean` reports overflow.
+- Each side is formed in 128 bits with overflow reported. A wider intermediate is not needed for that, and a
+  comparison that avoided the products would accept inputs the fixed-width engine refuses.
+- `equity?_ok`, `equity?_none_iff`: capital + PnL + mark as one signed value, failing exactly when the total
+  is outside `[-2^127, 2^127)`. An intermediate sum that does not fit is not a failure, as in `EngineFixed`.
+  `tsub_toNat`: subtraction that stops at zero.
+
+The engine on limbs (`Soon/EngineLimbs.lean`):
+
+- `depositL_eq`, `withdrawL_eq`, `settleAtL_eq`, `tradeL_eq`, `liquidateL_eq`: each operation on limbs equals
+  its `EngineFixed` operation on the values the limbs stand for. Equal means the same engine when it succeeds
+  and the same error when it fails, overflow included.
+- `depositL_refines` and the other four: so a limb step that succeeds is the step of `Soon/Engine.lean`.
+  `depositL_inv` and the other four: the balance sheet holds for the engine on limbs, by the engine's own
+  theorems.
 
 ### What the market program proofs say
 
@@ -194,11 +217,21 @@ says nothing about this program.
   is a model: it is not the code that runs on chain.
 - `Soon/EngineFixed.lean` is not that code yet either. It fixes the widths and when an operation must refuse,
   but it holds a 128-bit value as one `BitVec 128` and checks range on the true number. lean-svm compiles
-  64-bit words only. `Soon/Limbs.lean` is that arithmetic on two words, and it is unfinished: unsigned and
-  signed add, subtract, compare, absolute value and the mark PnL are done; the margin
-  comparison and the engine operations on limbs are not (issue #32). Until they are, nothing ties
-  `Soon/Limbs.lean` to `Soon/EngineFixed.lean`. The engine's accounts are still a Lean list, and nothing uses
-  the fixed-width engine: the lite game runs on the unbounded one.
+  64-bit words only. `Soon/EngineLimbs.lean` is that engine on two-word values, proven equal to it. It is
+  still not the code that runs on chain: its accounts are a Lean list, not account data, and its operations
+  as a whole are not compiled or run by anything (the limb arithmetic they use is; see the next two points).
+  Nothing uses the fixed-width engine: the lite game runs on the unbounded one.
+- lean-svm also miscompiled the first way the equity sum was written (two 128-bit additions with their
+  carries): the compiled program failed on 0 + 0 + 0. It is now written on single words, which compiles to
+  code that agrees with Rust. And one way of naming a pair of results did not compile at all ("expected
+  scalar value for register"). Three compiler problems in one small file of arithmetic is a warning about
+  compiling the engine itself.
+- lean-svm miscompiled one way of writing the margin comparison: with the two sides passed as optional values
+  to a helper function, the compiled program answered "yes" where the answer is "no" (kit `v0.2.0`, lean-svm
+  `0b534f9`). The Lean function was right and proven; the compiled code was wrong, and only the comparison
+  with Rust in `scripts/limbs-test.sh` showed it. The comparison is now written with `Option.bind`, which
+  compiles to code that agrees with Rust on every case tried. Other code may hit the same bug, so a proof
+  about a Lean function is not a proof about what lean-svm makes of it.
 - `LimbsProgram.lean` is tested, not proven: it is compared with Rust's `u128` and `i128` on edge cases and random
   values, and nothing proves its build matches its source (`lsk prove` is run for `Program.lean` only).
 - The bounded engine can refuse where the unbounded one would not (overflow, a price or position past

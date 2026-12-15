@@ -1,5 +1,6 @@
 import Kit
 import Soon.Limbs
+import Soon.LimbsMargin
 
 /-!
 # A program that runs the limb arithmetic
@@ -11,7 +12,8 @@ cases and random values and compares every result with `u128`.
 It is a test program, not part of S👀N's on-chain program, and is never deployed.
 
 Account 0 (writable, owned by this program, 24 bytes of data): the result, as `lo`, `hi`, `flag`.
-Instruction data (40 bytes): a u64 tag, then `a.lo`, `a.hi`, `b.lo`, `b.hi`.
+Instruction data (64 bytes): a u64 tag, then `a.lo`, `a.hi`, `b.lo`, `b.hi`, two more words `c`, `d`, and a
+last word the program ignores (the test puts a counter there so that no two transactions are the same).
 
     tag 0  add?    a + b, flag 1; or flag 0 if it does not fit in 128 bits
     tag 1  sub?    a - b, flag 1; or flag 0 if b > a
@@ -41,6 +43,20 @@ Multiply and divide:
     tag 19  markPnl?    (b.hi − b.lo) × a / 1,000,000 with a signed (b.lo the entry price, b.hi the oracle
                         price), truncated toward zero, flag 1; or flag 0 if the product does not fit
     tag 20  ofSignMag?  a as a magnitude, negative if b.lo ≠ 0, as signed, flag 1; or flag 0 if it does not fit
+
+The margin comparison:
+
+    tag 21  mul128?    a × b, flag 1; or flag 0 if it does not fit in 128 bits
+    tag 22  marginOk?  with a the position and b the equity (both signed), c the price and d the margin in
+                       basis points: lo = 1 if |a| × c × d ≤ b × 10000 × 1000000 and b ≥ 0, else 0, flag 1;
+                       or flag 0 if a side does not fit in 128 bits
+
+What the engine operations still need:
+
+    tag 23  equity?  a + b + (c, d) with a unsigned and b and (c, d) signed, as signed, flag 1; or flag 0 if
+                     the total does not fit a signed 128-bit value (an intermediate sum may not fit: that is
+                     not a failure)
+    tag 24  tsub     a - b, or 0 if b > a, flag 1
 -/
 
 namespace LimbsProgram
@@ -71,10 +87,12 @@ def entrypoint (input : Ptr) : SolanaM Unit := do
   requireOwner out progId Err.illegalOwner
   let len ← AccountView.dataLen out
   SolanaM.require (len == 24) Err.invalidAccountData
-  SolanaM.require (ix.len == 40) Err.invalidInstructionData
+  SolanaM.require (ix.len == 64) Err.invalidInstructionData
   let tag ← loadU64 ix.ptr 0
   let a : W128 := ⟨← loadU64 ix.ptr 8, ← loadU64 ix.ptr 16⟩
   let b : W128 := ⟨← loadU64 ix.ptr 24, ← loadU64 ix.ptr 32⟩
+  let c ← loadU64 ix.ptr 40
+  let d ← loadU64 ix.ptr 48
   let sa : S128 := S128.ofBits a
   let sb : S128 := S128.ofBits b
   if tag == 0 then putOpt out (W128.add? a b)
@@ -98,6 +116,13 @@ def entrypoint (input : Ptr) : SolanaM Unit := do
   else if tag == 18 then put out (div1e6 a) 1
   else if tag == 19 then putOptS out (markPnl? sa b.lo b.hi)
   else if tag == 20 then putOptS out (ofSignMag? (b.lo != 0) a)
+  else if tag == 21 then putOpt out (mul128? a b)
+  else if tag == 22 then
+    match marginOk? sa sb c d with
+    | some ok => put out ⟨if ok then 1 else 0, 0⟩ 1
+    | none => put out ⟨0, 0⟩ 0
+  else if tag == 23 then putOptS out (equity? a sb ⟨c, d⟩)
+  else if tag == 24 then put out (tsub a b) 1
   else SolanaM.require false Err.invalidInstructionData
 
 end LimbsProgram

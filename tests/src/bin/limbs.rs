@@ -12,7 +12,7 @@ use {
 };
 
 /// What the program should leave in the account: (lo, hi, flag).
-fn expect(tag: u64, a: u128, b: u128) -> (u64, u64, u64) {
+fn expect(tag: u64, a: u128, b: u128, c: u64, d: u64) -> (u64, u64, u64) {
     let words = |v: u128, flag: u64| (v as u64, (v >> 64) as u64, flag);
     let opt = |v: Option<u128>| v.map_or((0, 0, 0), |v| words(v, 1));
     match tag {
@@ -46,13 +46,33 @@ fn expect(tag: u64, a: u128, b: u128) -> (u64, u64, u64) {
             let limit = 1u128 << 127;
             opt(if negative { (a <= limit).then(|| (a as i128).wrapping_neg() as u128) } else { (a < limit).then_some(a) })
         }
+        21 => opt(a.checked_mul(b)),
+        22 => {
+            // The true products, or None where one is 2^128 or more.
+            let (pos, equity) = (a as i128, b as i128);
+            let scale = c as u128 * d as u128; // below 2^128
+            let need = if scale == 0 { Some(0) } else { pos.unsigned_abs().checked_mul(scale) };
+            let avail = if equity < 0 { Some(0) } else { (equity as u128).checked_mul(10_000_000_000) };
+            match (need, avail) {
+                (Some(n), Some(v)) => ((n <= v && equity >= 0) as u64, 0, 1),
+                _ => (0, 0, 0),
+            }
+        }
+        23 => {
+            // a + b + (c, d), exactly, by a different route than the program: high and low halves apart.
+            let m = ((d as u128) << 64 | c as u128) as i128;
+            let lo = (a as u64 as u128) + (b as u64 as u128) + (m as u64 as u128);
+            let hi = (a >> 64) as i128 + ((b as i128) >> 64) + (m >> 64) + (lo >> 64) as i128;
+            if hi >= -(1i128 << 63) && hi < (1i128 << 63) { words(((hi as u128) << 64) | (lo as u64 as u128), 1) } else { (0, 0, 0) }
+        }
+        24 => words(a.saturating_sub(b), 1),
         _ => unreachable!(),
     }
 }
 
-const NAMES: [&str; 21] = ["add?", "sub?", "lt", "le", "min", "isZero", "signed add?", "signed sub?", "neg?", "abs?",
+const NAMES: [&str; 25] = ["add?", "sub?", "lt", "le", "min", "isZero", "signed add?", "signed sub?", "neg?", "abs?",
     "natAbs", "signed lt", "signed le", "isNeg", "ofW?", "toW?", "mulWide", "mulWord?", "div1e6", "markPnl?",
-    "ofSignMag?"];
+    "ofSignMag?", "mul128?", "marginOk?", "equity?", "tsub"];
 
 fn main() {
     let so = std::env::args().nth(1).expect("usage: limbs <limbs.so>");
@@ -69,24 +89,24 @@ fn main() {
     let edge: [u64; 7] = [0, 1, 2, u64::MAX, u64::MAX - 1, 1 << 63, (1 << 63) - 1];
     let mut values: Vec<u128> = Vec::new();
     for hi in edge { for lo in edge { values.push(((hi as u128) << 64) | lo as u128); } }
-    let mut cases: Vec<(u128, u128)> = Vec::new();
-    for &a in &values { for &b in &values { cases.push((a, b)); } }
+    let mut pairs: Vec<(u128, u128)> = Vec::new();
+    for &a in &values { for &b in &values { pairs.push((a, b)); } }
     // And random values (xorshift, fixed seed: the run is reproducible).
     let mut state: u64 = 0x9E37_79B9_7F4A_7C15;
     let mut next = || { state ^= state << 13; state ^= state >> 7; state ^= state << 17; state };
     for _ in 0..600 {
         let a = ((next() as u128) << 64) | next() as u128;
         let b = ((next() as u128) << 64) | next() as u128;
-        cases.push((a, b));
-        cases.push((a, a));
-        cases.push((a >> 64, b >> 64));
-        cases.push((a, b >> 64));
+        pairs.push((a, b));
+        pairs.push((a, a));
+        pairs.push((a >> 64, b >> 64));
+        pairs.push((a, b >> 64));
     }
     // Sizes the engine sees: a position up to 1e14 either way, prices up to 1e12 (b.lo the entry, b.hi the oracle).
     for _ in 0..600 {
         let pos = (next() % 100_000_000_000_000) as i128 * if next() & 1 == 0 { 1 } else { -1 };
         let prices = (next() % 1_000_000_000_000) as u128 | (((next() % 1_000_000_000_000) as u128) << 64);
-        cases.push((pos as u128, prices));
+        pairs.push((pos as u128, prices));
     }
     // And positions that put price difference × position right at the edge of a signed 128-bit value.
     for _ in 0..300 {
@@ -95,26 +115,58 @@ fn main() {
         for delta in [-1i128, 0, 1] {
             let pos = ((1u128 << 127) / diff) as i128 + delta;
             let prices = entry as u128 | ((oracle as u128) << 64);
-            cases.push((pos as u128, prices));
-            cases.push((pos.wrapping_neg() as u128, prices));
+            pairs.push((pos as u128, prices));
+            pairs.push((pos.wrapping_neg() as u128, prices));
         }
+    }
+    // Every pair gets two more words (c, d), cycling through small, engine-sized and extreme values.
+    let extra: [u64; 9] = [0, 1, 500, 2_000, 10_000, 1_000_000_000_000, u64::MAX, 1 << 32, 3];
+    let mut cases: Vec<(u128, u128, u64, u64)> =
+        pairs.iter().enumerate().map(|(i, &(a, b))| (a, b, extra[i % 9], extra[(i / 9 + i) % 9])).collect();
+    // The margin comparison at engine sizes: position up to 1e14, price up to 1e12, a real margin, and an
+    // equity one below, at and one above what the position needs (and its negative).
+    for _ in 0..500 {
+        let pos = (next() % 100_000_000_000_000) as i128 * if next() & 1 == 0 { 1 } else { -1 };
+        let price = next() % 1_000_000_000_000;
+        let bps = [500u64, 2_000, 5_000, 10_000][(next() % 4) as usize];
+        let need = pos.unsigned_abs() * price as u128 * bps as u128;
+        for delta in [-1i128, 0, 1] {
+            let equity = (need / 10_000_000_000) as i128 + delta;
+            cases.push((pos as u128, equity as u128, price, bps));
+            cases.push((pos as u128, equity.wrapping_neg() as u128, price, bps));
+        }
+    }
+    // The equity sum where one part alone would not fit a signed value but the total does, and at both edges.
+    for (cap, pnl, m) in [
+        (1u128 << 127, -5i128, 0i128), (u128::MAX, i128::MIN, 0), (u128::MAX, i128::MIN, i128::MIN), (u128::MAX, i128::MIN, -1),
+        (0, i128::MIN, 0), (0, i128::MIN, -1), (0, i128::MAX, 0), (0, i128::MAX, 1), (1, i128::MAX, 0), (1 << 127, i128::MIN, i128::MAX),
+        (u128::MAX, i128::MAX, i128::MAX), (1 << 127, -1, 0), ((1 << 127) - 1, 0, 0), (1 << 127, 0, 0), (1 << 127, i128::MIN, 0),
+    ] {
+        cases.push((cap, pnl as u128, m as u64, ((m as u128) >> 64) as u64));
+    }
+    // And equities at the edge of what fits when multiplied by 1e10.
+    for delta in [-2i128, -1, 0, 1, 2] {
+        let edge = (u128::MAX / 10_000_000_000) as i128 + delta;
+        cases.push((1, edge as u128, 1, 1));
+        cases.push((0, edge as u128, 0, 0));
     }
 
     let mut pass = true;
+    let mut counter = 0u64; // makes every transaction different, so none is refused as a repeat
     for tag in 0..NAMES.len() as u64 {
         let mut bad = 0u32;
-        for &(a, b) in &cases {
+        for &(a, b, c, d) in &cases {
             let mut data = tag.to_le_bytes().to_vec();
-            for w in [a as u64, (a >> 64) as u64, b as u64, (b >> 64) as u64] { data.extend_from_slice(&w.to_le_bytes()); }
+            counter += 1;
+            for w in [a as u64, (a >> 64) as u64, b as u64, (b >> 64) as u64, c, d, counter] { data.extend_from_slice(&w.to_le_bytes()); }
             let ix = Instruction { program_id: program, data, accounts: vec![AccountMeta::new(out, false)] };
             let tx = Transaction::new(&[&payer], Message::new(&[ix], Some(&payer.pubkey())), svm.latest_blockhash());
             let ok = svm.send_transaction(tx).is_ok();
-            svm.expire_blockhash();
-            let d = svm.get_account(&out).unwrap().data;
-            let word = |i: usize| u64::from_le_bytes(d[i..i + 8].try_into().unwrap());
+            let bytes = svm.get_account(&out).unwrap().data;
+            let word = |i: usize| u64::from_le_bytes(bytes[i..i + 8].try_into().unwrap());
             let got = (word(0), word(8), word(16));
-            if !ok || got != expect(tag, a, b) {
-                if bad < 3 { println!("     {}: a={a:#x} b={b:#x} got {got:?} want {:?} (accepted: {ok})", NAMES[tag as usize], expect(tag, a, b)); }
+            if !ok || got != expect(tag, a, b, c, d) {
+                if bad < 3 { println!("     {}: a={a:#x} b={b:#x} c={c} d={d} got {got:?} want {:?} (accepted: {ok})", NAMES[tag as usize], expect(tag, a, b, c, d)); }
                 bad += 1;
             }
         }
@@ -136,10 +188,10 @@ fn main() {
         println!("{} refused: {name}", if refused { "ok  " } else { "FAIL" });
         pass &= refused;
     };
-    refuse("unknown tag", 99, 40, program, 24);
-    refuse("instruction data too short", 0, 32, program, 24);
-    refuse("account owned by another program", 0, 40, Address::new_unique(), 24);
-    refuse("account data of the wrong length", 0, 40, program, 32);
+    refuse("unknown tag", 99, 64, program, 24);
+    refuse("instruction data too short", 0, 56, program, 24);
+    refuse("account owned by another program", 0, 64, Address::new_unique(), 24);
+    refuse("account data of the wrong length", 0, 64, program, 32);
 
     std::process::exit(if pass { 0 } else { 1 });
 }

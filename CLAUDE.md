@@ -13,10 +13,14 @@ Status: v0 research code. Not audited. Never describe it as safe for real funds.
   (https://github.com/aeyakovenko/percolator, Rust, Apache-2.0). Pure Lean with proofs. Unbounded `Nat`/`Int` for
   now, so it is a model and does not yet run on chain.
 - `Soon/EngineFixed.lean`: the engine on Percolator's widths (u64, u128, i128) with overflow as an error; each
-  operation is proven to refine the one in `Soon/Engine.lean`. Not yet compilable by lean-svm (no u64 limbs).
-- `Soon/Limbs.lean`: 128-bit arithmetic on two `UInt64` words (pure `@[inline]` functions lean-svm compiles),
+  operation is proven to refine the one in `Soon/Engine.lean`. lean-svm cannot compile it (128-bit values).
+- `Soon/EngineLimbs.lean`: the fixed-width engine on two-word values, each operation proven equal to its
+  `EngineFixed` one (same result, same error). Its accounts are still a Lean list.
+- `Soon/Limbs.lean`, `Soon/LimbsMargin.lean`: 128-bit arithmetic on two `UInt64` words (pure `@[inline]` functions lean-svm compiles),
   each operation proven against the number it stands for. `LimbsProgram.lean` is a test program that runs them;
   `scripts/limbs-test.sh` compares it with Rust's `u128` in LiteSVM. It is never deployed.
+  Run that script after any change to them: lean-svm has miscompiled a correct, proven function here once
+  (see the top of `Soon/LimbsMargin.lean`), and only that comparison shows it.
 - `Soon/Rumor.lean`, `Soon/RumorProofs.lean`, `Soon/RumorGame.lean`, `Soon/RumorGameProofs.lean`, `Soon/Court.lean`
   (claims, bonds and disputes on rulings), `SoonPerp.lean`: **the game the site runs**, the
   SOON index perp (`docs/soon-perp.md`): rules of one market, their proofs, the whole game with `Conserved`

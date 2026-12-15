@@ -59,7 +59,7 @@ section.dark{background:var(--ink);border:0;border-radius:20px;padding:24px;over
 .stat{background:var(--well);border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:4px}
 .stat b{font:500 17px 'JetBrains Mono',monospace}
 .stat span{font-size:12px;color:var(--mute)}
-.chart{height:220px;width:100%;display:block}
+.chart{height:190px;width:100%;display:block}
 .levs{display:flex;gap:6px;flex-wrap:wrap}
 .levs button{flex:1;min-width:56px;font-family:'JetBrains Mono',monospace}
 .levs button[aria-pressed=true]{background:var(--paper);color:var(--ink);border-color:var(--paper)}
@@ -84,9 +84,11 @@ a{color:var(--paper)}
 #m-call{transition:border-color .6s}
 #m-call-body{display:flex;flex-direction:column;gap:8px}
 #m-call[data-case=open]{border-color:#B8860B}
-#ball{flex:none;width:250px;height:250px;padding:0;border:0;border-radius:50%;background:none;min-height:0;cursor:pointer;position:relative}
-#ball img{display:block;width:100%;height:100%;mix-blend-mode:multiply}
-#ball-window{position:absolute;left:27.6%;top:27.3%;width:40.8%;height:43.4%;border-radius:50%;background:#EEEBE9;display:flex;align-items:center;justify-content:center;font:800 21px 'Inter Tight',sans-serif;letter-spacing:-.02em;color:#0A0A0A;text-align:center;line-height:.95;padding:6px}
+#ball{display:block;width:230px;height:230px;padding:0;border:0;border-radius:50%;background:none;min-height:0;cursor:pointer;position:relative}
+#ball img{display:block;width:100%;height:100%}
+.ball-seat{flex:none;position:relative;padding-bottom:14px}
+.ball-seat::after{content:"";position:absolute;left:12%;right:12%;bottom:0;height:26px;border-radius:50%;background:radial-gradient(closest-side,rgba(10,10,10,.28),rgba(10,10,10,0));pointer-events:none}
+#ball-window{position:absolute;left:24.6%;top:25.2%;width:46.8%;height:49.6%;border-radius:50%;background:#EEEBE9;display:flex;align-items:center;justify-content:center;font:800 21px 'Inter Tight',sans-serif;letter-spacing:-.02em;color:#0A0A0A;text-align:center;line-height:.95;padding:6px}
 #ball-window{overflow:hidden}
 #ball-window:empty{display:none}
 #ball-window span{display:block;max-width:100%}
@@ -299,9 +301,11 @@ section.deal .go-short{background:transparent;color:var(--paper);border:1.5px so
     </section>
     <section id="oracle" aria-labelledby="h-oracle" style="background:var(--ink);isolation:isolate" hidden>
       <div style="display:flex;flex-wrap:wrap;align-items:center;gap:20px">
-        <button id="ball" type="button" aria-label="Ask the ball: long or short?">
-          <img src="/ball-sq.webp" width="535" height="535" alt=""><span id="ball-window"></span>
-        </button>
+        <div class="ball-seat">
+          <button id="ball" type="button" aria-label="Ask the ball: long or short?">
+            <img src="/ball-cut.webp" width="466" height="466" alt=""><span id="ball-window"></span>
+          </button>
+        </div>
         <div style="flex:1 1 200px;min-width:0;display:flex;flex-direction:column;gap:6px">
           <h2 id="h-oracle" style="margin:0">Long or short? Can't decide? Ask the ball.</h2>
           <p id="ball-says" aria-live="polite" style="margin:0;font:800 clamp(24px,4vw,36px)/1.05 'Inter Tight',sans-serif;letter-spacing:-.02em;min-height:1.05em">SHAKE ME</p>
@@ -313,13 +317,15 @@ section.deal .go-short{background:transparent;color:var(--paper);border:1.5px so
       <div class="box" id="m-call" data-case="idle" hidden>
         <div id="m-call-body"></div>
       </div>
-      <div class="stats" id="m-stats" hidden>
+      <div style="display:flex;flex-wrap:wrap;gap:16px 28px;align-items:stretch">
+      <div class="stats" id="m-stats" style="flex:1 1 280px;max-width:420px;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start" hidden>
         <div class="stat"><b id="m-price"></b><span>SOON index (0 to 100)</span></div>
         <div class="stat"><b id="m-mark"></b><span>Mark (for liquidations)</span></div>
         <div class="stat"><b id="m-bleed"></b><span>Bleed: halves every</span></div>
         <div class="stat"><b id="m-net"></b><span>Players' net position</span></div>
       </div>
-      <svg class="chart" id="chart" role="img" aria-label="The index over time" hidden></svg>
+      <div style="flex:2 1 320px;min-width:0"><svg class="chart" id="chart" role="img" aria-label="The index over time" hidden></svg></div>
+      </div>
     </section>
   </div>
 
@@ -503,7 +509,7 @@ async function act(fn) {
 }
 
 function drawChart(m) {
-  const svg = $("chart"), W = 600, H = 220, pad = 30;
+  const svg = $("chart"), W = Math.max(300, Math.round(svg.parentElement.clientWidth || 600)), H = 190, pad = 30;
   const h = m.history.map((p) => ({ t: p.now, v: Number(p.price) / 1e6 }));
   if (m.open) h.push({ t: state.now, v: Number(m.price) / 1e6 });
   const t0 = h[0].t, t1 = Math.max(h[h.length - 1].t, t0 + 60);

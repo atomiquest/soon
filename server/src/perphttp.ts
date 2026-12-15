@@ -6,6 +6,7 @@ import type { PerpGame, Result } from "./perpgame.ts";
 
 const page = () => readFileSync(new URL("../public/perp.html", import.meta.url));
 const picture = readFileSync(new URL("../public/vagueboy.webp", import.meta.url));
+const card = readFileSync(new URL("../public/card.jpg", import.meta.url));
 
 const readJson = (req: IncomingMessage): Promise<Record<string, unknown>> =>
   new Promise((resolve, reject) => {
@@ -47,6 +48,10 @@ export function serve(game: PerpGame, clock: () => number, adminKey?: string): S
       const route = `${req.method} ${url.pathname}`;
       const isAdmin = adminKey !== undefined && adminKey !== "" && token === adminKey;
 
+      if (route === "GET /card.jpg") {
+        res.writeHead(200, { "content-type": "image/jpeg", "cache-control": "public, max-age=86400" });
+        return res.end(card);
+      }
       if (route === "GET /vagueboy.webp") {
         res.writeHead(200, { "content-type": "image/webp", "cache-control": "public, max-age=86400" });
         return res.end(picture);
@@ -57,7 +62,10 @@ export function serve(game: PerpGame, clock: () => number, adminKey?: string): S
           "cache-control": "no-store",
           "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self' 'unsafe-inline'; img-src 'self' data:",
         });
-        return res.end(page());
+        // The link-preview card needs a full address; take it from the request, letters and dots only.
+        const host = /^[A-Za-z0-9.:-]{1,100}$/.test(req.headers.host ?? "") ? req.headers.host : "";
+        const origin = host ? `${req.headers["x-forwarded-proto"] === "http" || host.startsWith("localhost") ? "http" : "https"}://${host}` : "";
+        return res.end(page().toString("utf8").replaceAll("__ORIGIN__", origin));
       }
       if (route === "GET /api/state") return send(200, await game.view(clock(), player));
       if (route === "POST /api/signup") {

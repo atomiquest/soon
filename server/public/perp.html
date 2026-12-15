@@ -1,0 +1,454 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>S👀N: trade it before it's real</title>
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+:root{--ink:#0B0C0E;--panel:#131417;--well:#0F1013;--line:#24262B;--line2:#33363C;--paper:#EDEDEA;--mute:#9A9C96;--signal:#E8FF5A;--long:#7CF0B5;--short:#FF7A45}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--ink);color:var(--paper);font:14px/1.45 Inter,system-ui,sans-serif}
+h1,h2,h3,p{margin:0}
+h2{font:500 18px 'Space Grotesk',sans-serif}
+.mono{font-family:'JetBrains Mono',ui-monospace,monospace}
+.mute{color:var(--mute)}
+.long{color:var(--long)}.short{color:var(--short)}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;min-height:44px;border-radius:12px;border:1px solid var(--line2);background:transparent;padding:0 14px;font-weight:500}
+button:disabled{opacity:.45;cursor:not-allowed}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--signal);outline-offset:2px}
+.primary{background:var(--paper);color:var(--ink);border-color:var(--paper);font-weight:600}
+.go-long{background:var(--long);color:var(--ink);border-color:var(--long);font:700 16px 'Space Grotesk',sans-serif}
+.go-short{background:var(--short);color:var(--ink);border-color:var(--short);font:700 16px 'Space Grotesk',sans-serif}
+input{min-height:44px;border-radius:12px;border:1px solid var(--line2);background:var(--ink);padding:0 12px;width:100%}
+header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:12px 20px;border-bottom:1px solid var(--line)}
+.logo{display:flex;align-items:baseline;gap:3px;font:700 28px/1 'Space Grotesk',sans-serif;letter-spacing:-.03em}
+.pill{font:500 12px 'JetBrains Mono',monospace;letter-spacing:.06em;background:var(--signal);color:var(--ink);padding:6px 10px;border-radius:999px}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+main{display:flex;flex-wrap:wrap;align-items:flex-start;gap:16px;padding:16px 20px 40px}
+section{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.side{flex:1 1 300px}.mid{flex:999 1 480px;display:flex;flex-direction:column;gap:16px;min-width:0}
+.row{display:flex;align-items:center;gap:12px;padding:10px;border-radius:12px;border:1px solid transparent;width:100%;text-align:left;min-height:60px}
+.row[aria-current=true]{background:#1C1D21;border-color:var(--line2)}
+.row .grow{flex:1;min-width:0}
+.eyes{flex:none;display:flex;gap:3px;align-items:center;justify-content:center;width:40px;height:40px;border-radius:10px;background:var(--ink)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}
+.stat{background:var(--well);border:1px solid #1F2125;border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:4px}
+.stat b{font:500 17px 'JetBrains Mono',monospace}
+.stat span{font-size:12px;color:var(--mute)}
+.chart{height:220px;width:100%;display:block}
+.levs{display:flex;gap:6px;flex-wrap:wrap}
+.levs button{flex:1;min-width:56px;font-family:'JetBrains Mono',monospace}
+.levs button[aria-pressed=true]{background:var(--paper);color:var(--ink);border-color:var(--paper)}
+.two{display:flex;gap:8px}.two>*{flex:1}
+.kv{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}
+.kv:last-child{border-bottom:0}
+.note{font-size:12px;color:var(--mute)}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--paper);color:var(--ink);padding:12px 16px;border-radius:12px;font-weight:500;max-width:min(520px,92vw)}
+#toast:empty{display:none}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);font-weight:400}
+th{font:500 12px 'JetBrains Mono',monospace;color:var(--mute)}
+td.num,th.num{text-align:right;font-family:'JetBrains Mono',monospace}
+textarea,select{font:inherit;color:inherit;background:var(--ink);border:1px solid var(--line2);border-radius:12px;padding:10px 12px;width:100%}
+select{min-height:44px}
+a{color:var(--signal)}
+.tag{font:500 11px 'JetBrains Mono',monospace;letter-spacing:.06em;padding:3px 7px;border-radius:999px;border:1px solid var(--line2);color:var(--mute)}
+.tag.real{background:var(--long);color:var(--ink);border-color:var(--long)}
+.quote{background:var(--well);border:1px solid #1F2125;border-radius:12px;padding:10px 12px;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere}
+.box{border:1px solid var(--line2);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px}
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <div class="logo" role="img" aria-label="SOON"><span aria-hidden="true">S</span><span id="logo-eyes" aria-hidden="true"></span><span aria-hidden="true">N</span></div>
+    <span class="pill">PLAY MONEY</span>
+  </div>
+  <div class="bar">
+    <span class="mono mute" id="season"></span>
+    <span class="mono" id="wallet"></span>
+    <form id="signup" class="bar" hidden>
+      <label for="name" class="mute">Pick a name</label>
+      <input id="name" autocomplete="off" maxlength="24" style="width:180px">
+      <button class="primary">Play</button>
+    </form>
+  </div>
+</header>
+<p id="podium" class="mono" style="margin:0;padding:10px 20px;background:#1C1D21;border-bottom:1px solid var(--line);color:var(--signal)" hidden></p>
+<main>
+  <div class="side" style="display:flex;flex-direction:column;gap:16px">
+    <section aria-labelledby="h-live">
+      <h2 id="h-live">Live rumors</h2>
+      <div id="markets"></div>
+      <p class="note" id="no-markets">Nothing is listed yet.</p>
+    </section>
+    <section aria-labelledby="h-send" id="send-box" hidden>
+      <h2 id="h-send">Spot a vague post</h2>
+      <form id="send-form" style="display:flex;flex-direction:column;gap:8px">
+        <label for="send-link" class="mute">Link to the post on X</label>
+        <input id="send-link" autocomplete="off" inputmode="url" placeholder="https://x.com/name/status/...">
+        <label for="send-text" class="mute">What it says (optional)</label>
+        <textarea id="send-text" rows="2" maxlength="600"></textarea>
+        <label style="display:flex;gap:10px;align-items:flex-start;min-height:44px"><input id="send-big" type="checkbox" style="width:22px;min-height:22px;flex:none;margin-top:2px"><span>It is from a big public account (100,000 followers or more) and is not about someone's private life.</span></label>
+        <button class="primary">Send to the moderator</button>
+        <p class="note">Only rumors and vague hints. If the moderator lists it, you get a 250 spotter bonus.</p>
+        <div id="send-waiting"></div>
+      </form>
+    </section>
+    <section aria-labelledby="h-ended" id="ended-box" hidden>
+      <h2 id="h-ended">Ended this season</h2>
+      <div id="ended"></div>
+    </section>
+  </div>
+
+  <div class="mid">
+    <section id="market" aria-live="polite">
+      <div class="bar" style="justify-content:space-between">
+        <h2 id="m-title">Pick a rumor</h2>
+        <span class="tag" id="m-tag" hidden></span>
+      </div>
+      <div class="quote" id="m-text" hidden></div>
+      <div id="m-terms" hidden>
+        <div><b>Real if:</b> <span id="m-realif"></span></div>
+        <div class="bar"><a id="m-link" target="_blank" rel="noopener noreferrer" style="min-height:44px;display:inline-flex;align-items:center">Open the post on X</a><span class="mute" id="m-by"></span><a id="m-evidence" target="_blank" rel="noopener noreferrer" hidden>The evidence</a></div>
+      </div>
+      <div class="stats" id="m-stats" hidden>
+        <div class="stat"><b id="m-price"></b><span>SOON index (0 to 100)</span></div>
+        <div class="stat"><b id="m-mark"></b><span>Mark (for liquidations)</span></div>
+        <div class="stat"><b id="m-bleed"></b><span>Bleed: halves every</span></div>
+        <div class="stat"><b id="m-net"></b><span>Players' net position</span></div>
+      </div>
+      <svg class="chart" id="chart" role="img" aria-label="The index over time" hidden></svg>
+    </section>
+
+    <section id="trade" aria-labelledby="h-trade" hidden>
+      <h2 id="h-trade">Trade</h2>
+      <div id="seat" class="box" hidden></div>
+      <div id="ticket" style="display:flex;flex-direction:column;gap:10px">
+        <label for="amount" class="mute">Put in (play USDC)</label>
+        <input id="amount" inputmode="decimal" value="500">
+        <div>
+          <span class="mute">Leverage, for a long</span>
+          <div class="levs" id="levs" role="group" aria-label="Leverage"></div>
+        </div>
+        <div class="two">
+          <button class="go-long" id="btn-long">SOON 👀 (long)</button>
+          <button class="go-short" id="btn-short">NOTHING BURGER (short)</button>
+        </div>
+        <p class="note" id="preview"></p>
+      </div>
+    </section>
+  </div>
+
+  <div class="side" style="display:flex;flex-direction:column;gap:16px">
+    <section aria-labelledby="h-board">
+      <h2 id="h-board">Leaderboard</h2>
+      <table><thead><tr><th>#</th><th>Player</th><th class="num">Worth</th></tr></thead><tbody id="board"></tbody></table>
+    </section>
+    <section aria-labelledby="h-news" id="news" hidden>
+      <h2 id="h-news">What happened to you</h2>
+      <div id="news-rows"></div>
+    </section>
+    <section aria-labelledby="h-how">
+      <h2 id="h-how">How it works</h2>
+      <ul style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:8px">
+        <li>Each market is one vague post. Its <b>SOON index</b>, 0 to 100, is the crowd's odds that what it hints at turns out real.</li>
+        <li><b>Long</b> if you think it is real and soon. <b>Short</b> if you think it is a nothing burger.</li>
+        <li><b>The index bleeds.</b> Left alone it halves every half-life. Only buying holds it up. A rumor nobody believes starves and closes near zero.</li>
+        <li><b>If it is ruled real</b>, the index jumps to 100 and everything settles there.</li>
+        <li><b>Buying moves the price</b>, so the first in can sell to the later ones.</li>
+        <li><b>Longs can use up to 3x.</b> A leveraged long is liquidated if the index falls past its margin. The bleed alone does that to a 3x long in about half a half-life.</li>
+        <li><b>Shorts lock up the whole jump</b> to 100, so they are never liquidated and never owe more.</li>
+        <li>Each trade costs 0.5%. A market opens at the share of past rumors here that turned out real.</li>
+        <li>A season lasts a week. Everyone starts with 10,000. Highest worth wins, then everyone resets.</li>
+        <li>It is play money. There is nothing to deposit, buy or cash out.</li>
+      </ul>
+    </section>
+  </div>
+
+  <section aria-labelledby="h-admin" id="admin" style="flex:1 1 100%" hidden>
+    <h2 id="h-admin">Moderator</h2>
+    <label for="admin-key" class="mute">Moderator key</label>
+    <input id="admin-key" type="password" autocomplete="off" style="max-width:320px">
+    <h3 style="margin:12px 0 4px">List a post</h3>
+    <form id="mod-form" style="display:flex;flex-direction:column;gap:8px;max-width:680px">
+      <label for="mod-link" class="mute">Link to the post on X</label>
+      <input id="mod-link" autocomplete="off" inputmode="url" placeholder="https://x.com/name/status/...">
+      <label for="mod-text" class="mute">What it says (shown on the market)</label>
+      <textarea id="mod-text" rows="2" maxlength="600"></textarea>
+      <label for="mod-realif" class="mute">It counts as real if... (one line, shown to players)</label>
+      <input id="mod-realif" maxlength="200" placeholder="the product it hints at is announced by the company">
+      <div class="bar" style="align-items:flex-end">
+        <label class="mute" style="flex:1 1 200px">How fast it bleeds <select id="mod-half"><option value="86400">Halves every day</option><option value="259200">Halves every 3 days</option><option value="604800">Halves every week</option></select></label>
+        <label class="mute" style="flex:1 1 200px">Opening level (optional) <input id="mod-opening" inputmode="numeric"></label>
+      </div>
+      <div><button class="primary">List it now</button></div>
+    </form>
+    <h3 style="margin:12px 0 4px">Posts players sent</h3>
+    <div id="admin-queue" style="display:flex;flex-direction:column;gap:12px"></div>
+    <h3 style="margin:12px 0 4px">Live markets</h3>
+    <div id="admin-rows" style="display:flex;flex-direction:column;gap:10px"></div>
+    <div><button id="admin-reset">End the season (only when every market has ended)</button></div>
+  </section>
+</main>
+<div id="toast" role="status" aria-live="polite"></div>
+<script>
+const $ = (id) => document.getElementById(id);
+const usd = (v) => (v == null ? "" : (Number(v) / 1e6).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+const pts = (v) => (v == null ? "" : (Number(v) / 1e6).toFixed(2));
+const units = (v) => (Number(v) / 1e6).toLocaleString("en-US", { maximumFractionDigits: 2 });
+const span = (s) => (s < 3600 ? `${Math.max(1, Math.round(s / 60))} min` : s < 172800 ? `${Math.round(s / 3600)} h` : `${Math.round(s / 86400)} days`);
+const ago = (s) => (s < 60 ? "just now" : span(s) + " ago");
+const halfName = (h) => (h % 86400 === 0 ? (h === 86400 ? "day" : `${h / 86400} days`) : span(h));
+let token = null, state = null, picked = null, lev = 1, seenNotice = null, busy = false;
+try { token = localStorage.getItem("soon-token"); } catch {}
+
+const EYES = {
+  side: '<ellipse cx="22" cy="54" rx="14" ry="17" fill="#0B0C0E"/>',
+  wide: '<circle cx="40" cy="50" r="8" fill="#0B0C0E"/>',
+  roll: '<ellipse cx="40" cy="20" rx="14" ry="13" fill="#0B0C0E"/>',
+};
+const eye = (kind, h) => `<svg width="${Math.round(h * 0.8)}" height="${h}" viewBox="0 0 80 100"><ellipse cx="40" cy="50" rx="38" ry="48" fill="#fff"/>${EYES[kind]}</svg>`;
+const eyes = (kind, h) => eye(kind, h) + eye(kind, h);
+const mood = (m) => {
+  if (m.outcome === "real") return "wide";
+  if (!m.open) return "roll";
+  const h = m.history, a = Number(h[h.length - 1]?.price), b = Number(h[h.length - 2]?.price);
+  return a > b ? "wide" : "side";
+};
+const outcomeText = { real: "IT WAS REAL", faded: "NOTHING BURGER", removed: "REMOVED" };
+
+function toast(text) { $("toast").textContent = text; clearTimeout(toast.t); toast.t = setTimeout(() => ($("toast").textContent = ""), 5000); }
+function el(tag, props = {}, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) k === "class" ? (n.className = v) : k.startsWith("on") ? n.addEventListener(k.slice(2), v) : n.setAttribute(k, v);
+  for (const kid of kids) n.append(kid);
+  return n;
+}
+async function api(method, path, body, key) {
+  const auth = key ?? token;
+  const res = await fetch(path, { method, headers: { "content-type": "application/json", ...(auth ? { authorization: "Bearer " + auth } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || "Something went wrong.");
+  return data;
+}
+async function act(fn) {
+  if (busy) return;
+  busy = true;
+  try { await fn(); } catch (e) { toast(e.message); }
+  busy = false;
+  await refresh();
+}
+
+function drawChart(m) {
+  const svg = $("chart"), W = 600, H = 220, pad = 30;
+  const h = m.history.map((p) => ({ t: p.now, v: Number(p.price) / 1e6 }));
+  if (m.open) h.push({ t: state.now, v: Number(m.price) / 1e6 });
+  const t0 = h[0].t, t1 = Math.max(h[h.length - 1].t, t0 + 60);
+  const top = Math.max(10, ...h.map((p) => p.v)) * 1.15;
+  const x = (t) => pad + ((t - t0) / (t1 - t0)) * (W - pad - 8), y = (v) => H - 20 - (v / top) * (H - 34);
+  const line = h.map((p, i) => `${i ? "L" : "M"}${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`).join(" ");
+  const color = m.outcome === "real" ? "#7CF0B5" : m.open ? "#E8FF5A" : "#FF7A45";
+  const grid = [0, top / 2, top].map((v) => `<line x1="${pad}" x2="${W - 8}" y1="${y(v)}" y2="${y(v)}" stroke="#24262B"/><text x="2" y="${y(v) + 4}" fill="#9A9C96" font-size="11" font-family="JetBrains Mono,monospace">${v.toFixed(0)}</text>`).join("");
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  svg.innerHTML = `${grid}<path d="${line}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linejoin="round"/><circle cx="${x(h[h.length - 1].t)}" cy="${y(h[h.length - 1].v)}" r="4" fill="${color}"/><text x="${W - 8}" y="${H - 4}" text-anchor="end" fill="#9A9C96" font-size="11" font-family="JetBrains Mono,monospace">${span(t1 - t0)} since it opened</text>`;
+}
+
+function render() {
+  const s = state;
+  $("logo-eyes").innerHTML = eyes("side", 26);
+  const left = s.season_ends_at - s.now;
+  $("season").textContent = `Season ${s.season} · ${left > 0 ? span(left) + " left" : "ending"}`;
+  $("wallet").textContent = s.me ? `${s.me.name} · ${usd(s.me.wallet)} USDC` : "";
+  $("signup").hidden = !!s.me;
+  $("send-box").hidden = !s.me;
+  $("podium").hidden = !s.last_season;
+  if (s.last_season) $("podium").textContent = `Season ${s.last_season.season} is over. ` + s.last_season.podium.map((p, i) => `${i + 1}. ${p.name} ${usd(p.worth)}`).join("   ");
+
+  const row = (m) => el("button", { class: "row", "aria-current": String(picked === m.k), onclick: () => { picked = m.k; render(); refreshPreview(); } },
+    Object.assign(el("span", { class: "eyes" }), { innerHTML: eyes(mood(m), 20) }),
+    el("span", { class: "grow" }, el("b", {}, `$SOON-${m.ticker}`), el("div", { class: "note" }, m.open ? `${m.players} in · halves every ${halfName(m.half)}` : outcomeText[m.outcome])),
+    el("span", { class: "mono" }, pts(m.price)));
+  const live = s.markets.filter((m) => m.open), ended = s.markets.filter((m) => !m.open);
+  $("markets").replaceChildren(...live.map(row));
+  $("no-markets").hidden = live.length > 0;
+  $("ended-box").hidden = ended.length === 0;
+  $("ended").replaceChildren(...ended.map(row));
+  if (picked == null && live.length) picked = live[0].k;
+  $("send-waiting").replaceChildren(...(s.me?.waiting ?? []).map((w) => el("div", { class: "kv" }, el("span", {}, `@${w.handle}`), el("span", { class: "mute" }, "waiting for the moderator"))));
+
+  $("board").replaceChildren(...s.leaderboard.map((r, i) => el("tr", {}, el("td", {}, String(i + 1)), el("td", {}, r.name ?? "?"), el("td", { class: "num" }, usd(r.worth)))));
+  const news = s.me?.notices ?? [];
+  $("news").hidden = news.length === 0;
+  $("news-rows").replaceChildren(...news.slice(0, 8).map((n) => el("div", { class: "kv" }, el("span", {}, n.text), el("span", { class: "mono mute" }, ago(s.now - n.now)))));
+  if (news.length && seenNotice !== null && news[0].now > seenNotice) toast(news[0].text);
+  seenNotice = news.length ? news[0].now : seenNotice ?? -1;
+
+  const m = picked == null ? null : s.markets[picked];
+  for (const id of ["m-terms", "m-stats", "chart"]) $(id).toggleAttribute("hidden", !m); // the chart is SVG: it has no .hidden property
+  $("trade").hidden = !m || !s.me;
+  if (!m) { $("m-title").textContent = "Pick a rumor"; $("m-text").hidden = true; $("m-tag").hidden = true; renderAdmin(); return; }
+  $("m-title").textContent = `$SOON-${m.ticker}`;
+  $("m-tag").hidden = m.open;
+  $("m-tag").textContent = outcomeText[m.outcome] ?? "";
+  $("m-tag").className = "tag" + (m.outcome === "real" ? " real" : "");
+  $("m-text").hidden = !m.text;
+  $("m-text").textContent = m.text ?? "";
+  $("m-realif").textContent = m.real_if;
+  $("m-link").href = m.link;
+  $("m-by").textContent = `by @${m.author} · spotted by ${m.spotter} · opened ${ago(s.now - m.opened_at)}`;
+  $("m-evidence").hidden = !m.evidence;
+  if (m.evidence) $("m-evidence").href = m.evidence;
+  $("m-price").textContent = pts(m.price);
+  $("m-mark").textContent = m.open ? pts(m.mark) : "settled";
+  $("m-bleed").textContent = halfName(m.half);
+  $("m-net").textContent = m.open ? `${units(m.net)} units ${Number(m.net) >= 0 ? "long" : "short"}` : "closed";
+  drawChart(m);
+
+  const seat = m.seat, pos = seat ? Number(seat.pos) : 0;
+  $("ticket").hidden = !m.open;
+  $("seat").hidden = !seat || (!m.open && pos === 0 && Number(seat.capital) === 0);
+  if (seat) {
+    const worth = Number(seat.equity), rows = [];
+    if (pos !== 0) {
+      rows.push(["Position", `${pos > 0 ? "Long" : "Short"} ${units(Math.abs(pos))} units`], ["Worth now, at the mark", `${usd(worth)} USDC`], ["If it is ruled real", `${usd(seat.equity_at_100)} USDC`]);
+      if (pos > 0) rows.push(["If it starves", "close to nothing"]);
+    } else rows.push(["At this market", `${usd(worth)} USDC, no position`]);
+    $("seat").replaceChildren(...rows.map(([k, v]) => el("div", { class: "kv" }, el("span", { class: "mute" }, k), el("b", { class: "mono" }, v))),
+      ...(m.open ? [el("div", { class: "two" },
+        ...(pos !== 0 ? [el("button", { onclick: () => act(async () => { await api("POST", "/api/trade", { market: m.k, size: -pos }); await api("POST", "/api/cashout", { market: m.k }); toast("Position closed. The money is back in your wallet."); }) }, "Close and take the money")] : []),
+        ...(pos === 0 && Number(seat.capital) + Number(seat.pnl) > 0 ? [el("button", { onclick: () => act(async () => { await api("POST", "/api/cashout", { market: m.k }); toast("Back in your wallet."); }) }, "Take the money back")] : []))] : []));
+  }
+  $("levs").replaceChildren(...[1, 2, 3].map((x) => el("button", { type: "button", "aria-pressed": String(lev === x), onclick: () => { lev = x; render(); refreshPreview(); } }, x + "x")));
+  renderAdmin();
+}
+
+// How many units an amount buys or shorts: the largest size the engine says it would accept. Nothing is priced
+// or margined here; every number comes from the engine's quotes.
+async function sizeFor(m, amount, side) {
+  const A = Math.round(amount * 1e6), p = Math.max(Number(m.price), 10000);
+  const ask = (size) => api("POST", "/api/quote", { market: m.k, size: side * size, amount: A });
+  // A first guess: the notional wanted over the price (a short locks up the whole jump to 100).
+  let size = Math.max(1, Math.floor(side > 0 ? ((A * lev) / p) * 1e6 : (A / (100e6 - p)) * 1e6 * 1.2));
+  let q = await ask(size);
+  for (let i = 0; i < 14 && !q.accepted; i++) { size = Math.floor(size * 0.93); if (size < 1) throw new Error("That is too little to trade."); q = await ask(size); }
+  if (!q.accepted) throw new Error("The engine would not take that trade.");
+  return { size: side * size, quote: q };
+}
+let previewTimer = null;
+function refreshPreview() {
+  clearTimeout(previewTimer);
+  previewTimer = setTimeout(async () => {
+    const m = picked == null ? null : state?.markets[picked], amount = Number($("amount").value.replace(/[,\s]/g, ""));
+    if (!m || !m.open || !state.me || !(amount > 0)) return ($("preview").textContent = "");
+    try {
+      const long = await sizeFor(m, amount, 1), short = await sizeFor(m, amount, -1);
+      const liq = lev > 1 ? " A leveraged long is liquidated when the index falls past its margin, and the bleed alone will get it there." : " Never liquidated at 1x.";
+      $("preview").textContent = `Long: ${units(long.size)} units for ${usd(long.quote.paid)}, index goes to ${pts(long.quote.price_after)}. Worth ${usd(long.size * 100)} if real.${liq}  Short: ${units(-short.size)} units, you receive ${usd(-Number(short.quote.paid))} and lock ${usd(amount * 1e6)}; you keep what you receive if it starves and lose what you locked if it is real.`;
+    } catch (e) { $("preview").textContent = e.message; }
+  }, 350);
+}
+async function go(side) {
+  const m = state.markets[picked], amount = Number($("amount").value.replace(/[,\s]/g, ""));
+  if (!(amount > 0)) return toast("How much do you want to put in?");
+  await act(async () => {
+    const { size } = await sizeFor(m, amount, side);
+    await api("POST", "/api/fund", { market: m.k, amount: Math.round(amount * 1e6) });
+    try {
+      const r = await api("POST", "/api/trade", { market: m.k, size });
+      toast(side > 0 ? `Long ${units(size)} units. Index is now ${pts(r.price)}.` : `Short ${units(-size)} units. Index is now ${pts(r.price)}.`);
+    } catch (e) {
+      // The trade was refused: take the money back out if there is no position to keep it for.
+      try { await api("POST", "/api/cashout", { market: m.k }); } catch { try { await api("POST", "/api/defund", { market: m.k, amount: Math.round(amount * 1e6) }); } catch {} }
+      throw e;
+    }
+  });
+}
+
+// ---- the moderator's page (#admin) ----
+let queueSeen = "", rowsSeen = "", queueCall = 0;
+const key = () => $("admin-key").value;
+async function adminDo(path, body, done) {
+  try { await api("POST", path, body, key()); toast(done); queueSeen = ""; await refresh(); return true; } catch (e) { toast(e.message); return false; }
+}
+const halfSelect = () => { const sel = el("select", { "aria-label": "How fast it bleeds", style: "max-width:220px" }); for (const [v, t] of [[86400, "Halves every day"], [259200, "Halves every 3 days"], [604800, "Halves every week"]]) sel.append(el("option", { value: String(v) }, t)); return sel; };
+async function renderAdmin() {
+  const on = location.hash === "#admin";
+  $("admin").hidden = !on;
+  if (!on) return;
+  $("mod-opening").placeholder = `${pts(state.opening_next)} from the record`;
+  const live = state.markets.filter((m) => m.open), sig = JSON.stringify(live.map((m) => m.k));
+  if (sig !== rowsSeen) {
+    rowsSeen = sig;
+    $("admin-rows").replaceChildren(...live.map((m) => {
+      const ev = el("input", { placeholder: "https://... link to what makes it real", "aria-label": "Evidence link", style: "flex:1 1 260px" });
+      return el("div", { class: "box" },
+        el("div", {}, el("a", { href: m.link, target: "_blank", rel: "noopener noreferrer" }, `$SOON-${m.ticker}`), ` · real if: ${m.real_if}`),
+        el("div", { class: "bar" }, ev,
+          el("button", { class: "primary", onclick: () => adminDo("/api/admin/rule", { market: m.k, evidence: ev.value }, "Ruled real. Everything settled at 100.") }, "Rule it REAL"),
+          el("button", { onclick: () => adminDo("/api/admin/remove", { market: m.k }, "Market removed.") }, "Remove"),
+          el("button", { onclick: () => adminDo("/api/admin/block", { author: m.author }, "Account blocked.") }, "Block account")));
+    }));
+    if (!live.length) $("admin-rows").replaceChildren(el("span", { class: "mute" }, "None."));
+  }
+  if (!key()) return $("admin-queue").replaceChildren(el("span", { class: "mute" }, "Enter the moderator key to see them."));
+  const call = ++queueCall;
+  let data;
+  try { data = await api("GET", "/api/admin/queue", undefined, key()); } catch (e) { if (call === queueCall) { queueSeen = ""; $("admin-queue").replaceChildren(el("span", { class: "mute" }, e.message)); } return; }
+  if (call !== queueCall) return;
+  const qsig = JSON.stringify(data.queue.map((q) => q.id));
+  if (qsig === queueSeen) return;
+  queueSeen = qsig;
+  if (!data.queue.length) return $("admin-queue").replaceChildren(el("span", { class: "mute" }, "Nothing waiting."));
+  $("admin-queue").replaceChildren(...data.queue.map((q) => {
+    const realIf = el("input", { maxlength: "200", placeholder: "It counts as real if...", "aria-label": "It counts as real if", style: "flex:1 1 260px" }), half = halfSelect();
+    const opening = el("input", { inputmode: "numeric", placeholder: "opening (optional)", "aria-label": "Opening level", style: "max-width:160px" });
+    return el("div", { class: "box" },
+      el("div", { class: "bar" }, el("a", { href: q.link, target: "_blank", rel: "noopener noreferrer" }, `Open @${q.handle}'s post on X`), el("span", { class: "mute" }, `sent by ${q.by} ${q.sent_minutes_ago} min ago; posted ${span(q.posted_minutes_ago * 60)} ago`)),
+      el("div", { class: "quote" }, q.text ?? "(no text given)"),
+      el("div", { class: "mute" }, q.advice ? `AI on the text: ${q.advice.qualifies ? "vague enough" : "not vague enough"}, ${q.advice.vagueness} / 100. ${q.advice.reason}` : "AI: not judged (no key connected, or no text given)."),
+      el("div", { class: "bar" }, realIf, half, opening,
+        el("button", { class: "primary", onclick: () => adminDo("/api/admin/approve", { id: q.id, real_if: realIf.value, half: Number(half.value), opening: opening.value.trim() === "" ? null : Number(opening.value) }, "Listed.") }, "List it"),
+        el("button", { onclick: () => adminDo("/api/admin/reject", { id: q.id }, "Rejected.") }, "Reject")));
+  }));
+}
+
+async function refresh() {
+  try { state = await api("GET", "/api/state"); } catch { return; }
+  if (!state.me && token) { token = null; try { localStorage.removeItem("soon-token"); } catch {} }
+  render();
+}
+$("signup").addEventListener("submit", (e) => {
+  e.preventDefault();
+  act(async () => { const r = await api("POST", "/api/signup", { name: $("name").value }); token = r.token; try { localStorage.setItem("soon-token", token); } catch {} }).then(refreshPreview);
+});
+$("send-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  act(async () => {
+    await api("POST", "/api/post", { link: $("send-link").value, text: $("send-text").value, big: $("send-big").checked });
+    $("send-link").value = ""; $("send-text").value = ""; $("send-big").checked = false;
+    toast("Sent to the moderator. You will get a notice when it is decided.");
+  });
+});
+$("mod-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const ok = await adminDo("/api/admin/post", { link: $("mod-link").value, text: $("mod-text").value, real_if: $("mod-realif").value, half: Number($("mod-half").value), opening: $("mod-opening").value.trim() === "" ? null : Number($("mod-opening").value) }, "Listed.");
+  if (ok) for (const id of ["mod-link", "mod-text", "mod-realif", "mod-opening"]) $(id).value = "";
+});
+$("admin-reset").onclick = () => adminDo("/api/admin/reset", {}, "New season started.");
+try { const k = sessionStorage.getItem("soon-admin"); if (k) $("admin-key").value = k; } catch {}
+$("admin-key").addEventListener("change", () => { try { sessionStorage.setItem("soon-admin", key()); } catch {} queueSeen = ""; renderAdmin(); });
+$("btn-long").onclick = () => go(1);
+$("btn-short").onclick = () => go(-1);
+$("amount").addEventListener("input", refreshPreview);
+window.addEventListener("hashchange", () => state && render());
+refresh().then(refreshPreview);
+setInterval(refresh, 4000);
+</script>
+</body>
+</html>

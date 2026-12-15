@@ -21,7 +21,7 @@ It must always be `true`.
 |---|---|---|
 | `add_player` | | `player` |
 | `open_market` | `now`, `spotter`, `opening` (0 < opening ≤ 99.0), optional `slope` (default 8000: 0.008 of a point per unit of net long), optional `half` (half-life in seconds, default 86400) | `market`, `price`. Pays the spotter 250. |
-| `quote` | `market`, `now`, `size` | `cost`, `fee`, `paid`, `price_before`, `price_after`, `allowed`, `mark`. Changes nothing. |
+| `quote` | `market`, `now`, `size`; optional `player` and `amount` | `cost`, `fee`, `paid`, `price_before`, `price_after`, `allowed`, `mark`. With `player`: `accepted`, whether the game would take this trade from that player after they put in `amount` (default 0). Changes nothing. |
 | `fund` | `now`, `player`, `market`, `amount` | `wallet`, `seat`. Live markets only. |
 | `defund` | `now`, `player`, `market`, `amount` | `wallet`, `seat`. The seat must still meet the margin rule. |
 | `trade` | `now`, `player`, `market`, `size` | `paid` (negative: received), `price` (after the trade), `mark`, `seat`. |

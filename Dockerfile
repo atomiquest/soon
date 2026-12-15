@@ -1,4 +1,4 @@
-# S👀N lite as one container: the Lean engine built from source, and the Node server that talks to it.
+# S👀N (the SOON index game) as one container: the Lean engine built from source, and the Node server that talks to it.
 #   docker build -t soon . && docker run -p 8787:8787 -e SOON_ADMIN=choose-a-key soon
 
 # ---- 1. build the engine ----
@@ -10,13 +10,13 @@ WORKDIR /src
 COPY lean-toolchain lakefile.toml lake-manifest.json ./
 COPY Soon ./Soon
 COPY *.lean ./
-RUN lake build soon-engine
+RUN lake build soon-perp
 
 # ---- 2. the server ----
 FROM node:22-bookworm-slim
-ENV NODE_ENV=production SOON_ENGINE=/app/soon-engine SOON_DATA=/data SOON_SPEED=1
+ENV NODE_ENV=production SOON_ENGINE=/app/soon-perp SOON_DATA=/data SOON_SPEED=1
 WORKDIR /app/server
-COPY --from=engine /src/.lake/build/bin/soon-engine /app/soon-engine
+COPY --from=engine /src/.lake/build/bin/soon-perp /app/soon-perp
 COPY server/package.json ./
 COPY server/src ./src
 COPY server/public ./public

@@ -22,5 +22,11 @@
     "text": "Yes, we were briefed on something. Yes, it's a big deal.",
     "real_if": "Cloudflare or a US agency (NIST, CISA, NSA) publicly says what the something was, a real break of or attack on today's encryption, before 31 January 2027. \"Trust us\" does not count.",
     "half": 604800
+  },
+  {
+    "link": "https://x.com/Polymarket/status/2132844420907360371",
+    "text": "…rogue AI could take over the entire internet as early as 2027.",
+    "real_if": "A rogue AI takes over the entire internet before 31 December 2026. If you can still read this, it has not.",
+    "half": 259200
   }
 ]

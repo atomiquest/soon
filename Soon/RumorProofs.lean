@@ -79,4 +79,129 @@ theorem bleed_antitone {half t t' : Nat} (h : 0 < half) (ht : t ≤ t') : bleed 
       Nat.div_le_div_right (Nat.mul_le_mul_left _ hm)
     omega
 
+/-! ## Part 2: the line, the price, the cost of one trade -/
+
+/-! ### Rounding up -/
+
+/-- What a cost is divided by: twice a million cubed. -/
+theorem costDen_eq : ((2 * unit * unit * unit : Nat) : Int) = 2000000000000000000 := by decide
+
+/-- Rounding up never gives less than the exact value. -/
+theorem le_cdiv_mul (x : Int) : x ≤ 2000000000000000000 * cdiv x (2 * unit * unit * unit) := by
+  unfold cdiv; rw [costDen_eq]; omega
+
+/-- Rounding the parts up and adding gives at least the whole rounded up. -/
+theorem cdiv_add_le (x y : Int) :
+    cdiv (x + y) (2 * unit * unit * unit) ≤ cdiv x (2 * unit * unit * unit) + cdiv y (2 * unit * unit * unit) := by
+  unfold cdiv; rw [costDen_eq]; omega
+
+theorem cdiv_nonneg {x : Int} (h : 0 ≤ x) : 0 ≤ cdiv x (2 * unit * unit * unit) := by
+  unfold cdiv; rw [costDen_eq]; omega
+
+theorem cdiv_mono {x y : Int} (h : x ≤ y) : cdiv x (2 * unit * unit * unit) ≤ cdiv y (2 * unit * unit * unit) := by
+  unfold cdiv; rw [costDen_eq]; omega
+
+/-! ### The area under the line -/
+
+/-- The area in terms of the level where the trade starts: `(2 × level + slope × size) × size`. -/
+theorem area2_eq_level (c : Curve) (n s : Int) :
+    area2 c n s = (2 * levelE c n + (c.slope : Int) * s) * s := by
+  unfold area2 levelE
+  congr 1
+  rw [Int.mul_add, Int.mul_add, Int.mul_assoc, Int.mul_left_comm (c.slope : Int) 2 n]
+  omega
+
+/-- **The area adds up**: going from `n` to `n + a` and then on to `n + a + b` is going from `n` to
+`n + a + b`. So before rounding, the cost of a trade does not depend on how it is split. -/
+theorem area2_add (c : Curve) (n a b : Int) : area2 c n a + area2 c (n + a) b = area2 c n (a + b) := by
+  unfold area2
+  generalize 2 * (c.opening : Int) * (unit : Int) = k
+  generalize (c.slope : Int) = sl
+  rw [Int.two_mul n, Int.two_mul (n + a)]
+  simp only [Int.mul_add, Int.mul_comm, Int.mul_left_comm]
+  omega
+
+theorem area2_zero (c : Curve) (n : Int) : area2 c n 0 = 0 := by simp [area2]
+
+/-- Selling back what was just bought covers exactly the same area. -/
+theorem area2_back (c : Curve) (n s : Int) : area2 c (n + s) (-s) = -area2 c n s := by
+  have h := area2_add c n s (-s)
+  rw [Int.add_right_neg, area2_zero] at h
+  omega
+
+/-- Buying, from a position where the level is not negative, covers a non-negative area. -/
+theorem area2_nonneg {c : Curve} {n s : Int} (hn : 0 ≤ levelE c n) (hs : 0 ≤ s) : 0 ≤ area2 c n s := by
+  rw [area2_eq_level]
+  exact Int.mul_nonneg (Int.add_nonneg (by omega) (Int.mul_nonneg (Int.natCast_nonneg _) hs)) hs
+
+/-! ### The cost of a trade -/
+
+/-- **Splitting a trade never makes it cheaper.** (It can cost a millionth more per piece, from rounding.) -/
+theorem cost_split (c : Curve) (t : Nat) (n a b : Int) :
+    cost c t n (a + b) ≤ cost c t n a + cost c t (n + a) b := by
+  unfold cost
+  rw [← area2_add c n a b, Int.mul_add]
+  exact cdiv_add_le _ _
+
+/-- The fee is never negative: what a player pays in all is at least the cost. -/
+theorem fee_nonneg_pay (c : Curve) (t : Nat) (n s : Int) : cost c t n s ≤ pay c t n s := by
+  unfold pay
+  have := Int.natCast_nonneg (fee (cost c t n s))
+  omega
+
+/-- **Buy now, sell the same amount later (or at once): you never get back more than you paid**, even before
+the fee. -/
+theorem round_trip {c : Curve} {t t' : Nat} {n s : Int} (h : 0 < c.half) (ht : t ≤ t')
+    (hn : 0 ≤ levelE c n) (hs : 0 ≤ s) : 0 ≤ cost c t n s + cost c t' (n + s) (-s) := by
+  have hA := area2_nonneg hn hs
+  have hb : (bleed c.half t' : Int) ≤ (bleed c.half t : Int) := Int.ofNat_le.mpr (bleed_antitone h ht)
+  have hXY : (bleed c.half t' : Int) * area2 c n s ≤ (bleed c.half t : Int) * area2 c n s :=
+    Int.mul_le_mul_of_nonneg_right hb hA
+  unfold cost
+  rw [area2_back, Int.mul_neg]
+  generalize (bleed c.half t : Int) * area2 c n s = X at hXY ⊢
+  generalize (bleed c.half t' : Int) * area2 c n s = Y at hXY ⊢
+  unfold cdiv; rw [costDen_eq]; omega
+
+/-! ### The price -/
+
+theorem levelE_mono (c : Curve) {net net' : Int} (h : net ≤ net') : levelE c net ≤ levelE c net' := by
+  unfold levelE
+  have := Int.mul_le_mul_of_nonneg_left h (Int.natCast_nonneg c.slope)
+  omega
+
+/-- **The price never passes 99**, whatever the time, at any position the line allows. -/
+theorem price_le (c : Curve) (t : Nat) {net : Int} (h : allowed c net) : price c t net ≤ maxLevel := by
+  have hb : (bleed c.half t : Int) ≤ (unit : Int) := Int.ofNat_le.mpr (bleed_le_unit c.half t)
+  have h2 := Int.mul_le_mul hb h.2 h.1 (Int.natCast_nonneg unit)
+  unfold price
+  generalize (bleed c.half t : Int) * levelE c net = X at h2 ⊢
+  simp only [unit, maxLevel] at h2 ⊢
+  omega
+
+/-- So trading alone can never take the price to 100: only a ruling does. -/
+theorem price_lt_top (c : Curve) (t : Nat) {net : Int} (h : allowed c net) : price c t net < top := by
+  have := price_le c t h
+  simp only [maxLevel, top, unit] at this ⊢
+  omega
+
+/-- **Left alone, the price only falls.** -/
+theorem price_antitone {c : Curve} {t t' : Nat} (net : Int) (h : 0 < c.half) (ht : t ≤ t') :
+    price c t' net ≤ price c t net := by
+  have hb : (bleed c.half t' : Int) ≤ (bleed c.half t : Int) := Int.ofNat_le.mpr (bleed_antitone h ht)
+  unfold price
+  apply Nat.div_le_div_right
+  by_cases hl : levelE c net < 0
+  · -- a negative level prices at zero at every time
+    have e : ((bleed c.half t' : Int) * levelE c net).toNat = 0 :=
+      Int.toNat_eq_zero.mpr (Int.mul_nonpos_of_nonneg_of_nonpos (Int.natCast_nonneg _) (by omega))
+    rw [e]; exact Nat.zero_le _
+  · exact Int.toNat_le_toNat (Int.mul_le_mul_of_nonneg_right hb (by omega))
+
+/-- **Buying raises the price, selling lowers it.** -/
+theorem price_mono (c : Curve) (t : Nat) {net net' : Int} (h : net ≤ net') : price c t net ≤ price c t net' := by
+  unfold price
+  apply Nat.div_le_div_right
+  exact Int.toNat_le_toNat (Int.mul_le_mul_of_nonneg_left (levelE_mono c h) (Int.natCast_nonneg _))
+
 end Soon.Rumor

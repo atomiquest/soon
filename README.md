@@ -15,8 +15,9 @@ are liquidated at a slow-moving mark; shorts lock up the whole jump to 100.
 | File | What it is | Checked how |
 |---|---|---|
 | `Soon/Rumor.lean` | The rules of one market: the bleed, the house's price line, the exact cost of a trade (rounded against the player), the fee, the mark, the three states (live, real, faded). Definitions only. | The design's numbers are evaluated by Lean in `example`s |
-| `Soon/RumorProofs.lean` | Theorems about those rules. The bleed never increases. The area adds up; splitting a trade never makes it cheaper. The price stays under 100, falls with time, rises with buying. **`no_extraction`**: players as a whole who start flat, are never net short, trade in time order and end flat have paid at least zero, fees included: trading alone cannot take money from the house. **`covered_everywhere`**: a short worth at least zero at 100 is worth at least zero at every index, so a ruling never leaves it owing. The mark moves at most its step and stays under 100; a market that has ended never changes. Size bounds for a fixed-width version. | 60 theorems, checked by Lean |
+| `Soon/RumorProofs.lean` | Theorems about those rules. The bleed never increases. The area adds up; splitting a trade never makes it cheaper. The price stays under 100, falls with time, rises with buying. **`no_extraction`**: players as a whole who start flat, are never net short, trade in time order and end flat have paid at least zero, fees included: trading alone cannot take money from the house. **`covered_everywhere`**: a short worth at least zero at 100 is worth at least zero at every index, so a ruling never leaves it owing. The mark moves at most its step and stays under 100; a market that has ended never changes. Size bounds for a fixed-width version. **`touch_live_price`**: a market still live after a sync has a price above 0.5, so its bleed is above zero (above 0.00505 on the line) and every purchase costs more than zero and carries a fee. | 69 theorems, checked by Lean |
 | `Soon/RumorGame.lean` | The whole game: wallets, one engine per market, trades along the line, the margin rule (a long's equity is measured less its exit gap), liquidation by selling along the line, ruling, fading, seasons. | 25 theorems: every operation keeps `Conserved`; a trade keeps the engine's balance sheet exact at the mark; the exit gap is exactly the shortfall of a sale against the top price |
+| `Soon/RumorGameProofs.lean` | The line's theorems tied to the game. **`tradeG_charges`**: a trade moves the seat's realized PnL by the mark value of the new units less `Rumor.pay`, the house's by the opposite, and touches no other account. **`liquidateG_charges`**: a liquidation is that same sale of the whole position, then the seat is closed. Both move the players' net position by exactly the size traded and keep the table's balance sheet exact at the mark. A table still live after `syncG` is not free to trade. **`long_sale_equity`**: a long that passes the margin rule at an index and is sold along the line there keeps at least its margin, less the fee, less the lag of that index over the price; the margin covers the fee (`long_sale_floor`), and a long checked at or below the price, as a trade is, owes nothing (`long_sale_no_debt`). | 25 theorems, checked by Lean; the bound is reached in evaluated `example`s |
 | `SoonPerp.lean` | The `soon-perp` binary ([docs/perp-protocol.md](docs/perp-protocol.md)). | `scripts/perp-test.sh`: a 46-reply scripted game, its key numbers recomputed independently |
 | `server/src/perpgame.ts`, `perphttp.ts`, `main.ts`, `public/perp.html` | The server and web app: sign-up, the moderator's queue and rulings, the event log, the page. They compute no price, balance or margin. | `npm test` (5 tests through the real binary) and a headless-browser walk-through |
 
@@ -24,11 +25,13 @@ are liquidated at a slow-moving mark; shorts lock up the whole jump to 100.
 `server/`: bots through the real binary over 1,600 markets a row; see the design document for the table and
 for the two leaks this found and closed).
 
-**Not proven or not built for this game yet:** `no_extraction` is about the price line alone; it is not yet
-tied to the game's operations (that `tradeG` charges exactly `Rumor.pay`, and that liquidation, fading and
-removal cannot pay out more than the line would). That a seat passing the margin rule cannot end up owing
-is not stated: the exit gap ignores the fee, and the mark may lag the price, so a fast fall can leave a small
-loss with the house. Nothing about the server is proven. The on-chain program still stores heat. The rulings
+**Not proven or not built for this game yet:** `no_extraction` is about the price line alone. A trade and
+a liquidation are proven to charge exactly `Rumor.pay` (`Soon/RumorGameProofs.lean`), but the theorem is not
+yet stated for a whole run of game operations, and nothing is proven about what fading, removal and written-off
+losses pay out against the line. A seat that passes the margin rule can still
+end up owing, by the mark's lag and nothing else: liquidation checks the margin at the mark, the mark trails a
+falling price, and a seat whose mark is about a fifth above the price already owes while it cannot be
+liquidated (the last `example` in `Soon/RumorGameProofs.lean`). The house absorbs that loss. Nothing about the server is proven. The on-chain program still stores heat. The rulings
 are one moderator's judgment. It is play money against a house that mints.
 
 Everything below this section describes the **heat game** that came before. Its Lean files, binary and server

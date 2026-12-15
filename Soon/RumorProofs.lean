@@ -471,4 +471,220 @@ example : priceAt (openMarket example15 0) 0 (-1812500000) = fadedAt ∧
     (touch (openMarket example15 0) 0 (-1812500000)).status = .faded ∧
     settleAt (touch (openMarket example15 0) 0 (-1812500000)) = some 15000000 := by decide +kernel
 
+/-! ## Part 5: sizes
+
+How large each intermediate of `price` and `cost` can get, for the on-chain version, where arithmetic has to
+fit in fixed-width words. The bounds on the inputs are the issue's: the opening level at most `maxLevel`, the
+slope at most `unit` (one point per whole unit), positions and trade sizes at most `10^13` either way (ten
+million whole units), any time.
+
+The summary, each line a theorem below:
+
+| value | largest absolute value | fits |
+|---|---|---|
+| `levelE` | 10,000,099 × 10^12 (about 1.0 × 10^19) | not a signed 64-bit word; 128 |
+| `bleed × levelE` | about 1.0 × 10^25 | signed 128 |
+| `area2` | about 3.0 × 10^32 | signed 128 |
+| `bleed × area2` | about 3.0 × 10^38, and it is reached | **not** signed 128 (2^127 is about 1.7 × 10^38) |
+| `cost` | about 1.5 × 10^20 | not 64; 128 |
+| `area2`, both ends allowed | 1.98 × 10^27 | signed 128 |
+| `bleed × area2`, both ends allowed | 1.98 × 10^33 | signed 128 |
+| `cost`, both ends allowed | 9.9 × 10^14 | signed 64 |
+
+So `cost` as written overflows a signed 128-bit word on inputs within the stated bounds, but not on any trade
+whose two ends the line allows, which is every trade `run` accepts. `costStaged` at the end is an order of
+operations that fits on all inputs within the bounds, at a rounding cost of at most one millionth. -/
+
+/-- The bounds on a curve. -/
+structure Sized (c : Curve) : Prop where
+  opening : c.opening ≤ maxLevel
+  slope : c.slope ≤ unit
+
+/-- A position or a trade size of at most ten million whole units either way. -/
+def Small (x : Int) : Prop := -10000000000000 ≤ x ∧ x ≤ 10000000000000
+
+private theorem mul_bound_nonneg {a b A B : Int} (h : 0 ≤ a) (ha : a ≤ A) (hb : -B ≤ b ∧ b ≤ B) :
+    -(A * B) ≤ a * b ∧ a * b ≤ A * B := by
+  have hB : 0 ≤ B := by omega
+  have h1 := Int.mul_le_mul_of_nonneg_left hb.2 h
+  have h2 := Int.mul_le_mul_of_nonneg_right ha hB
+  have h3 := Int.mul_le_mul_of_nonneg_left hb.1 h
+  rw [Int.mul_neg] at h3
+  omega
+
+/-- The product of two bounded numbers is bounded by the product of the bounds. -/
+theorem mul_bound {a b A B : Int} (ha : -A ≤ a ∧ a ≤ A) (hb : -B ≤ b ∧ b ≤ B) :
+    -(A * B) ≤ a * b ∧ a * b ≤ A * B := by
+  rcases Int.le_total 0 a with h | h
+  · exact mul_bound_nonneg h ha.2 hb
+  · have h' := mul_bound_nonneg (a := -a) (A := A) (by omega) (by omega) hb
+    have e : a * b = -(-a * b) := by rw [Int.neg_mul, Int.neg_neg]
+    omega
+
+/-- The level: about `1.0 × 10^19` at most. Its magnitude fits 64 bits unsigned, but not a signed 64-bit word
+(`2^63` is about `9.2 × 10^18`). -/
+theorem levelE_bound {c : Curve} (hc : Sized c) {net : Int} (hn : Small net) :
+    -10000099000000000000 ≤ levelE c net ∧ levelE c net ≤ 10000099000000000000 := by
+  have ho := hc.opening; have hs := hc.slope
+  simp only [maxLevel, unit] at ho hs
+  have h := mul_bound (a := (c.slope : Int)) (A := 1000000) (by omega) hn
+  unfold levelE
+  simp only [unit]
+  omega
+
+/-- `bleed × levelE`, the numerator of the price: about `1.0 × 10^25` at most. Fits a signed 128-bit word. -/
+theorem bleed_levelE_bound {c : Curve} (hc : Sized c) (t : Nat) {net : Int} (hn : Small net) :
+    -10000099000000000000000000 ≤ (bleed c.half t : Int) * levelE c net ∧
+      (bleed c.half t : Int) * levelE c net ≤ 10000099000000000000000000 := by
+  have hb := bleed_le_unit c.half t
+  simp only [unit] at hb
+  have h := mul_bound (a := (bleed c.half t : Int)) (A := 1000000) (by omega) (levelE_bound hc hn)
+  omega
+
+/-- `area2`: about `3.0 × 10^32` at most. Fits a signed 128-bit word. -/
+theorem area2_bound {c : Curve} (hc : Sized c) {net size : Int} (hn : Small net) (hs : Small size) :
+    -300001980000000000000000000000000 ≤ area2 c net size ∧
+      area2 c net size ≤ 300001980000000000000000000000000 := by
+  have ho := hc.opening; have hsl := hc.slope
+  simp only [maxLevel, unit] at ho hsl
+  unfold Small at hn hs
+  have h1 := mul_bound (a := (c.slope : Int)) (A := 1000000) (b := 2 * net + size) (B := 30000000000000)
+    (by omega) (by omega)
+  have h2 := mul_bound (a := 2 * (c.opening : Int) * 1000000 + (c.slope : Int) * (2 * net + size))
+    (A := 30000198000000000000) (b := size) (B := 10000000000000) (by omega) hs
+  have du : ((unit : Nat) : Int) = 1000000 := by decide
+  unfold area2
+  rw [du]
+  omega
+
+/-- `bleed × area2`, the numerator of the cost: about `3.0 × 10^38` at most. -/
+theorem bleed_area2_bound {c : Curve} (hc : Sized c) (t : Nat) {net size : Int} (hn : Small net)
+    (hs : Small size) :
+    -300001980000000000000000000000000000000 ≤ (bleed c.half t : Int) * area2 c net size ∧
+      (bleed c.half t : Int) * area2 c net size ≤ 300001980000000000000000000000000000000 := by
+  have hb := bleed_le_unit c.half t
+  simp only [unit] at hb
+  have h := mul_bound (a := (bleed c.half t : Int)) (A := 1000000) (by omega) (area2_bound hc hn hs)
+  omega
+
+/-- **That bound is reached, and it is past a signed 128-bit word.** The largest curve, the largest position
+and the largest purchase, at the moment the market opens. (It is below `2^128`, so the magnitude alone fits
+128 bits unsigned.) -/
+example :
+    (bleed 86400 0 : Int) * area2 ⟨maxLevel, unit, 86400⟩ 10000000000000 10000000000000
+      = 300001980000000000000000000000000000000 ∧
+    (2 : Int) ^ 127 < 300001980000000000000000000000000000000 ∧
+    (300001980000000000000000000000000000000 : Int) < 2 ^ 128 := by decide +kernel
+
+/-- What each bound is measured against. -/
+example : (2 : Int) ^ 63 < 10000099000000000000 ∧ (10000099000000000000 : Int) < 2 ^ 64 ∧
+    (10000099000000000000000000 : Int) < 2 ^ 127 ∧
+    (300001980000000000000000000000000 : Int) < 2 ^ 127 := by decide +kernel
+
+/-! ### With both ends of the trade allowed
+
+Every trade `run` accepts lands on an allowed position. If it also starts from one, the area is far smaller,
+and `bleed × area2` fits a signed 128-bit word with room to spare. -/
+
+/-- The area as the two end levels: `(level before + level after) × size`. -/
+theorem area2_eq_ends (c : Curve) (n s : Int) : area2 c n s = (levelE c n + levelE c (n + s)) * s := by
+  rw [area2_eq_level]
+  congr 1
+  unfold levelE
+  simp only [Int.mul_add]
+  omega
+
+/-- `area2` when both ends are allowed: `1.98 × 10^27` at most. -/
+theorem area2_bound_allowed {c : Curve} {net size : Int} (h1 : allowed c net) (h2 : allowed c (net + size))
+    (hs : Small size) :
+    -1980000000000000000000000000 ≤ area2 c net size ∧ area2 c net size ≤ 1980000000000000000000000000 := by
+  unfold allowed at h1 h2
+  simp only [maxLevel, unit] at h1 h2
+  have h := mul_bound (a := levelE c net + levelE c (net + size)) (A := 198000000000000) (by omega) hs
+  rw [area2_eq_ends]
+  omega
+
+/-- `bleed × area2` when both ends are allowed: `1.98 × 10^33` at most. Fits a signed 128-bit word. -/
+theorem bleed_area2_bound_allowed {c : Curve} (t : Nat) {net size : Int} (h1 : allowed c net)
+    (h2 : allowed c (net + size)) (hs : Small size) :
+    -1980000000000000000000000000000000 ≤ (bleed c.half t : Int) * area2 c net size ∧
+      (bleed c.half t : Int) * area2 c net size ≤ 1980000000000000000000000000000000 := by
+  have hb := bleed_le_unit c.half t
+  simp only [unit] at hb
+  have h := mul_bound (a := (bleed c.half t : Int)) (A := 1000000) (by omega) (area2_bound_allowed h1 h2 hs)
+  omega
+
+example : (1980000000000000000000000000000000 : Int) < 2 ^ 127 := by decide +kernel
+
+/-- The cost itself when both ends are allowed: under a billion USDC (`9.9 × 10^14` millionths), so the
+result fits a signed 64-bit word. -/
+theorem cost_bound_allowed {c : Curve} (t : Nat) {net size : Int} (h1 : allowed c net)
+    (h2 : allowed c (net + size)) (hs : Small size) :
+    -990000000000000 ≤ cost c t net size ∧ cost c t net size ≤ 990000000000000 := by
+  have h := bleed_area2_bound_allowed t h1 h2 hs
+  unfold cost
+  generalize (bleed c.half t : Int) * area2 c net size = X at h ⊢
+  unfold cdiv; rw [costDen_eq]; omega
+
+/-- The cost at the full bounds: about `1.5 × 10^20` millionths at most, which does not fit a 64-bit word. -/
+theorem cost_bound {c : Curve} (hc : Sized c) (t : Nat) {net size : Int} (hn : Small net) (hs : Small size) :
+    -150000990000000000000 ≤ cost c t net size ∧ cost c t net size ≤ 150000990000000000000 := by
+  have h := bleed_area2_bound hc t hn hs
+  unfold cost
+  generalize (bleed c.half t : Int) * area2 c net size = X at h ⊢
+  unfold cdiv; rw [costDen_eq]; omega
+
+/-! ### A proposal: divide once before multiplying by the bleed
+
+Not a change to `cost`. If the on-chain version must take inputs up to the full bounds, this order of
+operations keeps every intermediate inside a signed 128-bit word: round the area up to whole millionths
+first, then multiply by the bleed. It is never cheaper for the player than `cost`, and at most one millionth
+of a USDC dearer. -/
+
+/-- The cost with the area divided by `unit` first. -/
+def costStaged (c : Curve) (t : Nat) (net size : Int) : Int :=
+  cdiv ((bleed c.half t : Int) * cdiv (area2 c net size) unit) (2 * unit * unit)
+
+/-- **The staged cost is the cost, or one millionth more.** -/
+theorem costStaged_close (c : Curve) (t : Nat) (net size : Int) :
+    cost c t net size ≤ costStaged c t net size ∧ costStaged c t net size ≤ cost c t net size + 1 := by
+  have hb := bleed_le_unit c.half t
+  simp only [unit] at hb
+  have hb0 := Int.natCast_nonneg (bleed c.half t)
+  have d1 : ((unit : Nat) : Int) = 1000000 := by decide
+  have d2 : ((2 * unit * unit : Nat) : Int) = 2000000000000 := by decide
+  unfold cost costStaged
+  generalize area2 c net size = A
+  -- the area rounded up to whole millionths: `A ≤ 10^6 × a1 ≤ A + 999999`
+  have ha : A ≤ 1000000 * cdiv A unit ∧ 1000000 * cdiv A unit ≤ A + 999999 := by
+    unfold cdiv; rw [d1]; omega
+  generalize cdiv A unit = a1 at ha ⊢
+  -- times the bleed
+  have h1 := Int.mul_le_mul_of_nonneg_left ha.1 hb0
+  have h2 := Int.mul_le_mul_of_nonneg_left ha.2 hb0
+  rw [Int.mul_left_comm] at h1 h2
+  rw [Int.mul_add] at h2
+  generalize (bleed c.half t : Int) * A = X at h1 h2 ⊢
+  generalize (bleed c.half t : Int) * a1 = Y at h1 h2 ⊢
+  unfold cdiv; rw [costDen_eq, d2]
+  omega
+
+/-- The staged cost's own intermediates, at the full bounds: the area in whole millionths is about
+`3.0 × 10^26` at most, and times the bleed about `3.0 × 10^32`. Both fit a signed 128-bit word. -/
+theorem costStaged_fits {c : Curve} (hc : Sized c) (t : Nat) {net size : Int} (hn : Small net)
+    (hs : Small size) :
+    (-300001980000000000000000000 ≤ cdiv (area2 c net size) unit ∧
+      cdiv (area2 c net size) unit ≤ 300001980000000000000000000) ∧
+    (-300001980000000000000000000000000 ≤ (bleed c.half t : Int) * cdiv (area2 c net size) unit ∧
+      (bleed c.half t : Int) * cdiv (area2 c net size) unit ≤ 300001980000000000000000000000000) := by
+  have hA := area2_bound hc hn hs
+  have d1 : ((unit : Nat) : Int) = 1000000 := by decide
+  have ha : -300001980000000000000000000 ≤ cdiv (area2 c net size) unit ∧
+      cdiv (area2 c net size) unit ≤ 300001980000000000000000000 := by
+    unfold cdiv; rw [d1]; omega
+  have hb := bleed_le_unit c.half t
+  simp only [unit] at hb
+  have h := mul_bound (a := (bleed c.half t : Int)) (A := 1000000) (by omega) ha
+  exact ⟨ha, by omega⟩
+
 end Soon.Rumor

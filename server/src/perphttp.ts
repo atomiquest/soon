@@ -8,6 +8,9 @@ const page = () => readFileSync(new URL("../public/perp.html", import.meta.url))
 const picture = readFileSync(new URL("../public/vagueboy.webp", import.meta.url));
 const ball_hero_img = readFileSync(new URL("../public/ball-hero.webp", import.meta.url));
 const ball_sq_img = readFileSync(new URL("../public/ball-cut.webp", import.meta.url));
+const case_closed = readFileSync(new URL("../public/case-closed.webp", import.meta.url));
+const case_ajar = readFileSync(new URL("../public/case-ajar.webp", import.meta.url));
+const case_open = readFileSync(new URL("../public/case-open.webp", import.meta.url));
 const card = readFileSync(new URL("../public/card.jpg", import.meta.url));
 
 const readJson = (req: IncomingMessage): Promise<Record<string, unknown>> =>
@@ -61,6 +64,18 @@ export function serve(game: PerpGame, clock: () => number, adminKey?: string): S
       if (route === "GET /ball-cut.webp") {
         res.writeHead(200, { "content-type": "image/webp", "cache-control": "public, max-age=86400" });
         return res.end(ball_sq_img);
+      }
+      if (route === "GET /case-closed.webp") {
+        res.writeHead(200, { "content-type": "image/webp", "cache-control": "public, max-age=86400" });
+        return res.end(case_closed);
+      }
+      if (route === "GET /case-ajar.webp") {
+        res.writeHead(200, { "content-type": "image/webp", "cache-control": "public, max-age=86400" });
+        return res.end(case_ajar);
+      }
+      if (route === "GET /case-open.webp") {
+        res.writeHead(200, { "content-type": "image/webp", "cache-control": "public, max-age=86400" });
+        return res.end(case_open);
       }
       if (route === "GET /vagueboy.webp") {
         res.writeHead(200, { "content-type": "image/webp", "cache-control": "public, max-age=86400" });

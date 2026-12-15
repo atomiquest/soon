@@ -6,7 +6,6 @@
 //   SOON_ADMIN   the moderator's key               (default: none, and then nobody can list a post)
 //   SOON_STORE_REPO, SOON_STORE_TOKEN             keep the saved game in a private GitHub repository (store.ts)
 //   SOON_JUDGE_KEY, SOON_JUDGE_MODEL, SOON_JUDGE_API_VERSION   optional AI advice for the moderator (judge.ts)
-// The heat game's entry point is kept as heat-main.ts until that game is removed.
 import { join } from "node:path";
 import { PerpGame, perpBinary } from "./perpgame.ts";
 import { modelFromEnv } from "./judge.ts";

@@ -1,6 +1,6 @@
 name = "soon"
 version = "0.1.0"
-defaultTargets = ["Program", "Soon", "soon-engine", "soon-perp", "LimbsProgram"]
+defaultTargets = ["Program", "Soon", "soon-perp", "LimbsProgram"]
 
 # lean-solana-kit: Kit (proven building blocks; it brings lean-svm, the compiler from Lean to sBPF), and the sBPF
 # semantics and automatic bytecode prover that `lsk prove` uses (nothing is built from them unless imported)
@@ -23,10 +23,6 @@ name = "Proof"
 globs = ["Proof.+"]
 moreLeanArgs = ["--tstack=1048576"]
 
-# The game as a command-line process: JSON commands in, JSON replies out
-[[lean_exe]]
-name = "soon-engine"
-root = "SoonEngine"
 
 # The SOON index game (docs/soon-perp.md) as a command-line process
 [[lean_exe]]

@@ -5,8 +5,7 @@ import { mkdtempSync, readFileSync, writeFileSync, appendFileSync } from "node:f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { githubStore, keepSaved, restore, storeFromEnv } from "../src/store.ts";
-import { defaultBinary } from "../src/engine.ts";
-import { Game } from "../src/game.ts";
+import { PerpGame as Game, perpBinary } from "../src/perpgame.ts";
 
 // One file with a version; a PUT with the wrong version is refused, as GitHub does.
 function fakeGitHub() {
@@ -54,20 +53,23 @@ test("the store loads, saves, and recovers from a stale version; failures never 
 
 test("a game played on one machine carries on on a fresh one", async (t) => {
   const gh = fakeGitHub();
-  const binary = defaultBinary();
+  const binary = perpBinary();
+  // A post id carries its time: this one is ten minutes old on the test's wall clock.
+  const wall = 1_800_000_000, wallClock = () => wall;
+  const link = `https://x.com/a/status/${(BigInt(wall - 600) * 1000n - 1288834974657n) << 22n}`;
   const warnings: string[] = [];
 
   const dirA = mkdtempSync(join(tmpdir(), "soon-"));
   const storeA = githubStore("me/soon-data", "t0ken", "events.jsonl", gh.fetchFn);
   assert.equal(await restore(storeA, join(dirA, "events.jsonl")), "new");
   const saverA = keepSaved(storeA, join(dirA, "events.jsonl"), 5, 20, (m) => warnings.push(m));
-  const a = await Game.open(dirA, binary, { manualPosts: true, onSaved: () => saverA.changed() });
+  const a = await Game.open(dirA, binary, { wallClock, onSaved: (urgent) => saverA.changed(!urgent) });
   t.after(() => a.stop());
   const ada = ((await a.signup("ada")) as any).player as number;
   gh.state.fail = 1; // one failed save in the middle is retried
-  assert.equal((await a.addByModerator({ link: "https://x.com/a/status/1868000000000000001", counters: { replies: 3, reposts: 5, quotes: 0 }, minutesOld: 33 }, 100)).ok, true);
+  assert.equal((await a.addByModerator({ link, realIf: "Real if the product ships this week.", half: 86400 }, 100)).ok, true);
   assert.equal((await a.fund(ada, 0, 1000_000000, 200)).ok, true);
-  assert.equal((await a.trade(ada, 0, 500000, 200)).ok, true);
+  assert.equal((await a.trade(ada, 0, 5_000000, 200)).ok, true);
   assert.equal(await saverA.flush(), true, "everything is saved before the server stops");
   assert.equal(warnings.length, 1, "the failed save was reported and tried again");
   assert.equal(gh.state.text, readFileSync(join(dirA, "events.jsonl"), "utf8"));
@@ -77,7 +79,7 @@ test("a game played on one machine carries on on a fresh one", async (t) => {
   const dirB = mkdtempSync(join(tmpdir(), "soon-"));
   const storeB = githubStore("me/soon-data", "t0ken", "events.jsonl", gh.fetchFn);
   assert.equal(await restore(storeB, join(dirB, "events.jsonl")), "fetched");
-  const b = await Game.open(dirB, binary, { manualPosts: true });
+  const b = await Game.open(dirB, binary, { wallClock });
   t.after(() => b.stop());
   assert.deepEqual(await b.view(300, ada), await a.view(300, ada));
   assert.equal(b.epoch, a.epoch);

@@ -32,3 +32,9 @@ root = "SoonPerp"
 # A tiny on-chain program that runs the limb arithmetic of Soon/Limbs.lean, to show lean-svm compiles it
 [[lean_lib]]
 name = "LimbsProgram"
+
+# Minimal reproductions of three lean-svm problems (docs/lean-svm-bugs.md, scripts/lean-svm-bugs.sh).
+# Not a default target and never deployed.
+[[lean_lib]]
+name = "Repro"
+globs = ["Repro.+"]

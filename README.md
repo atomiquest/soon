@@ -199,7 +199,8 @@ says nothing about this program.
   carries): the compiled program failed on 0 + 0 + 0. It is now written on single words, which compiles to
   code that agrees with Rust. And one way of naming a pair of results did not compile at all ("expected
   scalar value for register"). Three compiler problems in one small file of arithmetic is a warning about
-  compiling the engine itself.
+  compiling the engine itself. Each is cut down to a small program in `Repro/`, written up in
+  [docs/lean-svm-bugs.md](docs/lean-svm-bugs.md) and run by `scripts/lean-svm-bugs.sh`; not reported upstream.
 - lean-svm miscompiled one way of writing the margin comparison: with the two sides passed as optional values
   to a helper function, the compiled program answered "yes" where the answer is "no" (kit `v0.2.0`, lean-svm
   `0b534f9`). The Lean function was right and proven; the compiled code was wrong, and only the comparison

@@ -37,6 +37,8 @@ Status: v0 research code. Not audited. Never describe it as safe for real funds.
   (https://github.com/Lean-Client/lean-solana-kit, pinned in `lakefile.toml`). Today it is the SOON index market and its status
   (`open`, `rule`, `fade`), with no trading.
 - `tests/`: LiteSVM tests (Rust) that run the compiled `build/soon.so`.
+- `Repro/`: minimal programs that show three lean-svm problems (`docs/lean-svm-bugs.md`,
+  `scripts/lean-svm-bugs.sh`). Not a default target, never deployed.
 
 ## Build and check
 

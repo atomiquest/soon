@@ -32,7 +32,7 @@ yet stated for a whole run of game operations, and nothing is proven about what 
 losses pay out against the line. A seat that passes the margin rule can still
 end up owing, by the mark's lag and nothing else: liquidation checks the margin at the mark, the mark trails a
 falling price, and a seat whose mark is about a fifth above the price already owes while it cannot be
-liquidated (the last `example` in `Soon/RumorGameProofs.lean`). The house absorbs that loss. Nothing about the server is proven. The on-chain program still stores heat. The rulings
+liquidated (the last `example` in `Soon/RumorGameProofs.lean`). The house absorbs that loss. Nothing about the server is proven. The on-chain program stores a market and its status but has no trading. The rulings
 are one moderator's judgment. It is play money against a house that mints.
 
 The **heat game** that came before (a market's price was how loud X was about a post) was removed on
@@ -49,7 +49,7 @@ The **heat game** that came before (a market's price was how loud X was about a 
 | `Soon/Heat.lean` | Heat market rules: init (once), post, confirm (×2), deny (÷5), delist, the status words the chain stores, and the leverage caps (5x, 2x for the first hour). | 9 theorems, checked by Lean |
 | `Soon/Lite.lean` | The heat game's rules. **Kept only because the SOON index game reuses three pieces** (`closeAt`, `closeAt_inv`, `playersNet`); the heat formula, the 12-hour market and the house quote in it are no longer used by anything. Moving those three pieces out and deleting the rest is a refactor that touches the game's proofs; not done. | 39 theorems, checked by Lean |
 | `Soon/Game.lean` | The heat game's wallets and tables. **Kept because the SOON index game reuses its engine-level pieces** (seating an account, taking over a position, closing every account, paying out, and their theorems). Its own `Game`, `Table` and operations are no longer used. Same refactor as above. | 35 theorems, checked by Lean |
-| `Program.lean` | The on-chain heat oracle, compiled to Solana bytecode with [lean-solana-kit](https://github.com/Lean-Client/lean-solana-kit). One market account per rumor, created by `init`: 32 bytes of oracle authority, the heat, and a status word (0 uninitialized, 1 live, 2 confirmed, 3 denied, 4 delisted). | 2 theorems on what an instruction does (`post_ok`, `init_ok`), 5 on how the program is put together, 29 LiteSVM tests, and the build proven to match the source (`lsk prove`) |
+| `Program.lean` | The on-chain market, compiled to Solana bytecode with [lean-solana-kit](https://github.com/Lean-Client/lean-solana-kit). One 80-byte account per post: the authority, the opening level, the slope, the half-life, the open time, the mark and a status word (0 uninitialized, 1 live, 2 real, 3 faded). Three instructions: `open`, `rule` (the authority rules it real) and `fade` (anyone, once the price computed from the stored fields and the cluster's clock is at or below 0.5). No trading on chain. | 13 theorems: the 64-bit arithmetic is `Rumor.bleed`, `Rumor.price` and `Rumor.follow` (`touch_on_chain`), and what each instruction requires and stores (`open_ok`, `rule_ok`, `fade_ok`); 102 LiteSVM checks, among them 3,034 markets compared with the rules; the build is tested, **not** proven to match its source (`lsk prove` did not finish) |
 
 ### What the engine proofs say
 
@@ -104,16 +104,23 @@ Multiply and divide:
   truncated toward zero, and fails exactly when the product is outside `[-2^127, 2^127)`. That is the
   condition under which `markPnlF` in `Soon/EngineFixed.lean` reports overflow.
 
-### What the heat oracle proofs say
+### What the market program proofs say
 
-- `init_ok`: when `init` succeeds, the signer signed, the market account is the program's and its 48 bytes were
-  all zero; afterwards it stores the signer as authority, heat 0 and status live, and no other byte of memory
-  changed.
-- `post_ok`: when `post` succeeds, the market's stored authority signed, the market was live, the heat is the
-  posted value and no other byte changed.
-- In `Soon/Heat.lean`: `init_twice` (a market is initialized once), `code_zero_iff` (only an uninitialized
-  market is stored as status 0) and `settled_is_final` (a market that is not live, settled or never
-  initialized, does not move).
+- `bleed64_eq`, `price64_eq`, `mark64_eq`: the program's arithmetic on 64-bit words gives exactly
+  `Rumor.bleed`, `Rumor.price` at net position zero and `Rumor.follow`, for every line `open` accepts and
+  every time. Nothing wraps: that is what the bounds `open` checks are for (`open_allowed`: such a line is
+  `Rumor.allowed` at zero and `Rumor.Sized`).
+- `touch_on_chain`: for a market that never traded, `Rumor.touch` gives the price the program computes, the
+  mark it stores on a fade, and fades the market exactly when the program's test says so.
+- `open_ok`: when `open` succeeds, the signer signed, the account is the program's, 80 bytes with a status
+  word of zero, and the line is within bounds; afterwards it stores the signer as authority, the line, the
+  cluster's clock as the open time, the opening level as the mark, and status live.
+- `rule_ok`: when `rule` succeeds, the stored authority signed, the market was live and its price above 0.5;
+  afterwards the mark is 100 and the status real.
+- `fade_ok`: when `fade` succeeds, the market was live and its price at or below 0.5; afterwards the mark is
+  where `Rumor.follow` puts it and the status faded. Nobody has to sign.
+- In `Soon/RumorProofs.lean`: `touch_not_live` and `touch_status` (a market that has ended never changes and
+  never becomes live again).
 
 ### What the heat rules' proofs say (`Soon/Lite.lean`, no longer used by the game)
 
@@ -158,21 +165,25 @@ replies + new reposts over the last 6 hours (since the market opened, if it is y
   closes, changes nothing on the engine's balance sheet. `realize` is the game's own rule, not Percolator's,
   which releases profit gradually.
 
-### The build matches its source
+### The build does not yet have a proof that it matches its source
 
-`lsk prove` prints `bytecode: PROVEN` for the heat oracle: `Spec.Auto.soon_refines : Refines Built.soon
-Program.entrypoint`. On every input on which `build/soon.so` finishes, `Program.entrypoint` exits with the
-same code and leaves the same bytes in the accounts and instruction data. It rests on Lean's three standard
-axioms only.
+`lsk prove` has **not** printed `bytecode: PROVEN` for the market program. The build is tested (the 102
+LiteSVM checks), not proven to match `Program.lean`.
 
-Recorded on 2026-12-14: `build/soon.so` 2312 bytes, sha256 `d09d2afd93f5...`, lean-solana-kit `v0.2.0`; the
-whole run took 2.5 minutes (the proof itself 109 s) and 2.6 GB on a 32-thread, 32 GB Windows machine.
+Recorded on 2026-12-15, `build/soon.so` 2968 bytes, sha256 `84f3f81fe0b7...`, lean-solana-kit `v0.2.0`, on a
+32-thread, 32 GB Windows machine:
 
-Two things in `Program.lean` are written the way they are so that this proof goes through (its header says
-which): the four instructions on a live market share one `guard`, and two kit helpers are replaced by forms
-the prover reads. Before that the proof failed after 22 minutes with 180 open goals, because lean-svm stops
-inlining its key comparison past 4 uses and the prover knows only the inlined form. `live_post`,
-`live_confirm`, `live_deny` and `live_delist` show the shared form is exactly the four instructions.
+- The source theorems pass: all 13 rest on Lean's standard axioms only.
+- A first build, which read the clock before it read the accounts, failed in the bytecode step after about
+  40 seconds with "maximum recursion depth has been reached". Replacing the clock read by an account read made
+  that build prove, so the program now reads every account before the clock (the header of `Program.lean`
+  says so).
+- On the build as it is now the bytecode step did not fail and did not finish: it ran 2 hours 34 minutes
+  (79 minutes of CPU, 5.3 GB) and was cut off when the machine restarted. Nothing says whether it would
+  finish.
+
+The heat oracle this program replaces was proven on 2026-12-14 (2312 bytes, 2.5 minutes, 2.6 GB). That proof
+says nothing about this program.
 
 ### What is not proven or not built (engine and on-chain track)
 
@@ -192,16 +203,25 @@ inlining its key comparison past 4 uses and the prover knows only the inlined fo
   values, and nothing proves its build matches its source (`lsk prove` is run for `Program.lean` only).
 - The bounded engine can refuse where the unbounded one would not (overflow, a price or position past
   Percolator's bounds). The proofs go one way only: nothing shows it accepts every step that fits.
-- The on-chain program is only the heat oracle. The engine is not wired to accounts or token transfers yet.
-- The bytecode proof covers the program as built on the day it was run (see "The build matches its source"
-  above). It is not checked automatically: after any change to `Program.lean`, run `lsk prove` again. It
-  proves the build against the kit's Lean semantics of sBPF, which are tested against Agave and not proven
-  equal to it, and it says nothing about compute limits or memory faults.
-- `init` takes an account that already exists (allocated, owned by the program, all zeros) and whoever signs
-  first becomes its authority; the program does not create the account itself, and the tests allocate it
-  directly. Allocate and `init` in one transaction.
-- `confirm`, `deny` and `delist` have LiteSVM tests but no theorem like `post_ok`, and nothing proves that
-  `Program.lean` follows `Soon/Heat.lean`: the two state the same rules separately.
+- The on-chain program is only the market and its status: no trading, no positions, no tokens. The engine is
+  not wired to accounts or token transfers yet. With no trading the players' net position is zero, so the
+  on-chain price is the bleed times the opening level; the stored slope is not read.
+- Nothing proves that `build/soon.so` does what `Program.lean` says (see the section above). When `lsk prove`
+  does pass, it proves the build against the kit's Lean semantics of sBPF, which are tested against Agave and
+  not proven equal to it, and it says nothing about compute limits or memory faults.
+- `open` takes an account that already exists (allocated, owned by the program, 80 zero bytes) and whoever
+  signs first becomes its authority; the program does not create the account itself, and the tests allocate
+  it directly. Allocate and `open` in one transaction. `open` checks only the status word for zero, not all 80
+  bytes.
+- `open_ok`, `rule_ok` and `fade_ok` say what is required and what is stored. They do not say that no other
+  byte changes (the clock is read into 40 bytes of stack, so the old "no other byte of memory changed" would
+  need an assumption about where the stack is), nor that `rule` and `fade` leave the line and the open time
+  as they were. The LiteSVM tests compare all 80 bytes after every instruction.
+- The program reads the cluster's clock as an unsigned number; a negative Unix time would read as a very
+  late one. A clock behind the open time counts as no time passed.
+- A faded market keeps the mark where `Rumor.follow` left it, which trails the price: a market with a
+  half-life of a minute that opens at 99 fades with a mark of 91. That is `Rumor.touch` as written, and the
+  same question as for the game (does a faded market settle at the mark or at the price).
 - Lite, the house is the mint: each table's LP is created with 1,000,000 play USDC and what it ends with is
   burned. `Conserved` accounts for that; nothing limits how much the house can lose.
 - Lite, `takeOver` is not from Percolator: a liquidated position moves to the house LP at the current heat.
@@ -226,7 +246,7 @@ Needs Lean 4.36.0 (elan), Rust for tests, and a clone of lean-solana-kit for `ls
     (cd server && npm test)  # the game server end to end against the binary (Node 22.18+)
     (cd server && npm run bots)  # what a no-skill strategy earns; if it multiplies its money, the rules are broken
     lsk build           # build/soon.so
-    lsk test            # the 29 LiteSVM tests (needs rustc 1.97.1+; with 1.97.0 add --ignore-rust-version to cargo)
+    lsk test            # the 102 LiteSVM checks (needs rustc 1.97.1+; with 1.97.0 add --ignore-rust-version to cargo)
 
 ## Play it locally
 

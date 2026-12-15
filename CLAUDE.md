@@ -31,7 +31,8 @@ Status: v0 research code. Not audited. Never describe it as safe for real funds.
   engine does not know (who may list, the terms, evidence links, the event log); nothing in `server/` may
   compute a price, balance, margin or payout.
 - `Program.lean`: the on-chain program, compiled to sBPF by lean-svm through lean-solana-kit
-  (https://github.com/Lean-Client/lean-solana-kit, pinned in `lakefile.toml`). Today it is only the heat oracle.
+  (https://github.com/Lean-Client/lean-solana-kit, pinned in `lakefile.toml`). Today it is the SOON index market and its status
+  (`open`, `rule`, `fade`), with no trading.
 - `tests/`: LiteSVM tests (Rust) that run the compiled `build/soon.so`.
 
 ## Build and check
@@ -46,11 +47,12 @@ Needs Lean 4.36.0 (elan reads `lean-toolchain`), Rust 1.97.1+, Node 18+, and a c
     lsk test        # LiteSVM tests
     lsk prove       # axioms of Program.lean's theorems, then the bytecode-matches-source proof
 
-`lsk prove` prints `bytecode: PROVEN` for the program as of 2026-12-14 (2.5 minutes, 2.6 GB). It is not run
-automatically: after any change to `Program.lean`, run it again, and until it prints `bytecode: PROVEN` for
-that change, say the build is tested, not proven to match its source. Keep `pubkeyEq` (through `requireOwner`,
-`requireKey`) to at most 4 uses and avoid `Kit.copyKey` and `Kit.checkedMul64` in `Program.lean`: the prover
-cannot handle more (see the header of `Program.lean`).
+`lsk prove` has not printed `bytecode: PROVEN` for the program as it is now (the SOON index market, 2026-12-15):
+the bytecode step ran 2 hours 34 minutes without a verdict and was cut off by a restart. Say the build is
+tested, not proven to match its source, until it does. It is not run automatically: after any change to
+`Program.lean`, run it again. Keep `pubkeyEq` (through `requireOwner`, `requireKey`) to at most 4 uses, avoid
+`Kit.copyKey` and `Kit.checkedMul64`, and read every account before the clock (`getClock`) in `Program.lean`:
+the prover cannot handle more (see the header of `Program.lean`).
 
 ## Rules
 

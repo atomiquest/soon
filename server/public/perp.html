@@ -7,7 +7,7 @@
 <meta name="description" content="Long or short on vague posts. Play money.">
 <meta property="og:title" content="S👀N: trade it before it's real">
 <meta property="og:description" content="Someone big posts &quot;something's coming&quot; and nothing else. Real, or a nothing burger? Long or short on it. Play money.">
-<meta property="og:image" content="__ORIGIN__/card.jpg">
+<meta property="og:image" content="__ORIGIN__/card.jpg?v=2">
 <meta property="og:type" content="website">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:,">
@@ -201,24 +201,24 @@ a{color:var(--signal)}
     <div><button id="admin-reset">End the season (only when every market has ended)</button></div>
   </section>
 </main>
-<div id="hero" style="padding:8px 20px 28px;max-width:980px;display:flex;gap:28px;align-items:center;flex-wrap:wrap">
-  <img src="/vagueboy.webp" width="640" height="913" alt="A goblin in a tavern holding a pint. The caption reads: What's the matter vagueboy, afraid you might say something?" style="flex:0 1 300px;width:300px;max-width:100%;height:auto">
-  <div style="flex:1 1 340px;min-width:0;display:flex;flex-direction:column;gap:16px">
-    <p id="send-hint" class="mute" style="margin:0;font-size:16px">Seen a vagueboy? Pick a name at the top and send the post here.</p>
-  <section aria-labelledby="h-send" id="send-box" hidden>
-    <h2 id="h-send">Seen a vagueboy? Send the post.</h2>
-    <form id="send-form" style="display:flex;flex-direction:column;gap:8px">
-      <label for="send-link" class="mute">Link to the post on X</label>
-      <input id="send-link" autocomplete="off" inputmode="url" placeholder="https://x.com/name/status/...">
-      <label for="send-text" class="mute">What it says (optional)</label>
-      <textarea id="send-text" rows="2" maxlength="600"></textarea>
-      <label style="display:flex;gap:10px;align-items:flex-start;min-height:44px"><input id="send-big" type="checkbox" style="width:22px;min-height:22px;flex:none;margin-top:2px"><span>It is from a big public account (100,000 followers or more).</span></label>
-      <button class="primary">Send to the moderator</button>
-      <p class="note">Only rumors and vague hints. If the moderator lists it, you get a 250 spotter bonus.</p>
-      <div id="send-waiting"></div>
-    </form>
-  </section>
+<div id="hero" style="padding:8px 20px 28px;display:flex;flex-direction:column;align-items:center;gap:10px">
+  <div style="position:relative;width:min(560px,100%)">
+    <img src="/vagueboy.webp?v=3" width="640" height="913" alt="A goblin in a tavern holding a pint. The caption reads: What's the matter vagueboy, afraid you might say something?" style="display:block;width:100%;height:auto">
+    <div style="position:absolute;left:6%;right:6%;bottom:6%;background:rgba(11,12,14,.9);border:1px solid var(--line2);border-radius:16px;padding:12px">
+      <p id="send-hint" style="margin:0;font-size:16px;text-align:center">Seen a vagueboy? Pick a name at the top, then send the post here.</p>
+      <section aria-labelledby="h-send" id="send-box" style="background:none;border:0;padding:0;gap:8px" hidden>
+        <h2 id="h-send" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)">Send a vague post</h2>
+        <form id="send-form" style="display:flex;flex-direction:column;gap:8px">
+          <input id="send-link" aria-label="Link to the post on X" autocomplete="off" inputmode="url" placeholder="Seen a vagueboy? Paste the x.com link">
+          <input id="send-text" type="hidden" value="">
+          <label style="display:flex;gap:10px;align-items:center;min-height:44px;font-size:13px"><input id="send-big" type="checkbox" style="width:22px;min-height:22px;flex:none"><span>From a big public account (100,000 followers or more).</span></label>
+          <button class="primary">Send to the moderator</button>
+        </form>
+      </section>
+    </div>
   </div>
+  <p class="note" style="margin:0;text-align:center">Only rumors and vague hints. If the moderator lists it, you get a 250 spotter bonus.</p>
+  <div id="send-waiting" style="width:min(560px,100%)"></div>
 </div>
 <div id="toast" role="status" aria-live="polite"></div>
 <script>

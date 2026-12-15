@@ -214,3 +214,67 @@ test("a player shows who they are: a code posted from their X account, checked b
   t.after(() => again.stop());
   assert.deepEqual(await again.view(80, ada), await game.view(80, ada));
 });
+
+test("players call a post real with a bond; an undisputed call stands, a disputed one goes to the moderator", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "soon-"));
+  const game = await open(dir);
+  t.after(() => game.stop());
+  const [ada, bob, cy] = await Promise.all(["ada", "bob", "cy"].map(async (n) => ((await game.signup(n)) as any).player as number));
+  const ev = "https://example.com/announcement";
+  assert.equal((await game.addByModerator({ link: link(600), ...terms }, 0)).ok, true);
+  assert.equal((await game.fund(ada, 0, 1000 * U, 0)).ok, true);
+  assert.equal((await game.trade(ada, 0, 50 * U, 0)).ok, true);
+  assert.equal((await game.fund(bob, 0, 5000 * U, 60)).ok, true);
+  assert.equal((await game.trade(bob, 0, -40 * U, 60)).ok, true);
+
+  // Cy calls it real: 500 leaves the wallet. Bob, who is short, hears about it and disputes with his own 500.
+  assert.match((await game.call(cy, 0, "it just is", 1000) as any).error, /Give a link/);
+  const called = (await game.call(cy, 0, ev, 1000)) as any;
+  assert.deepEqual([called.ok, called.wallet, called.expires_at], [true, 9500 * U, 1000 + 6 * 3600]);
+  assert.match((await game.call(ada, 0, ev, 1001) as any).error, /already called/);
+  assert.match((await game.dispute(cy, 0, undefined, 1002) as any).error, /your own call/);
+  assert.match(((await game.view(1002, bob)) as any).me.notices[0].text, /cy called \$SOON-BIGACCOUNT real/);
+  let v = (await game.view(1002, bob)) as any;
+  assert.deepEqual([v.markets[0].call.by, v.markets[0].call.evidence, v.markets[0].call.disputed_by, v.markets[0].call.expires_at, v.bond, v.finder], ["cy", ev, null, 22600, 500 * U, 250 * U]);
+  assert.equal(((await game.dispute(bob, 0, "https://example.com/denial", 2000)) as any).wallet, 4500 * U);
+  assert.match((await game.dispute(ada, 0, undefined, 2001) as any).error, /already disputed/);
+  assert.deepEqual((game.queue(2001) as any).calls, [{ market: 0, ticker: "BIGACCOUNT", real_if: terms.realIf, by: "cy", evidence: ev, disputed_by: "bob", counter: "https://example.com/denial" }]);
+
+  // The window passes: a disputed call does not stand by itself. The moderator finds it wrong.
+  assert.equal(((await game.tick(30000)) as any).markets[0].upheld, false);
+  assert.equal((await game.notReal(0, 30100)).ok, true);
+  assert.match((await game.notReal(0, 30101) as any).error, /no open call/);
+  assert.equal(((await game.view(30101, bob)) as any).me.wallet, 5500 * U, "the disputer gets both bonds");
+  assert.equal(((await game.view(30101, cy)) as any).me.wallet, 9500 * U, "the caller's bond is gone");
+  assert.equal(((await game.view(30101, cy)) as any).markets[0].open, true, "the market carries on");
+
+  // Ada calls it. Nobody disputes. Six hours later it stands.
+  assert.equal((await game.call(ada, 0, ev, 40000)).ok, true);
+  assert.equal(((await game.tick(61599)) as any).markets[0].upheld, false);
+  assert.match((await game.dispute(bob, 0, undefined, 61600) as any).error, /window has closed/);
+  const stood = (await game.tick(61600)) as any;
+  assert.deepEqual([stood.markets[0].upheld, stood.quiet], [true, false]);
+  v = (await game.view(61600, ada)) as any;
+  assert.deepEqual([v.markets[0].outcome, v.markets[0].settled_at, v.markets[0].evidence, v.markets[0].call], ["real", 100 * U, ev, null]);
+  assert.equal(v.me.wallet, 14_486_200_000, "the bond back, the finder's 250, and 50 units at 100");
+  assert.match(v.me.notices[0].text, /Your call on \$SOON-BIGACCOUNT stood/);
+  assert.equal(((await game.view(61600, bob)) as any).me.wallet, 7_106_341_525);
+  assert.deepEqual(v.record, { real: 1, faded: 0 });
+  assert.match((await game.call(cy, 0, ev, 61700) as any).error, /not live/);
+
+  // The moderator rules a called market real: the call stands at once. A removed market returns the bond.
+  assert.equal((await game.addByModerator({ link: link(500, 1), ...terms }, 70000)).ok, true);
+  assert.equal((await game.call(cy, 1, ev, 70010)).ok, true);
+  assert.equal((await game.rule(1, ev, 70020)).ok, true);
+  assert.equal(((await game.view(70020, cy)) as any).me.wallet, 9750 * U);
+  assert.equal((await game.addByModerator({ link: link(400, 2), ...terms }, 80000)).ok, true);
+  assert.equal((await game.call(cy, 2, ev, 80010)).ok, true);
+  assert.equal((await game.remove(2, 80020)).ok, true);
+  v = (await game.view(80020, cy)) as any;
+  assert.equal(v.me.wallet, 9750 * U);
+  assert.match(v.me.notices[0].text, /Your bond is back/);
+
+  const again = await open(dir);
+  t.after(() => again.stop());
+  assert.deepEqual(await again.view(80020, cy), v);
+});

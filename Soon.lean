@@ -1,6 +1,5 @@
 import Soon.Engine
-import Soon.Lite
-import Soon.Game
+import Soon.Table
 import Soon.Rumor
 import Soon.RumorProofs
 import Soon.RumorGame

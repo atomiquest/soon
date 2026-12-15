@@ -39,7 +39,7 @@ The **heat game** that came before (a market's price was how loud X was about a 
 15 Dec 2026: its binary, server, web page, tests and scripts are gone. Its design notes are kept in
 `docs/lite-v1.md` and `docs/heat-index.md` for the record.
 
-## The engine, and what is left of the heat game
+## The engine
 
 | File | What it is | Checked how |
 |---|---|---|
@@ -47,8 +47,7 @@ The **heat game** that came before (a market's price was how loud X was about a 
 | `Soon/EngineFixed.lean` | The same engine on Percolator's widths: `u64` prices, `u128` capital, `i128` PnL and positions, with its bounds on price, position, vault and margin. A value that does not fit is an error, never a wrapped number. | 29 theorems, checked by Lean |
 | `Soon/EngineLimbs.lean` | The fixed-width engine with every 128-bit value as two 64-bit words and every step done by the limb arithmetic. Each of its five operations is proven equal to the one in `Soon/EngineFixed.lean`: same result, same error. | 40 theorems, checked by Lean |
 | `Soon/Limbs.lean`, `Soon/LimbsMargin.lean` | 128-bit arithmetic on two 64-bit words, the form lean-svm can compile. So far: unsigned add and subtract with overflow reported, compare, min; signed (two's complement) add, subtract, negate, sign test, compare, absolute value; multiply, divide by 1,000,000 and the mark PnL; the margin comparison; the equity sum. | 74 theorems, checked by Lean; and `LimbsProgram.lean`, a test program that runs them, compared with Rust's `u128` and `i128` in LiteSVM on 10,226 cases per operation (`scripts/limbs-test.sh`) |
-| `Soon/Lite.lean` | The heat game's rules. **Kept only because the SOON index game reuses three pieces** (`closeAt`, `closeAt_inv`, `playersNet`); the heat formula, the 12-hour market and the house quote in it are no longer used by anything. Moving those three pieces out and deleting the rest is a refactor that touches the game's proofs; not done. | 39 theorems, checked by Lean |
-| `Soon/Game.lean` | The heat game's wallets and tables. **Kept because the SOON index game reuses its engine-level pieces** (seating an account, taking over a position, closing every account, paying out, and their theorems). Its own `Game`, `Table` and operations are no longer used. Same refactor as above. | 35 theorems, checked by Lean |
+| `Soon/Table.lean` | What the SOON index game does to one market's engine besides trading: a fresh engine with the house LP, a new account, closing one position or all of them at a price, turning a flat account's profit into capital, the house taking over a position, and paying closed accounts into wallets. Moved here unchanged from the heat game's `Soon/Lite.lean` and `Soon/Game.lean`, which are deleted. | 17 theorems, checked by Lean |
 | `Program.lean` | The on-chain market, compiled to Solana bytecode with [lean-solana-kit](https://github.com/Lean-Client/lean-solana-kit). One 80-byte account per post: the authority, the opening level, the slope, the half-life, the open time, the mark and a status word (0 uninitialized, 1 live, 2 real, 3 faded). Three instructions: `open`, `rule` (the authority rules it real) and `fade` (anyone, once the price computed from the stored fields and the cluster's clock is at or below 0.5). No trading on chain. | 13 theorems: the 64-bit arithmetic is `Rumor.bleed`, `Rumor.price` and `Rumor.follow` (`touch_on_chain`), and what each instruction requires and stores (`open_ok`, `rule_ok`, `fade_ok`); 102 LiteSVM checks, among them 3,034 markets compared with the rules; the build is tested, **not** proven to match its source (`lsk prove` prints `bytecode: NOT PROVEN`) |
 
 ### What the engine proofs say
@@ -144,48 +143,21 @@ The engine on limbs (`Soon/EngineLimbs.lean`):
 - In `Soon/RumorProofs.lean`: `touch_not_live` and `touch_status` (a market that has ended never changes and
   never becomes live again).
 
-### What the heat rules' proofs say (`Soon/Lite.lean`, no longer used by the game)
+### What the proofs about one market's engine say (`Soon/Table.lean`)
 
-Heat is `100 × log2 (1 + S)` rounded down to one decimal, never below 1.0, where `S` is 3 × new quotes + new
-replies + new reposts over the last 6 hours (since the market opened, if it is younger).
+- `freshEngine_inv`, `addAccount_inv`, `closeAt_inv`, `closeAll_inv`, `realize_inv`, `takeOver_inv`: a new
+  engine, a new account, closing one position or every position, realizing profit and a takeover each keep
+  the engine's balance sheet (`Inv`) exact. `deposit_vault`, `closeAt_vault`, `closeAll_vault`,
+  `realize_vault`, `takeOver_vault` say what each does to the vault (only a deposit changes it).
+- `closeAt_flat`: a closed position leaves no position and no debt, so the account's worth no longer depends
+  on the price.
+- `takeOver_netPos`: when the house takes over a position, net open interest stays what it was.
+- `payout_eq_equity`: a closed account is paid exactly what it was worth. `payAll_sum`: paying out adds to
+  the wallets exactly the total paid.
+- `realize` is the game's own rule, not Percolator's, which releases profit gradually.
 
-- `log2x1000_bound`: the logarithm is exact. With `t = Nat.log2 (n ^ 1000)`, `2^t ≤ n^1000 < 2^(t+1)`, so
-  `t / 10` is the true `100 × log2 n` rounded down to one decimal: below it by less than 0.1, never above.
-  The bound is stated with integer powers because there are no real numbers in this code.
-  `log2x1000_unique`: no other integer satisfies it.
-- `heatOf_ge_one`, `heatOf_mono`: heat is at least 1.0, and more engagement never means less heat.
-- `heat_nonincreasing`, `heatAt_nonincreasing`: if the latest reading shows the same counters as an earlier
-  one, heat is no higher than it was then. `record_ordered`: every market built by `openMarket` and `record`
-  keeps its readings in the order this needs (a counter X reports lower than before is stored as unchanged).
-- `closed_is_final`: 12 hours after opening, a market takes no reading and no trade, and its heat is the last
-  heat whatever the time.
-- `mid_round_trip`, `quote_round_trip`: the house's price is heat moved by how one-sided the players are, plus
-  or minus 0.5% of heat. Buying and selling back the same size at the same heat happens at the same mid, so a
-  round trip only loses the two spreads. `mid_mono`: the more the players hold, the more the next unit costs.
-  `tradeHouse_inv`: a trade against the house keeps the balance sheet exact. The earlier `quote_house_edge`
-  (the house never loses on execution) no longer holds and was removed on purpose: with a price that follows
-  demand, the house can sell below heat when players are net short.
-- `tradeAt_inv`, `closeAt_inv`, `closePosition_inv`, `paySpotter_inv`, `seasonReset_inv`: trading, closing a
-  position at the last heat, the 250 spotter bonus and the season reset each keep the balance sheet exact.
-- `closeAt_flat`: a closed position leaves no position and no debt. `seasonReset_balances`: after a reset
-  every player has exactly 10,000 and the house LP its set balance. `seasonReset_needs_flat`: a reset is
-  refused while any position is open.
-
-### What the heat game's proofs say (`Soon/Game.lean`, engine-level pieces still used)
-
-`Conserved g`: wallets + table vaults + burned = minted. No play money appears or disappears unaccounted for.
-
-- Every operation keeps it: `addPlayer_conserved`, `openTable_conserved`, `fund_conserved`,
-  `defund_conserved`, `tradeG_conserved`, `recordG_conserved`, `liquidateG_conserved`, `closeTable_conserved`,
-  `voidTable_conserved`, `cashOut_conserved`, `seasonReset_conserved`. `settle_once`: a settled table cannot be paid out twice.
-- Each market has an engine of its own, so a player can lose at a table at most what they moved into it.
-  `freshEngine_inv`, `addAccount_inv`, `fundTable_inv`, `takeOver_inv` and `closeAll_inv` show the table
-  operations keep that engine's balance sheet (`Inv`).
-- `takeOver_netPos`: when the house takes over a liquidated position, net open interest stays zero.
-- `payout_eq_equity`: a closed account is paid exactly what it was worth.
-- `realize_inv`: turning a flat account's profit into capital, so a player can cash out before the market
-  closes, changes nothing on the engine's balance sheet. `realize` is the game's own rule, not Percolator's,
-  which releases profit gradually.
+The heat game's own rules and proofs (the heat formula, the 12-hour market, the house quote, its `Conserved`)
+were deleted with `Soon/Lite.lean` and `Soon/Game.lean`; they are in the git history before this change.
 
 ### The build does not yet have a proof that it matches its source
 
@@ -222,7 +194,7 @@ says nothing about this program.
   64-bit words only. `Soon/EngineLimbs.lean` is that engine on two-word values, proven equal to it. It is
   still not the code that runs on chain: its accounts are a Lean list, not account data, and its operations
   as a whole are not compiled or run by anything (the limb arithmetic they use is; see the next two points).
-  Nothing uses the fixed-width engine: the lite game runs on the unbounded one.
+  Nothing uses the fixed-width engine: the game runs on the unbounded one.
 - lean-svm also miscompiled the first way the equity sum was written (two 128-bit additions with their
   carries): the compiled program failed on 0 + 0 + 0. It is now written on single words, which compiles to
   code that agrees with Rust. And one way of naming a pair of results did not compile at all ("expected
@@ -257,12 +229,11 @@ says nothing about this program.
 - A faded market keeps the mark where `Rumor.follow` left it, which trails the price: a market with a
   half-life of a minute that opens at 99 fades with a mark of 91. That is `Rumor.touch` as written, and the
   same question as for the game (does a faded market settle at the mark or at the price).
-- Lite, the house is the mint: each table's LP is created with 1,000,000 play USDC and what it ends with is
+- The house is the mint: each table's LP is created with 1,000,000 play USDC and what it ends with is
   burned. `Conserved` accounts for that; nothing limits how much the house can lose.
-- Lite, `takeOver` is not from Percolator: a liquidated position moves to the house LP at the current heat.
-  `Soon/Lite.lean`'s `paySpotter` and `seasonReset` (engine-level) are not used by the game, which pays the
-  bonus into the wallet and resets wallets.
-- Lite, `closeAt` is not from Percolator: it is `liquidate`'s close-out without the margin test. A profit it
+- `takeOver` (`Soon/Table.lean`) is not from Percolator: a liquidated position moves to the house LP at the
+  price it is liquidated at.
+- `closeAt` (`Soon/Table.lean`) is not from Percolator: it is `liquidate`'s close-out without the margin test. A profit it
   realizes stays in `pnl`; the game's `realize` moves it to capital when a player cashes out. Percolator
   releases profit gradually (warmup) to blunt manipulation; that is not ported, so a player can take a profit
   out at once. Fine for play money, not for real money.

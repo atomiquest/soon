@@ -14,7 +14,7 @@ Issue #68 (L10). The definitions are in `Soon/RumorGame.lean` and are not change
 namespace Soon.RumorGame
 
 open Soon
-open Soon.Lite (closeAt closeAt_inv playersNet)
+open Soon.Table (closeAt closeAt_inv playersNet)
 
 /-! ## Part 1: what a trade charges -/
 
@@ -235,7 +235,7 @@ theorem liquidateG_net {g g' : Game} {now k i : Nat} (h : liquidateG g now k i =
     ∃ t t' a a', g.tables[k]? = some t ∧ g'.tables[k]? = some t' ∧ t.engine.accounts[i]? = some a
       ∧ t'.engine.accounts[i]? = some a' ∧ a'.pos = 0 ∧ net t' = net t - a.pos := by
   obtain ⟨t, t', a, al, e1, ht, ht', _, ha, hl, _, _, _, h2, _, hl'⟩ := liquidateG_charges h
-  obtain ⟨a', ha', hp, _, _⟩ := Lite.closeAt_flat h2
+  obtain ⟨a', ha', hp, _, _⟩ := Table.closeAt_flat h2
   refine ⟨t, t', a, a', ht, ht', ha, ha', hp, ?_⟩
   simp only [net, playersNet, hl, hl', Option.map_some, Option.getD_some, moved, settle]
   omega

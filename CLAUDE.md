@@ -26,9 +26,9 @@ Status: v0 research code. Not audited. Never describe it as safe for real funds.
   SOON index perp (`docs/soon-perp.md`): rules of one market, their proofs, the whole game with `Conserved`
   for every operation, and the `soon-perp` binary (`docs/perp-protocol.md`, `scripts/perp-test.sh`). Its server
   is `server/src/perpgame.ts`, `perphttp.ts`, `main.ts` and `server/public/perp.html`.
-- `Soon/Lite.lean`, `Soon/Game.lean`: what is left of the heat game, removed on 15 Dec 2026. Kept only because
-  the SOON index game reuses pieces of them (`closeAt`, `playersNet`; seating, takeover, close-all, payout).
-  Do not build on the rest. Moving the reused pieces out is an open refactor.
+- `Soon/Table.lean`: what the game does to one market's engine besides trading (fresh engine, new account,
+  `closeAt`, `closeAll`, `realize`, `takeOver`, payout), with proofs. Moved unchanged out of the heat game's
+  `Soon/Lite.lean` and `Soon/Game.lean`, which are deleted.
 - `server/`: the game server, TypeScript run directly by Node 22.18+ with no dependencies and no build step
   (erasable type syntax only). `engine.ts` is the only door to the binary; `perpgame.ts` holds the rules the
   engine does not know (who may list, the terms, evidence links, the event log); nothing in `server/` may

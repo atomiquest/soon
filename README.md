@@ -284,7 +284,7 @@ It is play money and the engagement data is made up (`server/src/fixtures.ts` sa
   leaderboard, so no player gets a spotter bonus for them.
 - **A moderator approves them and enters the numbers (on whenever `SOON_ADMIN` is set).** A player sends
   only the link, and optionally the post's text. It waits in a queue on the `#admin` page. The moderator
-  opens the post, enters its replies, reposts, quotes and age, and approves or rejects it; the market opens
+  opens the post, enters its replies and reposts (quotes if shown), and approves or rejects it; the market opens
   only on approval, and the player who sent it gets the spotter bonus. Afterwards only the moderator can
   update a market's numbers, from the same page. Players never enter numbers in this mode, so they cannot
   make them up; the price is that heat moves only when the moderator updates it. If the judge's key is set

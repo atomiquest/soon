@@ -21,8 +21,10 @@ jobs:
           docker run -d --name soon -p 8787:8787 -e SOON_ADMIN=ci-key -v soon-data:/data soon
           for i in $(seq 1 30); do curl -sf localhost:8787/api/state > /dev/null && break; sleep 1; done
           curl -sf localhost:8787/ | grep -q "<title"
+          # A post id carries its time: make one that is ten minutes old. No quotes sent: they are optional.
+          ID=$(( ($(date +%s%3N) - 1288834974657 - 600000) << 22 ))
           curl -sf -X POST localhost:8787/api/admin/post -H 'authorization: Bearer ci-key' -H 'content-type: application/json' \
-            -d '{"link":"https://x.com/example/status/1868000000000000001","replies":3,"reposts":5,"quotes":0,"minutes":33}' | tee /tmp/open.json
+            -d "{\"link\":\"https://x.com/example/status/$ID\",\"replies\":3,\"reposts\":5}" | tee /tmp/open.json
           grep -q '"ok":true' /tmp/open.json
           docker stop soon && docker rm soon
           docker run -d --name soon -p 8787:8787 -e SOON_ADMIN=ci-key -v soon-data:/data soon

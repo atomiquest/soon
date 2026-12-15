@@ -5,7 +5,9 @@ import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { defaultBinary } from "../src/engine.ts";
-import { Game } from "../src/game.ts";
+import { Game, postTime } from "../src/game.ts";
+// The made-up post ids in these tests date from late 2024; the tests' wall clock sits ten minutes after them.
+const testWall = () => postTime("1868000000000000001") + 600;
 import type { Post, PostSource } from "../src/sources.ts";
 import { testPosts } from "../src/sources.ts";
 
@@ -268,7 +270,7 @@ test("adding your own posts is off unless the server turns it on; a connected ju
 
 test("with a moderator, a player's post waits; the moderator corrects the numbers and approves, or rejects", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "soon-"));
-  const game = await Game.open(dir, binary, { manualPosts: true, moderated: true, judgeModel: model });
+  const game = await Game.open(dir, binary, { manualPosts: true, moderated: true, wallClock: testWall, judgeModel: model });
   t.after(() => game.stop());
   const ada = ((await game.signup("ada")) as any).player as number;
   const bob = ((await game.signup("bob")) as any).player as number;
@@ -318,7 +320,7 @@ test("with a moderator, a player's post waits; the moderator corrects the number
   assert.equal((game.queue(2000) as any).queue.length, 1);
 
   // A restart replays the queue; a post nobody decides on drops out after 6 hours.
-  const again = await Game.open(dir, binary, { manualPosts: true, moderated: true, judgeModel: model });
+  const again = await Game.open(dir, binary, { manualPosts: true, moderated: true, wallClock: testWall, judgeModel: model });
   t.after(() => again.stop());
   assert.deepEqual(again.queue(2000), game.queue(2000));
   assert.deepEqual(((await again.view(2000, ada)) as any).markets[0].history, ((await game.view(2000, ada)) as any).markets[0].history);
@@ -327,7 +329,7 @@ test("with a moderator, a player's post waits; the moderator corrects the number
 });
 
 test("only real x.com post links get through, and the moderator's link is rebuilt, never the pasted text", async (t) => {
-  const game = await Game.open(mkdtempSync(join(tmpdir(), "soon-")), binary, { manualPosts: true, moderated: true });
+  const game = await Game.open(mkdtempSync(join(tmpdir(), "soon-")), binary, { manualPosts: true, moderated: true, wallClock: testWall });
   t.after(() => game.stop());
   const tail = "/a/status/1868000000000000001";
   const bad = ["https://x.com.evil.io", "https://xx.com", "https://evil.io/x.com", "https://x.com@evil.io", "https://evil.io/?u=https://x.com", "http://x.com", "https://x.co", "https://х.com", "javascript:alert(1)//x.com", " https://t.co"].map((h) => h + tail);
@@ -345,7 +347,7 @@ test("only real x.com post links get through, and the moderator's link is rebuil
 
 test("the moderator adds posts directly; the house player that opens them stays off the leaderboard", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "soon-"));
-  const game = await Game.open(dir, binary, { manualPosts: true, moderated: true });
+  const game = await Game.open(dir, binary, { manualPosts: true, moderated: true, wallClock: testWall });
   t.after(() => game.stop());
   const ada = ((await game.signup("ada")) as any).player as number;
   const post = (n: number, over: Record<string, unknown> = {}) => ({ link: `https://x.com/BigAccount/status/186800000000000000${n}`, counters: { replies: 30, reposts: 8, quotes: 2 }, minutesOld: 20, text: "big things coming", ...over }) as any;
@@ -368,8 +370,43 @@ test("the moderator adds posts directly; the house player that opens them stays 
   assert.equal((await game.trade(ada, 0, 500000, 400)).ok, true);
   assert.ok(((await game.moderatorReport(0, { replies: 900, reposts: 200, quotes: 60 }, 500)) as any).heat > first.heat);
 
-  const again = await Game.open(dir, binary, { manualPosts: true, moderated: true });
+  const again = await Game.open(dir, binary, { manualPosts: true, moderated: true, wallClock: testWall });
   t.after(() => again.stop());
   assert.deepEqual(((await again.view(500, ada)) as any).markets, ((await game.view(500, ada)) as any).markets);
   assert.deepEqual(((await again.view(500, ada)) as any).leaderboard, ((await game.view(500, ada)) as any).leaderboard);
+});
+
+test("a post's age is read from its link; quotes can be left out", async (t) => {
+  const { postTime } = await import("../src/game.ts");
+  const mert = "2132612093082022086"; // posted 2026-12-14 23:01:59 UTC
+  assert.equal(new Date(postTime(mert) * 1000).toISOString(), "2026-12-14T23:01:59.000Z");
+  let wall = postTime(mert) + 33 * 60 + 10;
+  const game = await Game.open(mkdtempSync(join(tmpdir(), "soon-")), binary, { manualPosts: true, moderated: true, wallClock: () => wall });
+  t.after(() => game.stop());
+  const ada = ((await game.signup("ada")) as any).player as number;
+  const link = `https://x.com/mert/status/${mert}`;
+  const counters = { replies: 3, reposts: 5, quotes: 0 };
+
+  // The same numbers and the same age, stated or read from the link, open at the same heat.
+  const fromLink = (await game.addByModerator({ link, counters }, 100)) as any;
+  const stated = await Game.open(mkdtempSync(join(tmpdir(), "soon-")), binary, { manualPosts: true });
+  t.after(() => stated.stop());
+  assert.equal(fromLink.heat, ((await stated.addByModerator({ link, counters, minutesOld: 33 }, 100)) as any).heat);
+  assert.equal(fromLink.heat, 316900000);
+
+  // Too old, and a made-up id from the future.
+  wall = postTime(mert) + 2 * 3600 + 60;
+  assert.match((await game.addByModerator({ link: "https://x.com/mert/status/2132612093082022087", counters }, 200) as any).error, /more than 2 hours old \(posted 2 h 1 min ago\)/);
+  assert.match((await game.addByModerator({ link: "https://x.com/mert/status/9132612093082022086", counters }, 200) as any).error, /not point to a real post/);
+  assert.match((await game.addByModerator({ link: "https://x.com/mert/status/1868000000000000001", counters }, 200) as any).error, /posted \d+ days ago/);
+
+  // A player's post: the age is taken when the moderator approves, not when it was sent.
+  wall = postTime(mert) + 10 * 60;
+  const other = "https://x.com/mert/status/2132612093082022090";
+  assert.equal(((await game.submitOwn(ada, { link: other, counters, bigAccount: true }, 300)) as any).pending, true);
+  wall += 20 * 60;
+  const q = (game.queue(1500) as any).queue[0];
+  assert.deepEqual([q.sent_minutes_ago, q.posted_minutes_ago], [20, 30]);
+  wall = postTime(mert) + 2 * 3600 + 60;
+  assert.match((await game.approve(q.id, { counters }, 1600) as any).error, /more than 2 hours old/);
 });

@@ -16,8 +16,9 @@ every account, paying out).
 - **A trade** moves the players' net position along the house's line and costs what `Rumor.pay` says. The
   engine marks every position at the market's **mark**; the difference between what the new units are worth
   at the mark and what was paid is the trade's profit or loss, and it is the house's loss or profit.
-- **A long** may use up to 3x: its equity must cover a third of its notional when it is opened, checked at
-  the lower of the mark and the price. When its equity at the mark falls under a sixth it is liquidated: its
+- **A long** may use up to 3x: its equity, less its exit gap (what a sale of the whole position would lose
+  against the mark), must cover a third of its notional when it is opened, checked at the lower of the mark
+  and the price. When its equity at the mark falls under a sixth it is liquidated: its
   position is sold back to the house along the line, like any sale.
 - **A short** must be `Rumor.covered`: worth at least zero even if the index goes to 100.
 - A trade that only reduces a position is always allowed.
@@ -78,10 +79,23 @@ def Live (t : Table) : Prop := t.settled = false ∧ t.market.status = Rumor.Sta
 
 instance (t : Table) : Decidable (Live t) := by unfold Live; exact inferInstance
 
-/-- The margin rule for a seat, checked at index `oc`: a long needs initial margin there; a short or flat
-seat must be worth at least zero at 100. -/
-def okSeat (oc : Nat) (a : Account) : Bool :=
-  if 0 < a.pos then marginOk oc initBps a else decide (0 ≤ equityAt Rumor.top a)
+/-- **The exit gap** of a long of `pos` units, `t` seconds after its market opened: how much less a sale of
+the whole position along the line fetches than the price of its last unit times its size. On a straight line
+that is half the slope times the size squared, times the bleed; it does not depend on what other players
+hold. Rounded up. The mark values a position at the price of the last unit, so a long's margin is measured
+on its equity less this gap: otherwise a large position looks richer than any sale could make it. -/
+def exitGap (c : Rumor.Curve) (t : Nat) (pos : Int) : Nat :=
+  (Rumor.bleed c.half t * c.slope * (pos.natAbs * pos.natAbs)) / (2 * Rumor.unit * Rumor.unit * Rumor.unit) + 1
+
+/-- A long's margin test at index `o`: its equity there, less the exit gap, covers `bps` of its notional. -/
+def longOk (o bps gap : Nat) (a : Account) : Bool :=
+  decide (a.pos.natAbs * o * bps + gap * 10000 * 1000000 ≤ (equityAt o a).toNat * 10000 * 1000000)
+    && decide (0 ≤ equityAt o a)
+
+/-- The margin rule for a seat, checked at index `oc`: a long needs initial margin there, after its exit gap;
+a short or flat seat must be worth at least zero at 100. -/
+def okSeat (oc gap : Nat) (a : Account) : Bool :=
+  if 0 < a.pos then longOk oc initBps gap a else decide (0 ≤ equityAt Rumor.top a)
 
 /-- Going from position `before` to `after` only reduces it: same side, no larger. -/
 def Reduces (before after : Int) : Prop :=
@@ -144,7 +158,7 @@ def defund (g : Game) (now p k amt : Nat) : Option Game :=
         match e.accounts[i]? with
         | none => none
         | some a =>
-          if t.settled = false ∧ okSeat oc a = true then
+          if t.settled = false ∧ okSeat oc (exitGap t.market.curve (now - t.market.openedAt) a.pos) a = true then
             some { g with wallets := g.wallets.set p (w + amt), tables := g.tables.set k { t with engine := e } }
           else none
   | _, _ => none
@@ -213,7 +227,7 @@ def tradeG (g : Game) (now p k : Nat) (size : Int) : Option Game :=
             | none => none
             | some a =>
               let oc := min t.market.mark (Rumor.priceAt t.market now (n + size))
-              if Reduces a0.pos a.pos ∨ okSeat oc a = true then
+              if Reduces a0.pos a.pos ∨ okSeat oc (exitGap t.market.curve (now - t.market.openedAt) a.pos) a = true then
                 some { g with tables := g.tables.set k { t with engine := e } }
               else none
         else none
@@ -234,7 +248,8 @@ def liquidateG (g : Game) (now k i : Nat) : Option Game :=
     | none => none
     | some a =>
       let o := t.market.mark
-      if Live t ∧ i ≠ 0 ∧ 0 < a.pos ∧ marginOk o maintBps (settle o a) = false then
+      if Live t ∧ i ≠ 0 ∧ 0 < a.pos ∧
+          longOk o maintBps (exitGap t.market.curve (now - t.market.openedAt) a.pos) (settle o a) = false then
         ((tradeCost t.engine i 0 (-a.pos)
             (Rumor.pay t.market.curve (now - t.market.openedAt) (net t) (-a.pos)) o).bind (closeAt · i o)).map
           (fun e => { g with tables := g.tables.set k { t with engine := e } })
@@ -406,6 +421,18 @@ theorem cashOut_conserved {g g' : Game} {p k : Nat} (h : cashOut g p k = some g'
               simp at s2; omega
         · cases h
   · cases h
+
+/-- The exit gap is what it claims to be. Selling `p` units from net position `n` covers an area that falls
+short of "the level at `n`, times `p`" by exactly the slope times `p` squared (all in the doubled units of
+`Rumor.area2`). Scaled by the bleed and divided by `2 × unit³`, that shortfall is the `exitGap`. So a long
+whose equity at the price covers its gap is not valued above what selling it would fetch, before the fee. -/
+theorem exitGap_exact (c : Rumor.Curve) (n p : Int) :
+    2 * Rumor.levelE c n * p = -(Rumor.area2 c n (-p)) + (c.slope : Int) * (p * p) := by
+  unfold Rumor.area2 Rumor.levelE
+  generalize (c.opening : Int) = a
+  generalize (Rumor.unit : Int) = u
+  generalize (c.slope : Int) = sl
+  grind
 
 theorem tradeCost_vault {e e' : Engine} {u lp : Nat} {size paid : Int} {o : Nat}
     (h : tradeCost e u lp size paid o = some e') : e'.vault = e.vault := by

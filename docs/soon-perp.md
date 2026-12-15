@@ -1,7 +1,8 @@
 # S👀N as a perp: the SOON index
 
-Status: design, 15 Dec 2026. Nothing here is built yet. It replaces the heat game described in
-`lite-v1.md` and `heat-index.md`.
+Status: built and running as the game since 15 Dec 2026 (`Soon/Rumor.lean`, `Soon/RumorGame.lean`, the
+`soon-perp` binary, `server/src/perpgame.ts`, `server/public/perp.html`). It replaced the heat game described
+in `lite-v1.md` and `heat-index.md`, which are kept for the record.
 
 ## Why the heat game is being dropped
 
@@ -120,7 +121,8 @@ New, in `Soon/Rumor.lean`, replacing `Soon/Lite.lean`:
 
 - `bleed`: halving with straight lines in between, in whole millionths. Theorem: it never increases.
 - `price` and `cost`: the curve and the exact cost of moving along it, rounded in the house's favor.
-  Theorems: the price stays within 0 and 100; the cost of a trade does not depend on how it is split.
+  Theorems: the price stays within 0 and 100; the area a trade covers does not depend on how it is split (its cost can differ by the rounding, a
+  millionth of a USDC per piece, never in the player's favor).
 - **No extraction**: for any sequence of trades by a group that is never net short and ends flat, with no
   ruling, what the group gets back is at most what it paid. This is the simulation's result as a theorem.
 - **Shorts are always covered**: a short's locked margin is at least its loss at any price up to 100, so a

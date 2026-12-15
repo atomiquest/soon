@@ -1,0 +1,176 @@
+// The SOON index game through the real soon-perp binary: listing, trading, the bleed, a ruling, fading, replay.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, writeFileSync, readdirSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { PerpGame, perpBinary, postTime, HOUSE_NAME } from "../src/perpgame.ts";
+
+const binary = perpBinary();
+const U = 1_000_000;
+// Post ids carry their time. These are a few minutes old on the tests' wall clock.
+const wall = 1_800_000_000;
+const idAt = (secondsAgo: number, n = 0) => String(((BigInt(wall - secondsAgo) * 1000n - 1288834974657n) << 22n) + BigInt(n));
+const link = (secondsAgo: number, n = 0, handle = "BigAccount") => `https://x.com/${handle}/status/${idAt(secondsAgo, n)}`;
+const terms = { realIf: "Real if the product ships this week.", half: 86400 };
+const open = (dir = mkdtempSync(join(tmpdir(), "soon-")), extra = {}) => PerpGame.open(dir, binary, { wallClock: () => wall, ...extra });
+const model = async (_s: string, user: string) => {
+  const t = (JSON.parse(user).post_text as string).toLowerCase();
+  const vague = t.includes("soon");
+  return JSON.stringify({ qualifies: vague, vagueness: vague ? 80 : 5, off_limits: t.includes("ill") ? ["health"] : [], reason: vague ? "a tease" : "plain" });
+};
+
+test("a post id made for a time gives that time back", () => {
+  assert.equal(postTime(idAt(600)), wall - 600);
+});
+
+test("a whole market: listed, traded, bled, liquidated, ruled real; then replayed", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "soon-"));
+  const game = await open(dir);
+  t.after(() => game.stop());
+  const ada = ((await game.signup("ada")) as any).player as number;
+  const bob = ((await game.signup("bob")) as any).player as number;
+  const cy = ((await game.signup("cy")) as any).player as number;
+
+  // The moderator lists a post. It opens at 15 with no record yet, and the house is the spotter.
+  assert.equal(game.openingLevel(), 15 * U);
+  const listed = (await game.addByModerator({ link: link(600), text: "something is coming soon", ...terms }, 0)) as any;
+  assert.deepEqual([listed.ok, listed.market, listed.price], [true, 0, 15 * U]);
+  let v = (await game.view(0, ada)) as any;
+  assert.deepEqual([v.markets[0].ticker, v.markets[0].spotter, v.markets[0].real_if, v.markets[0].outcome], ["BIGACCOUNT", HOUSE_NAME, terms.realIf, "live"]);
+  assert.equal(v.markets[0].link, `https://x.com/BigAccount/status/${idAt(600)}`);
+  assert.deepEqual(v.leaderboard.map((r: any) => r.name), ["ada", "bob", "cy"], "the house is not ranked");
+
+  // A quote changes nothing; the trade then costs exactly what was quoted.
+  const q = (await game.quote(0, 50 * U, 0)) as any;
+  assert.deepEqual([q.cost, q.fee, q.paid, q.price_after], [760 * U, 3_800_000, 763_800_000, 15_400_000]);
+  assert.match((await game.trade(ada, 0, 50 * U, 0) as any).error, /engine refused/, "no money at the table yet");
+  assert.equal((await game.fund(ada, 0, 1000 * U, 0)).ok, true);
+  const bought = (await game.trade(ada, 0, 50 * U, 0)) as any;
+  assert.deepEqual([bought.paid, bought.price], [763_800_000, 15_400_000]);
+
+  // A short has to cover the whole jump to 100.
+  assert.equal((await game.fund(bob, 0, 5000 * U, 60)).ok, true);
+  assert.match((await game.trade(bob, 0, -100 * U, 60) as any).error, /engine refused/);
+  const short = (await game.trade(bob, 0, -40 * U, 60)) as any;
+  assert.equal(short.paid, -606_341_525);
+  assert.equal(short.seat.equity_at_100, 1_606_341_525);
+
+  // A 3x long: 55 units on 300. 80 units is refused.
+  assert.equal((await game.fund(cy, 0, 300 * U, 120)).ok, true);
+  assert.match((await game.trade(cy, 0, 80 * U, 120) as any).error, /engine refused/);
+  assert.equal(((await game.trade(cy, 0, 55 * U, 120)) as any).paid, 845_120_579);
+
+  // Half a day of bleed liquidates the 3x long. Nothing else did it.
+  const quietTick = (await game.tick(3600)) as any;
+  assert.equal(quietTick.quiet, true);
+  const tick = (await game.tick(43200)) as any;
+  assert.deepEqual(tick.markets[0].liquidated, [cy]);
+  v = (await game.view(43200, cy)) as any;
+  assert.match(v.me.notices[0].text, /Liquidated in \$SOON-BIGACCOUNT/);
+  assert.equal(v.markets[0].seat.pos, 0);
+  assert.ok(v.markets[0].price < 12 * U && v.markets[0].history.length >= 5);
+
+  // The ruling needs a link, settles at 100, pays the long, costs the short, and cannot be repeated.
+  assert.match((await game.rule(0, "trust me", 70000) as any).error, /Give a link/);
+  const ruled = (await game.rule(0, "https://example.com/announcement", 70000)) as any;
+  assert.deepEqual([ruled.ok, ruled.settled_at], [true, 100 * U]);
+  assert.match((await game.rule(0, "https://example.com/again", 70001) as any).error, /not live/);
+  assert.match((await game.trade(ada, 0, U, 70002) as any).error, /not live/);
+  v = (await game.view(70002, ada)) as any;
+  assert.deepEqual([v.markets[0].outcome, v.markets[0].settled_at, v.markets[0].evidence], ["real", 100 * U, "https://example.com/announcement"]);
+  assert.equal(v.me.wallet, 9000 * U + 1000 * U - 763_800_000 + 50 * 100 * U, "the long is paid 100 a unit");
+  const bobView = (await game.view(70002, bob)) as any;
+  assert.equal(bobView.me.wallet, 5000 * U + 1_606_341_525);
+  assert.match(bobView.me.notices[0].text, /ruled REAL/);
+  assert.deepEqual(v.record, { real: 1, faded: 0 });
+  assert.equal(game.openingLevel(), 23 * U, "one of one turned out real: (1 + 1.5) / (1 + 10) = 23%");
+
+  // A restart replays to the same game.
+  const again = await open(dir);
+  t.after(() => again.stop());
+  assert.deepEqual(await again.view(70002, ada), v);
+  assert.equal(again.openingLevel(), 23 * U);
+});
+
+test("a market nobody feeds fades and settles at its mark; the season ends by itself", async (t) => {
+  const game = await open(undefined, { halfLives: [3600, 86400] });
+  t.after(() => game.stop());
+  const ada = ((await game.signup("ada")) as any).player as number;
+  assert.equal((await game.addByModerator({ link: link(60), realIf: terms.realIf, half: 3600, opening: 8 }, 100000)).ok, true);
+  assert.equal((await game.fund(ada, 0, 2000 * U, 100000)).ok, true);
+  assert.equal(((await game.trade(ada, 0, 100 * U, 100000)) as any).paid, 844_200_000);
+  assert.equal(((await game.tick(103600)) as any).markets[0].faded, false);
+  const faded = (await game.tick(116000)) as any;
+  assert.equal(faded.markets[0].faded, true);
+  const v = (await game.view(116000, ada)) as any;
+  assert.deepEqual([v.markets[0].outcome, v.markets[0].settled_at], ["faded", 427_785]);
+  assert.equal(v.me.wallet, 10000 * U - 844_200_000 + 42_778_500, "100 units paid out at the mark, 0.427785");
+  assert.deepEqual(v.record, { real: 0, faded: 1 });
+  assert.equal(game.openingLevel(), 14 * U, "one of one faded: 1.5 / 11 = 14%");
+
+  const end = (await game.tick(8 * 86400)) as any;
+  assert.equal(end.season_ended, 1);
+  const next = (await game.view(8 * 86400, ada)) as any;
+  assert.deepEqual([next.season, next.markets.length, next.me.wallet, next.last_season.podium[0].name], [2, 0, 10000 * U, "ada"]);
+  assert.deepEqual(next.record, { real: 0, faded: 1 }, "the record carries over seasons");
+});
+
+test("players send posts to the moderator, who sets the terms; every refusal", async (t) => {
+  const game = await open(undefined, { judgeModel: model });
+  t.after(() => game.stop());
+  const ada = ((await game.signup("ada")) as any).player as number;
+  const bob = ((await game.signup("bob")) as any).player as number;
+  const send = (p: number, l: string, now: number, over = {}) => game.submit(p, { link: l, text: "big things soon", bigAccount: true, ...over }, now);
+
+  for (const bad of ["https://x.com.evil.io/a/status/" + idAt(60), "http://x.com/a/status/" + idAt(60), "https://x.com/a", "javascript:alert(1)"]) {
+    const p = ((await game.signup("p" + Math.random().toString(36).slice(2, 8))) as any).player as number;
+    assert.match((await send(p, bad, 0) as any).error, /link to a post on X/, bad);
+  }
+  assert.match((await send(ada, link(60), 10, { bigAccount: false }) as any).error, /big public accounts/);
+  assert.match((await send(ada, link(8 * 86400), 20) as any).error, /more than a week old \(posted 8 days ago\)/);
+  assert.match((await send(ada, link(-3600), 30) as any).error, /not point to a real post/);
+  assert.match((await send(ada, link(60), 35) as any).error, /You can send 3 posts an hour/);
+  assert.match((await send(bob, link(60, 1), 40, { text: "he is ill, more soon" }) as any).error, /Off limits: health/);
+  assert.deepEqual(await send(bob, link(60, 2), 50), { ok: true, pending: true });
+  assert.equal((await game.view(50, bob) as any).markets.length, 0, "nothing opens before the moderator decides");
+  const cy = ((await game.signup("cy")) as any).player as number;
+  assert.match((await send(cy, link(60, 2), 60) as any).error, /already waiting/);
+  assert.deepEqual(await send(cy, link(90, 3), 70, { text: "we shipped v2 today" }), { ok: true, pending: true });
+
+  const q = (game.queue(120) as any).queue;
+  assert.deepEqual(q.map((r: any) => [r.by, r.advice.qualifies, r.advice.vagueness, r.sent_minutes_ago]), [["bob", true, 80, 1], ["cy", false, 5, 0]]);
+  assert.match((await game.approve(q[0].id, { realIf: "soon", half: 86400 }, 130) as any).error, /what will count as real/);
+  assert.match((await game.approve(q[0].id, { ...terms, half: 5 }, 130) as any).error, /half-life/);
+  assert.match((await game.approve(q[0].id, { ...terms, opening: 99 }, 130) as any).error, /1 to 60/);
+  const ok = (await game.approve(q[0].id, { ...terms, half: 259200, opening: 30 }, 140)) as any;
+  assert.deepEqual([ok.ok, ok.price], [true, 30 * U]);
+  let v = (await game.view(140, bob)) as any;
+  assert.deepEqual([v.markets[0].spotter, v.markets[0].half, v.markets[0].vagueness, v.me.wallet], ["bob", 259200, 80, 10250 * U]);
+  assert.match(v.me.notices[0].text, /Your post is listed/);
+  assert.match((await game.approve(q[0].id, terms, 150) as any).error, /not waiting/);
+  assert.match((await game.addByModerator({ link: link(60, 2), ...terms }, 150) as any).error, /already has a market/);
+  assert.match((await game.addByModerator({ link: link(90, 3), ...terms }, 150) as any).error, /Approve it in the queue/);
+  assert.equal((await game.reject(q[1].id, 160)).ok, true);
+  assert.match(((await game.view(160, cy)) as any).me.notices[0].text, /did not list/);
+
+  // Blocking is by handle; removal pays everyone at the mark.
+  assert.equal((await game.block("@BigAccount")).ok, true);
+  assert.match((await game.addByModerator({ link: link(60, 9), ...terms }, 170) as any).error, /cannot be listed/);
+  assert.equal((await game.fund(ada, 0, 500 * U, 180)).ok, true);
+  assert.equal((await game.trade(ada, 0, 10 * U, 180)).ok, true);
+  assert.equal((await game.remove(0, 200)).ok, true);
+  v = (await game.view(200, ada)) as any;
+  assert.equal(v.markets[0].outcome, "removed");
+  assert.ok(v.me.wallet > 9990 * U && v.me.wallet < 10000 * U, "back in the wallet, less the fee and spread");
+  assert.deepEqual(v.record, { real: 0, faded: 0 }, "a removed market does not count toward the record");
+});
+
+test("a saved heat game is set aside, not replayed", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "soon-"));
+  writeFileSync(join(dir, "events.jsonl"), JSON.stringify({ t: "rules", v: 2, epoch: 1 }) + "\n" + JSON.stringify({ t: "signup", name: "old", token: "x" }) + "\n");
+  const game = await open(dir);
+  t.after(() => game.stop());
+  assert.equal(((await game.view(0)) as any).leaderboard.length, 0);
+  assert.ok(readdirSync(dir).some((f) => f.startsWith("events.before-rules-100.")));
+});

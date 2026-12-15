@@ -138,10 +138,20 @@ def step (g : Game) (j : Json) : Except String (Game × Json) := do
     | some t =>
       let n := net t
       let cost := Rumor.cost t.market.curve (now - t.market.openedAt) n size
-      return (g, Json.mkObj [("ok", toJson true), ("cost", toJson cost), ("fee", toJson (Rumor.fee cost)),
+      -- With `player` (and optionally `amount` to put in first): would the game accept this trade? Tried on a
+      -- copy of the state with the game's own functions; nothing is kept.
+      let accepted : List (String × Json) := match (j.getObjValAs? Nat "player").toOption with
+        | none => []
+        | some p =>
+          let g1 := synced g now k
+          let amount := natOr j "amount" 0
+          let g2 := if amount = 0 then some g1 else fund g1 p k amount
+          [("accepted", toJson ((g2.bind (tradeG · now p k size)).isSome))]
+      return (g, Json.mkObj ([("ok", toJson true), ("cost", toJson cost), ("fee", toJson (Rumor.fee cost)),
         ("paid", toJson (cost + Rumor.fee cost)), ("price_before", toJson (priceNow t now)),
         ("price_after", toJson (Rumor.priceAt t.market now (n + size))),
-        ("allowed", toJson (decide (Rumor.allowed t.market.curve (n + size)))), ("mark", toJson t.market.mark)])
+        ("allowed", toJson (decide (Rumor.allowed t.market.curve (n + size)))), ("mark", toJson t.market.mark)]
+        ++ accepted))
   | "fund" =>
     let now ← nat j "now"; let p ← nat j "player"; let k ← nat j "market"
     return step1 (fund (synced g now k) p k (← nat j "amount"))

@@ -4,6 +4,10 @@
 {"conserved":true,"market":0,"ok":true,"price":15000000}
 {"error":"bad curve","ok":false}
 {"allowed":true,"cost":760000000,"fee":3800000,"mark":15000000,"ok":true,"paid":763800000,"price_after":15400000,"price_before":15000000}
+{"accepted":true,"allowed":true,"cost":760000000,"fee":3800000,"mark":15000000,"ok":true,"paid":763800000,"price_after":15400000,"price_before":15000000}
+{"accepted":false,"allowed":true,"cost":4000000000,"fee":20000000,"mark":15000000,"ok":true,"paid":4020000000,"price_after":17000000,"price_before":15000000}
+{"accepted":true,"allowed":true,"cost":-134676000,"fee":673380,"mark":15000000,"ok":true,"paid":-134002620,"price_after":14928000,"price_before":15000000}
+{"accepted":false,"allowed":true,"cost":-179424000,"fee":897120,"mark":15000000,"ok":true,"paid":-178526880,"price_after":14904000,"price_before":15000000}
 {"error":"refused","ok":false}
 {"conserved":true,"ok":true,"seat":{"capital":1000000000,"entry":0,"equity":1000000000,"equity_at_100":1000000000,"pnl":0,"pos":0},"wallet":9000000000}
 {"conserved":true,"mark":15000000,"ok":true,"paid":763800000,"price":15400000,"seat":{"capital":1000000000,"entry":15000000,"equity":986200000,"equity_at_100":5236200000,"pnl":-13800000,"pos":50000000}}

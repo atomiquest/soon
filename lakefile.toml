@@ -13,7 +13,7 @@ rev = "v0.2.0"
 [[lean_lib]]
 name = "Program"
 
-# The risk engine and heat markets: pure Lean, with their proofs
+# The risk engine and the game rules: pure Lean, with their proofs
 [[lean_lib]]
 name = "Soon"
 

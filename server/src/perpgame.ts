@@ -48,8 +48,15 @@ type Advice = { qualifies: boolean; vagueness: number; reason: string };
 type Listing = { handle: string; postId: string; text?: string; realIf: string; half: number; opening: number; vagueness: number | null };
 type Pending = { id: number; player: number; at: number; handle: string; postId: string; text?: string; advice?: Advice };
 
+/** A player's claim to an X handle: they post `code` from that account, send the link, and the moderator
+ *  looks. No API is involved; "verified" means the moderator saw the code on that account. */
+type Claim = { handle: string; code: string; postId?: string; verified: boolean };
+
 type Event =
   | { t: "signup"; name: string; token: string }
+  | { t: "claim"; player: number; handle: string; code: string; now: number }
+  | { t: "proof"; player: number; postId: string; now: number }
+  | { t: "verify"; player: number; ok: boolean; now: number }
   | { t: "pending"; now: number; post: Pending }
   | { t: "reject"; id: number; now: number }
   | { t: "list"; now: number; player: number; post: Listing; pending?: number }
@@ -90,6 +97,7 @@ export class PerpGame {
   private pending: Pending[] = [];
   private pendingSeen = 0;
   private blocked = new Set<string>();
+  private claims = new Map<number, Claim>();
   private attempts = new Map<number, number[]>();
   private notices = new Map<number, Array<{ now: number; text: string }>>();
   /** How past markets ended, over every season: the opening level of the next one comes from this. */
@@ -165,6 +173,32 @@ export class PerpGame {
     return this.apply({ t: "signup", name: tidy, token: randomBytes(24).toString("hex") });
   }
 
+  /** Step 1 of showing who you are: name your X handle and get a code to post from it. */
+  claim(player: number, handle: string, now: number): Promise<Result> {
+    const h = handle.trim().replace(/^@/, "");
+    if (!/^[A-Za-z0-9_]{1,15}$/.test(h)) return Promise.resolve(refuse("That is not an X handle."));
+    if (this.claims.get(player)?.verified) return Promise.resolve(refuse("You are already verified."));
+    if ([...this.claims.entries()].some(([p, c]) => p !== player && c.verified && c.handle.toLowerCase() === h.toLowerCase())) return Promise.resolve(refuse("Another player is already verified as that account."));
+    return this.apply({ t: "claim", player, handle: h, code: `SOON-${randomBytes(4).toString("hex").toUpperCase()}`, now });
+  }
+
+  /** Step 2: the link to a post from that account containing the code. It goes to the moderator. */
+  proof(player: number, link: string, now: number): Promise<Result> {
+    const c = this.claims.get(player);
+    if (!c || c.verified) return Promise.resolve(refuse("Ask for a code first."));
+    const match = X_LINK.exec(link.trim());
+    if (!match) return Promise.resolve(refuse("Paste a link to your post on X, like https://x.com/name/status/123..."));
+    if (match[1].toLowerCase() !== c.handle.toLowerCase()) return Promise.resolve(refuse(`That post is not from @${c.handle}.`));
+    return this.apply({ t: "proof", player, postId: match[2], now });
+  }
+
+  /** The moderator opened the post and did, or did not, see the code. */
+  verify(player: number, ok: boolean, now: number): Promise<Result> {
+    const c = this.claims.get(player);
+    if (!c || c.verified || !c.postId) return Promise.resolve(refuse("That claim is not waiting."));
+    return this.apply({ t: "verify", player, ok, now });
+  }
+
   /** The level the next market opens at, in millionths of a point: the share of past markets that turned out
    *  real, starting from 15 before there is a record, and kept between 3 and 40. */
   openingLevel(): number {
@@ -230,6 +264,7 @@ export class PerpGame {
     return {
       ok: true,
       opening_next: this.openingLevel(),
+      claims: [...this.claims.entries()].filter(([, c]) => c.postId && !c.verified).map(([p, c]) => ({ player: p, name: this.players[p]?.name, handle: c.handle, code: c.code, link: `https://x.com/${c.handle}/status/${c.postId}` })),
       queue: this.waiting(now).map((p) => ({ id: p.id, by: this.players[p.player]?.name, link: `https://x.com/${p.handle}/status/${p.postId}`, handle: p.handle, sent_minutes_ago: Math.floor((now - p.at) / 60), posted_minutes_ago: Math.max(0, Math.floor((this.wallClock() - postTime(p.postId)) / 60)), text: p.text ?? null, advice: p.advice ?? null })),
     };
   }
@@ -348,7 +383,8 @@ export class PerpGame {
       };
     });
     const wallets = state.wallets as unknown[];
-    const leaderboard = (state.leaderboard as Array<{ player: number; worth: unknown }>).filter((row) => row.player !== this.house()).map((row) => ({ ...row, name: this.players[row.player]?.name }));
+    const leaderboard = (state.leaderboard as Array<{ player: number; worth: unknown }>).filter((row) => row.player !== this.house()).map((row) => ({ ...row, name: this.players[row.player]?.name, handle: this.claims.get(row.player)?.verified ? this.claims.get(row.player)?.handle : null }));
+    const mine = player === undefined ? undefined : this.claims.get(player);
     return {
       now: at,
       season: this.season,
@@ -359,7 +395,7 @@ export class PerpGame {
       record: this.record,
       markets,
       leaderboard,
-      me: player === undefined ? null : { player, name: this.players[player]?.name, wallet: wallets[player], notices: (this.notices.get(player) ?? []).slice().reverse(), waiting: this.waiting(at).filter((p) => p.player === player).map((p) => ({ handle: p.handle, link: `https://x.com/${p.handle}/status/${p.postId}` })) },
+      me: player === undefined ? null : { player, name: this.players[player]?.name, wallet: wallets[player], notices: (this.notices.get(player) ?? []).slice().reverse(), claim: mine ? { handle: mine.handle, code: mine.code, status: mine.verified ? "verified" : mine.postId ? "waiting" : "code" } : null, waiting: this.waiting(at).filter((p) => p.player === player).map((p) => ({ handle: p.handle, link: `https://x.com/${p.handle}/status/${p.postId}` })) },
     };
   }
 
@@ -410,6 +446,31 @@ export class PerpGame {
         this.players.push({ name: event.name, token: event.token });
         this.byToken.set(event.token, reply.player as number);
         return { ok: true, player: reply.player, name: event.name, token: event.token };
+      }
+      case "claim": {
+        this.at(event.now);
+        this.claims.set(event.player, { handle: event.handle, code: event.code, verified: false });
+        return { ok: true, handle: event.handle, code: event.code };
+      }
+      case "proof": {
+        this.at(event.now);
+        const c = this.claims.get(event.player);
+        if (!c) return refuse("Ask for a code first.");
+        c.postId = event.postId;
+        return { ok: true };
+      }
+      case "verify": {
+        const now = this.at(event.now);
+        const c = this.claims.get(event.player);
+        if (!c) return refuse("That claim is not waiting.");
+        if (event.ok) {
+          c.verified = true;
+          this.tell(event.player, now, `You are verified as @${c.handle}.`);
+        } else {
+          this.claims.delete(event.player);
+          this.tell(event.player, now, `The moderator could not find your code on @${c.handle}. Ask for a new code and try again.`);
+        }
+        return { ok: true };
       }
       case "pending": {
         const now = this.at(event.now);

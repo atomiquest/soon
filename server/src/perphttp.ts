@@ -8,7 +8,6 @@ const page = () => readFileSync(new URL("../public/perp.html", import.meta.url))
 const picture = readFileSync(new URL("../public/vagueboy.webp", import.meta.url));
 const ball_hero_img = readFileSync(new URL("../public/ball-hero.webp", import.meta.url));
 const ball_sq_img = readFileSync(new URL("../public/ball-sq.webp", import.meta.url));
-const case_img = readFileSync(new URL("../public/case.webp", import.meta.url));
 const card = readFileSync(new URL("../public/card.jpg", import.meta.url));
 
 const readJson = (req: IncomingMessage): Promise<Record<string, unknown>> =>
@@ -62,10 +61,6 @@ export function serve(game: PerpGame, clock: () => number, adminKey?: string): S
       if (route === "GET /ball-sq.webp") {
         res.writeHead(200, { "content-type": "image/webp", "cache-control": "public, max-age=86400" });
         return res.end(ball_sq_img);
-      }
-      if (route === "GET /case.webp") {
-        res.writeHead(200, { "content-type": "image/webp", "cache-control": "public, max-age=86400" });
-        return res.end(case_img);
       }
       if (route === "GET /vagueboy.webp") {
         res.writeHead(200, { "content-type": "image/webp", "cache-control": "public, max-age=86400" });

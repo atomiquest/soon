@@ -81,7 +81,7 @@ a{color:var(--signal)}
     <button id="my-link" type="button" hidden title="A secret link that signs you in as this player on another browser or device">Copy my sign-in link</button>
   </div>
 </header>
-<div id="tape" class="mono" style="display:flex;flex-wrap:wrap;border-bottom:1px solid var(--line);font-size:13px" hidden></div>
+<div id="tape" class="mono" style="display:flex;overflow-x:auto;white-space:nowrap;border-bottom:1px solid var(--line);font-size:13px" hidden></div>
 <div id="keep" style="margin:0;padding:10px 20px;background:#1C1D21;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:12px;align-items:center" hidden>
   <span style="flex:1 1 260px"><b>Save your sign-in link.</b> This browser remembers you, but if you clear it or switch phones, the link is the only way back to your name and money.</span>
   <button id="keep-copy" type="button" class="primary">Copy my sign-in link</button>
@@ -116,22 +116,15 @@ a{color:var(--signal)}
   <div class="mid">
     <section id="market" aria-live="polite">
       <div class="bar" style="justify-content:space-between">
-        <div class="bar" style="gap:10px"><span id="m-eyes" aria-hidden="true" style="display:flex;gap:4px"></span><h2 id="m-title">Pick a rumor</h2><span class="mono mute" id="m-mood" style="font-size:12px;letter-spacing:.06em"></span></div>
+        <div class="bar" style="gap:10px"><span id="m-eyes" aria-hidden="true" style="display:flex;gap:4px"></span><h2 id="m-title">Pick a rumor</h2></div>
         <span class="tag" id="m-tag" hidden></span>
       </div>
+      <div id="m-mood" class="mono" style="font-size:14px;letter-spacing:.04em;color:var(--signal)"></div>
       <div class="quote" id="m-text" hidden></div>
       <div id="m-terms" hidden>
         <div><b>Real if:</b> <span id="m-realif"></span></div>
         <div class="bar"><a id="m-link" target="_blank" rel="noopener noreferrer" style="min-height:44px;display:inline-flex;align-items:center">Open the post on X</a><button id="m-share" type="button">Copy link</button><span class="mute" id="m-by"></span><a id="m-evidence" target="_blank" rel="noopener noreferrer" hidden>The evidence</a></div>
       </div>
-      <div class="box" id="m-call" hidden></div>
-      <div class="stats" id="m-stats" hidden>
-        <div class="stat"><b id="m-price"></b><span>SOON index (0 to 100)</span></div>
-        <div class="stat"><b id="m-mark"></b><span>Mark (for liquidations)</span></div>
-        <div class="stat"><b id="m-bleed"></b><span>Bleed: halves every</span></div>
-        <div class="stat"><b id="m-net"></b><span>Players' net position</span></div>
-      </div>
-      <svg class="chart" id="chart" role="img" aria-label="The index over time" hidden></svg>
     </section>
 
     <section id="guest" aria-label="Trade" hidden>
@@ -157,6 +150,16 @@ a{color:var(--signal)}
         </div>
         <p class="note" id="preview"></p>
       </div>
+    </section>
+    <section id="m-more" aria-label="The briefcase, numbers and chart" hidden>
+      <div class="box" id="m-call" hidden></div>
+      <div class="stats" id="m-stats" hidden>
+        <div class="stat"><b id="m-price"></b><span>SOON index (0 to 100)</span></div>
+        <div class="stat"><b id="m-mark"></b><span>Mark (for liquidations)</span></div>
+        <div class="stat"><b id="m-bleed"></b><span>Bleed: halves every</span></div>
+        <div class="stat"><b id="m-net"></b><span>Players' net position</span></div>
+      </div>
+      <svg class="chart" id="chart" role="img" aria-label="The index over time" hidden></svg>
     </section>
   </div>
 
@@ -389,6 +392,7 @@ function render() {
   seenNotice = news.length ? news[0].now : seenNotice ?? -1;
 
   const m = picked == null ? null : s.markets[picked];
+  $("m-more").hidden = !m;
   for (const id of ["m-terms", "m-stats", "chart"]) $(id).toggleAttribute("hidden", !m); // the chart is SVG: it has no .hidden property
   $("trade").hidden = !m || !s.me;
   $("guest").hidden = !m || !m.open || !!s.me;
@@ -479,12 +483,13 @@ function renderCall(m) {
   const box = $("m-call"), c = m.call, me = !!state.me;
   const left = c?.expires_at == null ? null : c.expires_at - state.now;
   const sig = JSON.stringify([m.k, m.open, me, c && [c.by, c.disputed_by, c.mine, left > 0]]);
-  box.hidden = !m.open || (!c && !me);
+  box.hidden = !m.open;
   if (c && !c.disputed_by) { const t = box.querySelector("[data-left]"); if (t && left > 0) t.textContent = span(left); }
   if (sig === callSeen) return;
   callSeen = sig;
   if (box.hidden) return box.replaceChildren();
   const bond = usd(state.bond), proof = (href, label) => el("a", { href, target: "_blank", rel: "noopener noreferrer" }, label);
+  if (!c && !me) return box.replaceChildren(el("b", {}, "What's in the briefcase?"), el("div", { class: "note" }, "Nobody knows until someone opens it. Enter a name at the top, and if it turned out real, open it with the proof."));
   if (!c) {
     const ev = el("input", { placeholder: "https://... link to the proof", "aria-label": "Link to the proof that it is real", inputmode: "url", autocomplete: "off", style: "flex:1 1 220px" });
     return box.replaceChildren(el("b", {}, "What's in the briefcase?"), el("div", { class: "note" }, "Nobody knows until someone opens it. If it turned out real, post the proof."),

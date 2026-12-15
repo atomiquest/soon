@@ -378,4 +378,97 @@ theorem no_extraction_strict {c : Curve} {t : Nat} {s : Int} {rest : List (Nat �
   have h2 := fees_nonneg c rest (0 + s)
   omega
 
+/-! ## Part 4: shorts, the mark, status -/
+
+/-! ### Shorts are always covered -/
+
+/-- For a short (or flat) position, the mark PnL only gets worse as the index rises. -/
+theorem markPnl_short_antitone {pos : Int} (hp : pos ≤ 0) (entry : Nat) {o o' : Nat} (h : o ≤ o') :
+    markPnl pos entry o' ≤ markPnl pos entry o := by
+  unfold markPnl
+  apply Int.tdiv_le_tdiv (by decide)
+  exact Int.mul_le_mul_of_nonpos_right (by omega) hp
+
+/-- **A short that is covered at 100 is worth something at every index up to 100.** So a ruling, which moves
+the index to 100, can never leave a short owing: 100 is the worst case, and it was posted for. -/
+theorem covered_everywhere {a : Account} (hp : a.pos ≤ 0) (hc : covered a) {o : Nat} (ho : o ≤ top) :
+    0 ≤ equityAt o a := by
+  have h := markPnl_short_antitone hp a.entry ho
+  unfold covered equityAt at hc
+  unfold equityAt
+  omega
+
+/-! ### The mark -/
+
+/-- The mark never overshoots: after a step it is between where it was and the price. -/
+theorem follow_between (mark target step : Nat) :
+    min mark target ≤ follow mark target step ∧ follow mark target step ≤ max mark target := by
+  unfold follow; split <;> omega
+
+/-- **The mark moves at most `step`**, in either direction. One large trade cannot move it further, so it
+cannot liquidate anyone by itself. -/
+theorem follow_step (mark target step : Nat) :
+    follow mark target step ≤ mark + step ∧ mark ≤ follow mark target step + step := by
+  unfold follow; split <;> omega
+
+/-- When the price is within one step, the mark lands on it. -/
+theorem follow_reaches {mark target step : Nat} (h : max mark target - min mark target ≤ step) :
+    follow mark target step = target := by
+  unfold follow; split <;> omega
+
+/-! ### Status -/
+
+/-- **A market that is no longer live never changes.** -/
+theorem touch_not_live {m : Market} (h : m.status ≠ .live) (now : Nat) (net : Int) : touch m now net = m := by
+  unfold touch
+  cases hs : m.status with
+  | live => exact absurd hs h
+  | real => rfl
+  | faded => rfl
+
+/-- **And it never becomes live again.** -/
+theorem touch_status (m : Market) (now : Nat) (net : Int) : (touch m now net).status = .live → m.status = .live := by
+  intro h
+  cases hs : m.status with
+  | live => rfl
+  | real => rw [touch_not_live (by rw [hs]; decide)] at h; rw [hs] at h; exact h
+  | faded => rw [touch_not_live (by rw [hs]; decide)] at h; rw [hs] at h; exact h
+
+/-- A market ruled real settles at 100. -/
+theorem ruleReal_settles {m m' : Market} (h : ruleReal m = some m') : settleAt m' = some top := by
+  unfold ruleReal at h
+  cases hs : m.status with
+  | live => rw [hs] at h; cases h; rfl
+  | real => rw [hs] at h; cases h
+  | faded => rw [hs] at h; cases h
+
+/-- A market has a settlement price exactly when it is no longer live. -/
+theorem settleAt_none_iff (m : Market) : settleAt m = none ↔ m.status = .live := by
+  unfold settleAt
+  cases m.status <;> simp
+
+/-- **While live, the mark stays below 100** if it started there and the position is one the line allows. Only
+a ruling puts the mark at 100. -/
+theorem touch_mark_lt_top {m : Market} {now : Nat} {net : Int} (hm : m.mark < top) (ha : allowed m.curve net) :
+    (touch m now net).mark < top := by
+  cases hs : m.status with
+  | live =>
+    have hp : priceAt m now net < top := price_lt_top m.curve (now - m.openedAt) ha
+    have hf := (follow_between m.mark (priceAt m now net) (markRate * (now - m.markAt))).2
+    have e : (touch m now net).mark = follow m.mark (priceAt m now net) (markRate * (now - m.markAt)) := by
+      unfold touch; rw [hs]
+    rw [e]; omega
+  | real => rw [touch_not_live (by rw [hs]; decide)]; exact hm
+  | faded => rw [touch_not_live (by rw [hs]; decide)]; exact hm
+
+/-! ### Something the theorems above do not rule out
+
+A market that fades settles at the mark, and the mark trails the price by design. So the settlement price of a
+faded market can be far above the price that faded it. Here the players sell the example curve down to 0.5 the
+moment it opens: it fades at once and settles at 15, where the mark still is. This is a fact about `touch` and
+`settleAt` as written, not a failed theorem; whether it is wanted is a design question. -/
+example : priceAt (openMarket example15 0) 0 (-1812500000) = fadedAt ∧
+    (touch (openMarket example15 0) 0 (-1812500000)).status = .faded ∧
+    settleAt (touch (openMarket example15 0) 0 (-1812500000)) = some 15000000 := by decide +kernel
+
 end Soon.Rumor

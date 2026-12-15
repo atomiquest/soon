@@ -4,6 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>S👀N: trade it before it's real</title>
+<meta name="description" content="Long or short on vague posts. Play money.">
+<meta property="og:title" content="S👀N: trade it before it's real">
+<meta property="og:description" content="Someone big posts &quot;something's coming&quot; and nothing else. Real, or a nothing burger? Long or short on it. Play money.">
+<meta property="og:image" content="__ORIGIN__/card.jpg">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:,">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
@@ -124,7 +130,7 @@ a{color:var(--signal)}
       <div class="quote" id="m-text" hidden></div>
       <div id="m-terms" hidden>
         <div><b>Real if:</b> <span id="m-realif"></span></div>
-        <div class="bar"><a id="m-link" target="_blank" rel="noopener noreferrer" style="min-height:44px;display:inline-flex;align-items:center">Open the post on X</a><span class="mute" id="m-by"></span><a id="m-evidence" target="_blank" rel="noopener noreferrer" hidden>The evidence</a></div>
+        <div class="bar"><a id="m-link" target="_blank" rel="noopener noreferrer" style="min-height:44px;display:inline-flex;align-items:center">Open the post on X</a><button id="m-share" type="button">Copy link</button><span class="mute" id="m-by"></span><a id="m-evidence" target="_blank" rel="noopener noreferrer" hidden>The evidence</a></div>
       </div>
       <div class="box" id="m-call" hidden></div>
       <div class="stats" id="m-stats" hidden>
@@ -234,6 +240,7 @@ const mood = (m) => {
 };
 const outcomeText = { real: "IT WAS REAL", faded: "NOTHING BURGER", removed: "REMOVED" };
 
+function pick(m) { picked = m.k; if (location.hash !== "#admin") history.replaceState(null, "", "#m=" + m.ticker); render(); refreshPreview(); }
 function toast(text) { $("toast").textContent = text; clearTimeout(toast.t); toast.t = setTimeout(() => ($("toast").textContent = ""), 5000); }
 function el(tag, props = {}, ...kids) {
   const n = document.createElement(tag);
@@ -282,7 +289,7 @@ function render() {
   $("podium").hidden = !s.last_season;
   if (s.last_season) $("podium").textContent = `Season ${s.last_season.season} is over. ` + s.last_season.podium.map((p, i) => `${i + 1}. ${p.name} ${usd(p.worth)}`).join("   ");
 
-  const row = (m) => el("button", { class: "row", "aria-current": String(picked === m.k), onclick: () => { picked = m.k; render(); refreshPreview(); } },
+  const row = (m) => el("button", { class: "row", "aria-current": String(picked === m.k), onclick: () => pick(m) },
     Object.assign(el("span", { class: "eyes" }), { innerHTML: eyes(mood(m), 20) }),
     el("span", { class: "grow" }, el("b", {}, `$SOON-${m.ticker}`), el("div", { class: "note" }, m.open ? `${m.players} in · halves every ${halfName(m.half)}` : outcomeText[m.outcome])),
     el("span", { class: "mono" }, pts(m.price)));
@@ -291,12 +298,13 @@ function render() {
   $("tape").hidden = live.length === 0;
   $("tape").replaceChildren(...live.map((m) => {
     const first = Number(m.history[0]?.price), now = Number(m.price);
-    return el("button", { style: "border:0;border-right:1px solid var(--line);border-radius:0;padding:0 20px;font:inherit", onclick: () => { picked = m.k; render(); refreshPreview(); } }, `$SOON-${m.ticker} `, el("span", { class: now >= first ? "long" : "short" }, pts(m.price)));
+    return el("button", { style: "border:0;border-right:1px solid var(--line);border-radius:0;padding:0 20px;font:inherit", onclick: () => pick(m) }, `$SOON-${m.ticker} `, el("span", { class: now >= first ? "long" : "short" }, pts(m.price)));
   }), el("span", { class: "mute", style: "padding:12px 20px" }, `${s.leaderboard.length} ${s.leaderboard.length === 1 ? "player" : "players"} · ${live.length} live · ${record.real} ruled real · ${record.faded} nothing burgers`));
   $("markets").replaceChildren(...live.map(row));
   $("no-markets").hidden = live.length > 0;
   $("ended-box").hidden = ended.length === 0;
   $("ended").replaceChildren(...ended.map(row));
+  if (picked == null) { const want = /^#M=([A-Z0-9_-]{1,24})$/.exec(location.hash.toUpperCase()); const hit = want && s.markets.find((m) => m.ticker === want[1]); if (hit) picked = hit.k; }
   if (picked == null && live.length) picked = live[0].k;
   $("send-waiting").replaceChildren(...(s.me?.waiting ?? []).map((w) => el("div", { class: "kv" }, el("span", {}, `@${w.handle}`), el("span", { class: "mute" }, "waiting for the moderator"))));
 
@@ -319,6 +327,7 @@ function render() {
   $("m-text").textContent = m.text ?? "";
   $("m-realif").textContent = m.real_if;
   $("m-link").href = m.link;
+  $("m-share").onclick = async () => { const url = `${location.origin}/#m=${m.ticker}`; try { await navigator.clipboard.writeText(url); toast("Link copied."); } catch { toast(url); } };
   $("m-by").textContent = `by @${m.author} · spotted by ${m.spotter} · opened ${ago(s.now - m.opened_at)}`;
   $("m-evidence").hidden = !m.evidence;
   if (m.evidence) $("m-evidence").href = m.evidence;

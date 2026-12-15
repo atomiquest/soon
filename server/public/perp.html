@@ -67,7 +67,7 @@ a{color:var(--signal)}
 .tag.real{background:var(--long);color:var(--ink);border-color:var(--long)}
 .quote{background:var(--well);border:1px solid #1F2125;border-radius:12px;padding:10px 12px;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere}
 .box{border:1px solid var(--line2);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px}
-/* Three drawings of our own: a briefcase with light in it, a fortune ball, a saucer. All still under prefers-reduced-motion. */
+/* Three drawings of our own: a briefcase with light in it, a fortune ball. All still under prefers-reduced-motion. */
 #m-call{flex-direction:row;align-items:flex-start;gap:12px;position:relative;overflow:hidden;transition:border-color .6s}
 #m-call-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px;position:relative}
 #case{flex:none;width:64px;height:56px;position:relative;z-index:1}
@@ -88,10 +88,8 @@ a{color:var(--signal)}
 @keyframes ball-shake{0%,100%{transform:none}15%{transform:translateX(-5px) rotate(-9deg)}35%{transform:translateX(5px) rotate(8deg)}55%{transform:translateX(-4px) rotate(-6deg)}75%{transform:translateX(3px) rotate(4deg)}}
 @keyframes fade-in{0%{opacity:0}40%{opacity:0}100%{opacity:1}}
 .go-long{position:relative}
-.saucer{position:absolute;top:-17px;right:4px;width:36px;height:20px;pointer-events:none;animation:saucer 3.2s ease-in-out infinite}
-@keyframes saucer{0%,100%{transform:translateY(0) rotate(-4deg)}50%{transform:translateY(-4px) rotate(3deg)}}
 .out-there{margin:0;font:400 12px 'JetBrains Mono',ui-monospace,monospace;letter-spacing:.04em;color:var(--mute);text-align:center}
-@media (prefers-reduced-motion:reduce){#case .lid,#case .light,#case .pulse,#m-call,#case-flood,#ball,.fade,.saucer{animation:none!important;transition:none!important}}
+@media (prefers-reduced-motion:reduce){#case .lid,#case .light,#case .pulse,#m-call,#case-flood,#ball,.fade{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
@@ -168,7 +166,7 @@ a{color:var(--signal)}
 
     <section id="guest" aria-label="Trade" hidden>
       <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
-        <button type="button" class="go-long" id="guest-long">I WANT TO BELIEVE 👀 (long)<svg class="saucer" viewBox="0 0 36 20" aria-hidden="true"><path d="M11 10a7 7 0 0 1 14 0z" fill="#E8FF5A" stroke="#0B0C0E" stroke-width="1.5"/><ellipse cx="18" cy="12" rx="16" ry="5" fill="#EDEDEA" stroke="#0B0C0E" stroke-width="1.5"/><circle cx="9" cy="12.5" r="1.3" fill="#0B0C0E"/><circle cx="18" cy="13.5" r="1.3" fill="#0B0C0E"/><circle cx="27" cy="12.5" r="1.3" fill="#0B0C0E"/></svg></button>
+        <button type="button" class="go-long" id="guest-long">I WANT TO BELIEVE 👀 (long)</button>
         <button type="button" class="go-short" id="guest-short">NOTHING BURGER (short)</button>
       </div>
       <p class="out-there">The truth is out there. Probably.</p>
@@ -185,7 +183,7 @@ a{color:var(--signal)}
           <div class="levs" id="levs" role="group" aria-label="Leverage"></div>
         </div>
         <div class="two">
-          <button class="go-long" id="btn-long">I WANT TO BELIEVE 👀 (long)<svg class="saucer" viewBox="0 0 36 20" aria-hidden="true"><path d="M11 10a7 7 0 0 1 14 0z" fill="#E8FF5A" stroke="#0B0C0E" stroke-width="1.5"/><ellipse cx="18" cy="12" rx="16" ry="5" fill="#EDEDEA" stroke="#0B0C0E" stroke-width="1.5"/><circle cx="9" cy="12.5" r="1.3" fill="#0B0C0E"/><circle cx="18" cy="13.5" r="1.3" fill="#0B0C0E"/><circle cx="27" cy="12.5" r="1.3" fill="#0B0C0E"/></svg></button>
+          <button class="go-long" id="btn-long">I WANT TO BELIEVE 👀 (long)</button>
           <button class="go-short" id="btn-short">NOTHING BURGER (short)</button>
         </div>
         <p class="out-there">The truth is out there. Probably.</p>

@@ -60,7 +60,7 @@ export function serve(game: PerpGame, clock: () => number, adminKey?: string): S
         res.writeHead(200, {
           "content-type": "text/html; charset=utf-8",
           "cache-control": "no-store",
-          "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self' 'unsafe-inline'; img-src 'self' data:",
+          "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-src https://platform.twitter.com",
         });
         // The link-preview card needs a full address; take it from the request, letters and dots only.
         const host = /^[A-Za-z0-9.:-]{1,100}$/.test(req.headers.host ?? "") ? req.headers.host : "";

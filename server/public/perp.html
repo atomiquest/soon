@@ -151,6 +151,7 @@ a{color:var(--signal)}
         </div>
       </div>
       <div class="quote" id="m-text" hidden></div>
+      <iframe id="m-post" title="The post on X" hidden sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" loading="lazy" style="width:100%;max-width:550px;height:0;border:0;border-radius:12px;color-scheme:dark"></iframe>
       <div id="m-terms" hidden>
         <div><b>Real if:</b> <span id="m-realif"></span></div>
         <div class="bar"><a id="m-link" target="_blank" rel="noopener noreferrer" style="min-height:44px;display:inline-flex;align-items:center">Open the post on X</a><button id="m-share" type="button">Copy link</button><span class="mute" id="m-by"></span><a id="m-evidence" target="_blank" rel="noopener noreferrer" hidden>The evidence</a></div>
@@ -474,12 +475,20 @@ function render() {
   $("trade").hidden = !m || !s.me;
   $("guest").hidden = !m || !m.open || !!s.me;
   $("m-eyes").innerHTML = m ? eyes(mood(m), 30) : ""; setMood(m);
+  if (!m) { $("m-post").hidden = true; $("m-post").dataset.post = ""; }
   if (!m) { $("m-call").hidden = true; callSeen = ""; caseWas = null; $("m-title").textContent = "Pick a rumor"; $("m-text").hidden = true; $("m-tag").hidden = true; renderAdmin(); return; }
   $("m-title").textContent = `$SOON-${m.ticker}`;
   $("m-tag").hidden = m.open;
   $("m-tag").textContent = outcomeText[m.outcome] ?? "";
   $("m-tag").className = "tag" + (m.outcome === "real" ? " real" : "");
-  $("m-text").hidden = !m.text;
+  // The whole post, shown by X itself in a frame of its own (no script of theirs runs in this page).
+  const id = /\/status\/(\d{5,25})$/.exec(m.link)?.[1], frame = $("m-post");
+  if (frame.dataset.post !== id) {
+    frame.dataset.post = id ?? ""; frame.dataset.shown = ""; frame.style.height = "0"; frame.hidden = !id;
+    if (id) frame.src = `https://platform.twitter.com/embed/Tweet.html?id=${id}&theme=dark&dnt=true&hideThread=true`;
+    else frame.removeAttribute("src");
+  }
+  $("m-text").hidden = !m.text || (!!id && frame.dataset.shown === id); // the short excerpt steps aside once X shows the post
   $("m-text").textContent = m.text ?? "";
   $("m-realif").textContent = m.real_if;
   $("m-link").href = m.link;
@@ -670,6 +679,12 @@ $("ball").onclick = () => {
   setTimeout(() => { b.classList.remove("shake"); $("ball-mark").textContent = BALL[k][0]; $("ball-says").textContent = BALL[k][1]; ballBusy = false; }, still ? 0 : 700);
 };
 for (const a of document.querySelectorAll(".ask-ball")) a.onclick = (e) => { e.preventDefault(); $("oracle").scrollIntoView({ block: "center", behavior: "smooth" }); $("ball").focus({ preventScroll: true }); };
+// X's frame says how tall the post is; nothing else it sends is used.
+addEventListener("message", (e) => {
+  if (e.origin !== "https://platform.twitter.com" || e.source !== $("m-post").contentWindow) return;
+  const h = Number(e.data?.["twttr.embed"]?.params?.[0]?.height);
+  if (e.data?.["twttr.embed"]?.method === "twttr.private.resize" && h > 0 && h < 3000) { const f = $("m-post"); f.style.height = Math.ceil(h) + "px"; f.dataset.shown = f.dataset.post; $("m-text").hidden = true; }
+});
 $("send-form").addEventListener("submit", (e) => {
   e.preventDefault();
   act(async () => {

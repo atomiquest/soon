@@ -81,47 +81,55 @@ a{color:var(--paper)}
 .quote{background:var(--well);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere}
 .box{border:1px solid var(--line2);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px}
 /* Three drawings of our own: a briefcase with light in it, a fortune ball. All still under prefers-reduced-motion. */
-#m-call{flex-direction:row;align-items:flex-start;gap:12px;position:relative;overflow:hidden;transition:border-color .6s}
-#m-call-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px;position:relative}
-#case{flex:none;width:64px;height:56px;position:relative;z-index:1}
-#case .lid{transform-origin:8px 30px;transform:rotate(-7deg);transition:transform .6s ease}
-#case .light{opacity:.75;transition:opacity .6s ease}
-#case .pulse{transform-origin:34px 30px;animation:case-pulse 2.8s ease-in-out infinite}
+#m-call{transition:border-color .6s}
+#m-call-body{display:flex;flex-direction:column;gap:8px}
 #m-call[data-case=open]{border-color:#B8860B}
-#m-call[data-case=open] .lid{transform:rotate(-22deg)}
-#m-call[data-case=real] .lid{transform:rotate(-30deg)}
-#m-call[data-case=open] .light,#m-call[data-case=real] .light{opacity:1}
-#case-flood{position:absolute;inset:0;pointer-events:none;opacity:0;background:radial-gradient(circle at 44px 40px,#FFF6C8 0,#FFC83D 60%,#E89A1F 100%)}
-#m-call[data-case=real] #case-flood{animation:case-flood 2.6s ease-out forwards}
-@keyframes case-pulse{0%,100%{opacity:.65;transform:scale(.92)}50%{opacity:1;transform:scale(1.06)}}
-@keyframes case-flood{0%{opacity:0}25%{opacity:1}60%{opacity:1}100%{opacity:0}}
 #ball{flex:none;width:250px;height:250px;padding:0;border:0;border-radius:50%;background:none;min-height:0;cursor:pointer;position:relative}
 #ball img{display:block;width:100%;height:100%;mix-blend-mode:multiply}
-#ball.shake{animation:ball-shake .7s ease-in-out}
 #ball-window{position:absolute;left:27.6%;top:27.3%;width:40.8%;height:43.4%;border-radius:50%;background:#EEEBE9;display:flex;align-items:center;justify-content:center;font:800 21px 'Inter Tight',sans-serif;letter-spacing:-.02em;color:#0A0A0A;text-align:center;line-height:.95;padding:6px}
+#ball-window{overflow:hidden}
 #ball-window:empty{display:none}
+#ball-window span{display:block;max-width:100%}
+#ball-window.rise{animation:ball-cover .45s ease-out both}
+#ball-window.rise span{animation:ball-rise 1.5s cubic-bezier(.2,.7,.2,1) both}
+#ball-window.sink{animation:ball-cover .7s ease-in reverse both}
+@keyframes ball-cover{from{opacity:0}to{opacity:1}}
+@keyframes ball-rise{0%{opacity:0;transform:translateY(70%) scale(.6) rotate(-9deg);filter:blur(7px)}50%{opacity:.85;transform:translateY(-7%) scale(1.04) rotate(3deg);filter:blur(2px)}74%{opacity:1;transform:translateY(3%) rotate(-1.5deg);filter:blur(.4px)}100%{opacity:1;transform:none;filter:blur(0)}}
 #ball:focus-visible{outline:3px solid var(--signal);outline-offset:4px}
 .fade{animation:fade-in .7s ease-out}
-@keyframes ball-shake{0%,100%{transform:none}15%{transform:translateX(-9px) rotate(-12deg)}35%{transform:translateX(9px) rotate(10deg)}55%{transform:translateX(-7px) rotate(-8deg)}75%{transform:translateX(5px) rotate(5deg)}}
 @keyframes fade-in{0%{opacity:0}40%{opacity:0}100%{opacity:1}}
 .go-long{position:relative}
 .ask-ball{display:inline-block;padding:10px 4px;color:var(--paper);font-weight:600}
 .case{display:block;width:min(540px,100%);height:auto;margin:0 auto;overflow:visible}
-.case .case-lid,.case .case-clasps{transition:transform .5s cubic-bezier(.3,1.4,.5,1)}
-.case .case-light{opacity:.55;transform-origin:320px 156px;animation:case-breathe 3.2s ease-in-out infinite}
-.case .case-seam{opacity:.9}
-section.deal:hover .case-lid,section.deal:focus-within .case-lid{transform:translateY(-7px)}
-section.deal:hover .case-clasps,section.deal:focus-within .case-clasps{transform:translateY(-3px)}
+/* The briefcase opens: the clasps flip up, then the lid lifts on its back edge and light pours out. One
+   attribute, data-lid (shut, peek, ajar, open), set by the script; the rest is transitions. */
+.case{--lift:0px;--squash:1;--mouth:0;--glow:0}
+.case[data-lid=peek]{--lift:-26px;--squash:.97;--mouth:.25;--glow:.9}
+.case[data-lid=ajar]{--lift:-34px;--squash:.95;--mouth:.33;--glow:.7}
+.case[data-lid=open]{--lift:-92px;--squash:.62;--mouth:.9;--glow:1}
+section.deal:hover .case[data-lid=shut],section.deal:focus-within .case[data-lid=shut]{--lift:-7px}
+.case .case-lid{transform-origin:320px 156px;transform:translateY(var(--lift)) scaleY(var(--squash));transition:transform .45s cubic-bezier(.5,0,.6,1)}
+.case .case-mouth{transform-origin:320px 160px;transform:scaleY(var(--mouth));transition:transform .45s cubic-bezier(.5,0,.6,1)}
+.case .case-rays{transform-origin:320px 156px;opacity:var(--glow);transform:scale(calc(.4 + .6*var(--glow)));transition:opacity .5s ease,transform .6s ease}
+.case .case-rays-in{transform-origin:320px 156px;animation:case-shine 2.6s ease-in-out infinite}
+.case .clasp-tongue{transform-origin:0 147px;transition:transform .2s ease-out .4s}
+.case:not([data-lid=shut]) .clasp-tongue{transform:scaleY(-.8);transition:transform .2s ease-in}
+.case:not([data-lid=shut]) .case-lid,.case:not([data-lid=shut]) .case-mouth{transition:transform .55s cubic-bezier(.3,1.4,.5,1) .16s}
+.case[data-lid=shut] .case-rays-in{animation-play-state:paused}
+@keyframes case-shine{0%,100%{opacity:.8;transform:scale(.97)}50%{opacity:1;transform:scale(1.04)}}
+section.deal{position:relative;overflow:hidden}
+.case-flood{position:absolute;inset:0;z-index:3;pointer-events:none;opacity:0;background:radial-gradient(circle at 50% 120px,#FFFBE8 0,#FFD262 45%,#FFB020 100%)}
+section.deal.flood .case-flood{animation:case-flood 2.6s ease-out forwards}
+@keyframes case-flood{0%{opacity:0}22%{opacity:.96}55%{opacity:.96}100%{opacity:0}}
 section.deal{border-top:1px solid var(--paper);align-items:stretch;gap:14px}
 section.deal h2{font-size:clamp(24px,3.4vw,34px);text-align:center;font-weight:600}
 section.deal .go-long{background:var(--paper);color:var(--ink);border-color:var(--paper)}
 section.deal .go-short{background:transparent;color:var(--paper);border:1.5px solid var(--paper)}
 @keyframes case-breathe{0%,100%{opacity:.4;transform:scale(.94,.8)}50%{opacity:.8;transform:scale(1.03,1.15)}}
-#case{display:none}
 .hero-ball{display:block;width:100%;height:auto;mix-blend-mode:multiply}
 .big{font:800 clamp(46px,9.2vw,112px)/.9 'Inter Tight',sans-serif;letter-spacing:-.045em;margin:0}
 .out-there{margin:0;font:400 12px 'JetBrains Mono',ui-monospace,monospace;letter-spacing:.04em;color:var(--mute);text-align:center}
-@media (prefers-reduced-motion:reduce){#case .lid,#case .light,#case .pulse,#m-call,#case-flood,#ball,.fade,.case .case-light,.case .case-lid,.case .case-clasps{animation:none!important;transition:none!important}}
+@media (prefers-reduced-motion:reduce){#m-call,#ball,#ball-window,#ball-window span,.fade,.case .case-light,.case .case-lid,.case .case-mouth,.case .case-rays,.case .case-rays-in,.case .clasp-tongue,.case-flood{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
@@ -194,17 +202,25 @@ section.deal .go-short{background:transparent;color:var(--paper);border:1.5px so
     </section>
 
     <section id="guest" class="deal" aria-label="Trade" hidden>
-      <svg class="case" viewBox="0 0 640 320" role="img" aria-label="A metal briefcase, shut, with warm light leaking from under its lid">
+      <div class="case-flood"></div>
+      <svg class="case" data-lid="shut" viewBox="0 0 640 320" role="img" aria-label="A metal briefcase with warm light inside it">
         <defs>
           <linearGradient id="case-metal" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F4F2EF"/><stop offset=".45" stop-color="#CFCBC6"/><stop offset="1" stop-color="#A9A49E"/></linearGradient>
           <linearGradient id="case-metal2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#DEDAD5"/><stop offset="1" stop-color="#8F8A84"/></linearGradient>
           <radialGradient id="case-glow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#FFE9A8"/><stop offset=".35" stop-color="#FFC247" stop-opacity=".85"/><stop offset="1" stop-color="#FFB020" stop-opacity="0"/></radialGradient>
+          <linearGradient id="case-mouth" x1="0" x2="1"><stop offset="0" stop-color="#FFB020"/><stop offset=".5" stop-color="#FFFBE8"/><stop offset="1" stop-color="#FFB020"/></linearGradient>
           <filter id="case-soft" x="-20%" y="-60%" width="140%" height="220%"><feGaussianBlur stdDeviation="7"/></filter>
         </defs>
         <ellipse cx="320" cy="292" rx="270" ry="14" fill="#0A0A0A" opacity=".13" filter="url(#case-soft)"/>
+        <g class="case-rays"><g class="case-rays-in">
+          <ellipse cx="320" cy="150" rx="320" ry="150" fill="url(#case-glow)"/>
+          <g fill="#FFC247" opacity=".8" filter="url(#case-soft)"><polygon points="320,156 246,0 292,0"/><polygon points="320,156 348,0 394,0"/><polygon points="210,156 70,0 128,0"/><polygon points="430,156 512,0 570,0"/><polygon points="110,156 0,84 0,44"/><polygon points="530,156 640,44 640,84"/></g>
+        </g></g>
+        <g class="case-mouth"><rect x="50" y="56" width="540" height="104" rx="6" fill="url(#case-mouth)"/><rect x="66" y="56" width="7" height="104" fill="#0A0A0A" opacity=".55"/><rect x="567" y="56" width="7" height="104" fill="#0A0A0A" opacity=".55"/></g>
         <g class="case-base">
           <rect x="40" y="156" width="560" height="120" rx="16" fill="url(#case-metal2)" stroke="#0A0A0A" stroke-width="4"/>
           <g stroke="#0A0A0A" stroke-opacity=".16" stroke-width="2"><line x1="56" x2="584" y1="172" y2="172"/><line x1="56" x2="584" y1="183" y2="183"/><line x1="56" x2="584" y1="194" y2="194"/><line x1="56" x2="584" y1="205" y2="205"/><line x1="56" x2="584" y1="216" y2="216"/><line x1="56" x2="584" y1="227" y2="227"/><line x1="56" x2="584" y1="238" y2="238"/><line x1="56" x2="584" y1="249" y2="249"/><line x1="56" x2="584" y1="260" y2="260"/></g>
+          <rect x="121" y="159" width="28" height="11" rx="3" fill="#8F8A84" stroke="#0A0A0A" stroke-width="2.5"/><rect x="491" y="159" width="28" height="11" rx="3" fill="#8F8A84" stroke="#0A0A0A" stroke-width="2.5"/>
           <rect x="246" y="160" width="26" height="18" rx="4" fill="#B9B5B0" stroke="#0A0A0A" stroke-width="3"/><rect x="368" y="160" width="26" height="18" rx="4" fill="#B9B5B0" stroke="#0A0A0A" stroke-width="3"/>
           <path d="M259 176v30a16 16 0 0 0 16 16h90a16 16 0 0 0 16-16v-30" fill="none" stroke="#0A0A0A" stroke-width="18" stroke-linecap="round"/>
           <path d="M259 176v30a16 16 0 0 0 16 16h90a16 16 0 0 0 16-16v-30" fill="none" stroke="#DAD6D1" stroke-width="10" stroke-linecap="round"/>
@@ -215,8 +231,8 @@ section.deal .go-short{background:transparent;color:var(--paper);border:1.5px so
           <rect x="40" y="58" width="560" height="98" rx="16" fill="url(#case-metal)" stroke="#0A0A0A" stroke-width="4"/>
           <g stroke="#0A0A0A" stroke-opacity=".13" stroke-width="2"><line x1="56" x2="584" y1="74" y2="74"/><line x1="56" x2="584" y1="85" y2="85"/><line x1="56" x2="584" y1="96" y2="96"/><line x1="56" x2="584" y1="107" y2="107"/><line x1="56" x2="584" y1="118" y2="118"/><line x1="56" x2="584" y1="129" y2="129"/><line x1="56" x2="584" y1="140" y2="140"/></g>
           <rect x="56" y="66" width="528" height="10" rx="5" fill="#fff" opacity=".55"/>
+          <g class="case-clasps"><g><rect x="112" y="118" width="46" height="30" rx="5" fill="#B9B5B0" stroke="#0A0A0A" stroke-width="3"/><g class="clasp-tongue"><rect x="115" y="146" width="40" height="44" rx="6" fill="#E9E6E2" stroke="#0A0A0A" stroke-width="3"/><ellipse cx="128" cy="170" rx="5.2" ry="6.6" fill="#fff" stroke="#0A0A0A" stroke-width="1.6"/><ellipse cx="126.2" cy="170.6" rx="2" ry="2.6" fill="#0A0A0A"/><ellipse cx="142" cy="170" rx="5.2" ry="6.6" fill="#fff" stroke="#0A0A0A" stroke-width="1.6"/><ellipse cx="140.2" cy="170.6" rx="2" ry="2.6" fill="#0A0A0A"/></g></g><g><rect x="482" y="118" width="46" height="30" rx="5" fill="#B9B5B0" stroke="#0A0A0A" stroke-width="3"/><g class="clasp-tongue"><rect x="485" y="146" width="40" height="44" rx="6" fill="#E9E6E2" stroke="#0A0A0A" stroke-width="3"/><ellipse cx="498" cy="170" rx="5.2" ry="6.6" fill="#fff" stroke="#0A0A0A" stroke-width="1.6"/><ellipse cx="496.2" cy="170.6" rx="2" ry="2.6" fill="#0A0A0A"/><ellipse cx="512" cy="170" rx="5.2" ry="6.6" fill="#fff" stroke="#0A0A0A" stroke-width="1.6"/><ellipse cx="510.2" cy="170.6" rx="2" ry="2.6" fill="#0A0A0A"/></g></g></g>
         </g>
-        <g class="case-clasps"><g><rect x="112" y="118" width="46" height="30" rx="5" fill="#B9B5B0" stroke="#0A0A0A" stroke-width="3"/><rect x="115" y="146" width="40" height="44" rx="6" fill="#E9E6E2" stroke="#0A0A0A" stroke-width="3"/><ellipse cx="128" cy="170" rx="5.2" ry="6.6" fill="#fff" stroke="#0A0A0A" stroke-width="1.6"/><ellipse cx="126.2" cy="170.6" rx="2" ry="2.6" fill="#0A0A0A"/><ellipse cx="142" cy="170" rx="5.2" ry="6.6" fill="#fff" stroke="#0A0A0A" stroke-width="1.6"/><ellipse cx="140.2" cy="170.6" rx="2" ry="2.6" fill="#0A0A0A"/></g><g><rect x="482" y="118" width="46" height="30" rx="5" fill="#B9B5B0" stroke="#0A0A0A" stroke-width="3"/><rect x="485" y="146" width="40" height="44" rx="6" fill="#E9E6E2" stroke="#0A0A0A" stroke-width="3"/><ellipse cx="498" cy="170" rx="5.2" ry="6.6" fill="#fff" stroke="#0A0A0A" stroke-width="1.6"/><ellipse cx="496.2" cy="170.6" rx="2" ry="2.6" fill="#0A0A0A"/><ellipse cx="512" cy="170" rx="5.2" ry="6.6" fill="#fff" stroke="#0A0A0A" stroke-width="1.6"/><ellipse cx="510.2" cy="170.6" rx="2" ry="2.6" fill="#0A0A0A"/></g></g>
       </svg>
       <h2>Will the rumor come true?</h2>
       <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
@@ -227,17 +243,25 @@ section.deal .go-short{background:transparent;color:var(--paper);border:1.5px so
       <p class="note" style="margin:0">Enter a name at the top to trade. You start with 10,000 play money.</p>
     </section>
     <section id="trade" class="deal" aria-labelledby="h-trade" hidden>
-      <svg class="case" viewBox="0 0 640 320" role="img" aria-label="A metal briefcase, shut, with warm light leaking from under its lid">
+      <div class="case-flood"></div>
+      <svg class="case" data-lid="shut" viewBox="0 0 640 320" role="img" aria-label="A metal briefcase with warm light inside it">
         <defs>
           <linearGradient id="case2-metal" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F4F2EF"/><stop offset=".45" stop-color="#CFCBC6"/><stop offset="1" stop-color="#A9A49E"/></linearGradient>
           <linearGradient id="case2-metal2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#DEDAD5"/><stop offset="1" stop-color="#8F8A84"/></linearGradient>
           <radialGradient id="case2-glow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#FFE9A8"/><stop offset=".35" stop-color="#FFC247" stop-opacity=".85"/><stop offset="1" stop-color="#FFB020" stop-opacity="0"/></radialGradient>
+          <linearGradient id="case2-mouth" x1="0" x2="1"><stop offset="0" stop-color="#FFB020"/><stop offset=".5" stop-color="#FFFBE8"/><stop offset="1" stop-color="#FFB020"/></linearGradient>
           <filter id="case2-soft" x="-20%" y="-60%" width="140%" height="220%"><feGaussianBlur stdDeviation="7"/></filter>
         </defs>
         <ellipse cx="320" cy="292" rx="270" ry="14" fill="#0A0A0A" opacity=".13" filter="url(#case2-soft)"/>
+        <g class="case-rays"><g class="case-rays-in">
+          <ellipse cx="320" cy="150" rx="320" ry="150" fill="url(#case2-glow)"/>
+          <g fill="#FFC247" opacity=".8" filter="url(#case2-soft)"><polygon points="320,156 246,0 292,0"/><polygon points="320,156 348,0 394,0"/><polygon points="210,156 70,0 128,0"/><polygon points="430,156 512,0 570,0"/><polygon points="110,156 0,84 0,44"/><polygon points="530,156 640,44 640,84"/></g>
+        </g></g>
+        <g class="case-mouth"><rect x="50" y="56" width="540" height="104" rx="6" fill="url(#case2-mouth)"/><rect x="66" y="56" width="7" height="104" fill="#0A0A0A" opacity=".55"/><rect x="567" y="56" width="7" height="104" fill="#0A0A0A" opacity=".55"/></g>
         <g class="case-base">
           <rect x="40" y="156" width="560" height="120" rx="16" fill="url(#case2-metal2)" stroke="#0A0A0A" stroke-width="4"/>
           <g stroke="#0A0A0A" stroke-opacity=".16" stroke-width="2"><line x1="56" x2="584" y1="172" y2="172"/><line x1="56" x2="584" y1="183" y2="183"/><line x1="56" x2="584" y1="194" y2="194"/><line x1="56" x2="584" y1="205" y2="205"/><line x1="56" x2="584" y1="216" y2="216"/><line x1="56" x2="584" y1="227" y2="227"/><line x1="56" x2="584" y1="238" y2="238"/><line x1="56" x2="584" y1="249" y2="249"/><line x1="56" x2="584" y1="260" y2="260"/></g>
+          <rect x="121" y="159" width="28" height="11" rx="3" fill="#8F8A84" stroke="#0A0A0A" stroke-width="2.5"/><rect x="491" y="159" width="28" height="11" rx="3" fill="#8F8A84" stroke="#0A0A0A" stroke-width="2.5"/>
           <rect x="246" y="160" width="26" height="18" rx="4" fill="#B9B5B0" stroke="#0A0A0A" stroke-width="3"/><rect x="368" y="160" width="26" height="18" rx="4" fill="#B9B5B0" stroke="#0A0A0A" stroke-width="3"/>
           <path d="M259 176v30a16 16 0 0 0 16 16h90a16 16 0 0 0 16-16v-30" fill="none" stroke="#0A0A0A" stroke-width="18" stroke-linecap="round"/>
           <path d="M259 176v30a16 16 0 0 0 16 16h90a16 16 0 0 0 16-16v-30" fill="none" stroke="#DAD6D1" stroke-width="10" stroke-linecap="round"/>
@@ -248,8 +272,8 @@ section.deal .go-short{background:transparent;color:var(--paper);border:1.5px so
           <rect x="40" y="58" width="560" height="98" rx="16" fill="url(#case2-metal)" stroke="#0A0A0A" stroke-width="4"/>
           <g stroke="#0A0A0A" stroke-opacity=".13" stroke-width="2"><line x1="56" x2="584" y1="74" y2="74"/><line x1="56" x2="584" y1="85" y2="85"/><line x1="56" x2="584" y1="96" y2="96"/><line x1="56" x2="584" y1="107" y2="107"/><line x1="56" x2="584" y1="118" y2="118"/><line x1="56" x2="584" y1="129" y2="129"/><line x1="56" x2="584" y1="140" y2="140"/></g>
           <rect x="56" y="66" width="528" height="10" rx="5" fill="#fff" opacity=".55"/>
+          <g class="case-clasps"><g><rect x="112" y="118" width="46" height="30" rx="5" fill="#B9B5B0" stroke="#0A0A0A" stroke-width="3"/><g class="clasp-tongue"><rect x="115" y="146" width="40" height="44" rx="6" fill="#E9E6E2" stroke="#0A0A0A" stroke-width="3"/><ellipse cx="128" cy="170" rx="5.2" ry="6.6" fill="#fff" stroke="#0A0A0A" stroke-width="1.6"/><ellipse cx="126.2" cy="170.6" rx="2" ry="2.6" fill="#0A0A0A"/><ellipse cx="142" cy="170" rx="5.2" ry="6.6" fill="#fff" stroke="#0A0A0A" stroke-width="1.6"/><ellipse cx="140.2" cy="170.6" rx="2" ry="2.6" fill="#0A0A0A"/></g></g><g><rect x="482" y="118" width="46" height="30" rx="5" fill="#B9B5B0" stroke="#0A0A0A" stroke-width="3"/><g class="clasp-tongue"><rect x="485" y="146" width="40" height="44" rx="6" fill="#E9E6E2" stroke="#0A0A0A" stroke-width="3"/><ellipse cx="498" cy="170" rx="5.2" ry="6.6" fill="#fff" stroke="#0A0A0A" stroke-width="1.6"/><ellipse cx="496.2" cy="170.6" rx="2" ry="2.6" fill="#0A0A0A"/><ellipse cx="512" cy="170" rx="5.2" ry="6.6" fill="#fff" stroke="#0A0A0A" stroke-width="1.6"/><ellipse cx="510.2" cy="170.6" rx="2" ry="2.6" fill="#0A0A0A"/></g></g></g>
         </g>
-        <g class="case-clasps"><g><rect x="112" y="118" width="46" height="30" rx="5" fill="#B9B5B0" stroke="#0A0A0A" stroke-width="3"/><rect x="115" y="146" width="40" height="44" rx="6" fill="#E9E6E2" stroke="#0A0A0A" stroke-width="3"/><ellipse cx="128" cy="170" rx="5.2" ry="6.6" fill="#fff" stroke="#0A0A0A" stroke-width="1.6"/><ellipse cx="126.2" cy="170.6" rx="2" ry="2.6" fill="#0A0A0A"/><ellipse cx="142" cy="170" rx="5.2" ry="6.6" fill="#fff" stroke="#0A0A0A" stroke-width="1.6"/><ellipse cx="140.2" cy="170.6" rx="2" ry="2.6" fill="#0A0A0A"/></g><g><rect x="482" y="118" width="46" height="30" rx="5" fill="#B9B5B0" stroke="#0A0A0A" stroke-width="3"/><rect x="485" y="146" width="40" height="44" rx="6" fill="#E9E6E2" stroke="#0A0A0A" stroke-width="3"/><ellipse cx="498" cy="170" rx="5.2" ry="6.6" fill="#fff" stroke="#0A0A0A" stroke-width="1.6"/><ellipse cx="496.2" cy="170.6" rx="2" ry="2.6" fill="#0A0A0A"/><ellipse cx="512" cy="170" rx="5.2" ry="6.6" fill="#fff" stroke="#0A0A0A" stroke-width="1.6"/><ellipse cx="510.2" cy="170.6" rx="2" ry="2.6" fill="#0A0A0A"/></g></g>
       </svg>
       <h2 id="h-trade">Will the rumor come true?</h2>
       <div id="seat" class="box" hidden></div>
@@ -282,14 +306,6 @@ section.deal .go-short{background:transparent;color:var(--paper);border:1.5px so
     </section>
     <section id="m-more" aria-label="The briefcase, numbers and chart" hidden>
       <div class="box" id="m-call" data-case="idle" hidden>
-        <div id="case-flood"></div>
-        <svg id="case" viewBox="0 0 64 56" aria-hidden="true">
-          <defs><radialGradient id="case-g"><stop offset="0" stop-color="#FFF6C8"/><stop offset=".4" stop-color="#FFC83D" stop-opacity=".85"/><stop offset="1" stop-color="#FFC83D" stop-opacity="0"/></radialGradient></defs>
-          <g class="light"><ellipse class="pulse" cx="34" cy="30" rx="30" ry="26" fill="url(#case-g)"/></g>
-          <g class="lid"><path d="M26 22v-4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v4" fill="none" stroke="#B07A45" stroke-width="2.5"/><rect x="8" y="22" width="48" height="8" rx="2" fill="#4A3220" stroke="#B07A45" stroke-width="1.5"/></g>
-          <rect x="8" y="30" width="48" height="20" rx="3" fill="#4A3220" stroke="#B07A45" stroke-width="1.5"/>
-          <rect x="17" y="30" width="5" height="5" rx="1" fill="#E0B050"/><rect x="42" y="30" width="5" height="5" rx="1" fill="#E0B050"/>
-        </svg>
         <div id="m-call-body"></div>
       </div>
       <div class="stats" id="m-stats" hidden>
@@ -624,6 +640,7 @@ function refreshPreview() {
 async function go(side) {
   const m = state.markets[picked], amount = Number($("amount").value.replace(/[,\s]/g, ""));
   if (!(amount > 0)) return toast("How much do you want to put in?");
+  casePeek();
   await act(async () => {
     const { size } = await sizeFor(m, amount, side);
     await api("POST", "/api/fund", { market: m.k, amount: Math.round(amount * 1e6) });
@@ -639,18 +656,35 @@ async function go(side) {
 }
 
 // ---- calling a post real, and disputing a call: bonds are the engine's, this only shows them ----
-// The briefcase: lid ajar and a little light (idle), wider and brighter while a call is open. If the market
-// shown is ruled real while you watch, the box stays for a moment and the light fills it; then it goes, as before.
-let callSeen = "", caseWas = null, caseLit = null, caseUntil = 0;
+// The briefcase in the trade box. Shut while nothing is happening; a quick peek as a trade goes in; ajar while a
+// call is open; fully open on a market ruled real. If the market shown is ruled real while you watch, light also
+// floods the trade box for a moment (a visitor's box stays up for that moment). Nothing here is set unless it changed.
+let callSeen = "", caseWas = null, caseLit = null, caseUntil = 0, caseLook = "idle", casePeeking = false;
+const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+function caseShow() {
+  const lid = caseLook === "real" ? "open" : caseLook === "open" ? "ajar" : casePeeking ? "peek" : "shut";
+  for (const c of document.querySelectorAll("svg.case")) if (c.dataset.lid !== lid) c.dataset.lid = lid;
+}
+function casePeek() {
+  if (calm() || casePeeking) return;
+  casePeeking = true; caseShow();
+  setTimeout(() => { casePeeking = false; caseShow(); }, 950);
+}
 function renderCall(m) {
   const wrap = $("m-call"), box = $("m-call-body"), c = m.call, me = !!state.me;
   const left = c?.expires_at == null ? null : c.expires_at - state.now;
   const sig = JSON.stringify([m.k, m.open, me, c && [c.by, c.disputed_by, c.mine, left > 0]]);
-  if (caseWas === m.k && m.outcome === "real" && !matchMedia("(prefers-reduced-motion: reduce)").matches) { caseLit = m.k; caseUntil = Date.now() + 2600; setTimeout(render, 2650); }
+  if (caseWas === m.k && m.outcome === "real" && !calm()) {
+    caseLit = m.k; caseUntil = Date.now() + 2600;
+    for (const d of document.querySelectorAll("section.deal")) d.classList.add("flood");
+    setTimeout(() => { for (const d of document.querySelectorAll("section.deal")) d.classList.remove("flood"); render(); }, 2650);
+  }
   caseWas = m.open ? m.k : null;
-  const lit = caseLit === m.k && Date.now() < caseUntil, look = lit ? "real" : c ? "open" : "idle";
-  wrap.hidden = !m.open && !lit;
+  const lit = caseLit === m.k && Date.now() < caseUntil, look = m.outcome === "real" ? "real" : c && m.open ? "open" : "idle";
+  if (lit && !me) $("guest").hidden = false;
+  wrap.hidden = !m.open;
   if (wrap.dataset.case !== look) wrap.dataset.case = look;
+  caseLook = look; caseShow();
   if (c && !c.disputed_by) { const t = box.querySelector("[data-left]"); if (t && left > 0) t.textContent = span(left); }
   if (sig === callSeen) return;
   callSeen = sig;
@@ -743,15 +777,47 @@ $("signup").addEventListener("submit", (e) => {
 for (const id of ["guest-long", "guest-short"]) $(id).onclick = () => { $("name").scrollIntoView({ block: "center", behavior: "smooth" }); $("name").focus({ preventScroll: true }); toast("Enter a name first. It takes two seconds."); };
 // The ball: asked, it shakes and answers in the short, flat voice of a fortune ball. It never repeats itself twice in a row.
 const BALL = [["SOON", "SOON."], ["VERY SOON", "VERY SOON."], ["2 MORE WEEKS", "TWO MORE WEEKS."], ["BIG", "BIG THINGS COMING."], ["CAN'T SAY", "CAN'T SAY MORE."], ["👀", "👀"], ["WATCH", "WATCH THIS SPACE."], ["TRUST ME", "SOURCE: TRUST ME."], ["HUGE", "HUGE IF TRUE."], ["HAZY", "REPLY HAZY. POST DELETED."], ["BRIEFED", "WE WERE BRIEFED. IT'S A BIG DEAL."], ["COOKING", "THEY ARE COOKING."], ["NOTHING", "NOTHING BURGER."], ["IYKYK", "IF YOU KNOW, YOU KNOW."], ["NFA", "NOT FINANCIAL ADVICE. LONG."], ["NFA", "NOT FINANCIAL ADVICE. SHORT."], ["LATER", "ASK AGAIN AFTER THE ANNOUNCEMENT."], ["VAGUE", "OUTLOOK VAGUE."], ["IMMINENT", "IMMINENT. FOR SIX MONTHS NOW."], ["NO", "MY SOURCES SAY NO. THEY'RE VAGUE TOO."]];
-let ballLast = -1, ballBusy = false;
+// Asked, it is shaken the way a hand shakes it (up and down, uneven, a different shake each time), with the eyes
+// still showing. Then the window clouds over and the answer floats up into it, blurred at first. After a few
+// seconds of rest the answer sinks away and the eyes are back. The text is sized to fit the round window.
+let ballLast = -1, ballBusy = false, ballRest = 0;
+function ballFit(win, word) {
+  const W = win.clientWidth - 12, H = win.clientHeight - 12;
+  for (let size = 26; size >= 8; size--) {
+    win.style.fontSize = size + "px";
+    for (const part of [0.6, 0.75, 0.9, 1]) { // narrower first: several words stack into lines
+      word.style.maxWidth = Math.floor(W * part) + "px";
+      const w = word.offsetWidth, h = word.offsetHeight;
+      if (word.scrollWidth <= w + 1 && (w / W) ** 2 + (h / H) ** 2 <= 1) return;
+    }
+  }
+}
 $("ball").onclick = () => {
   if (ballBusy) return;
   let k; do { k = Math.floor(Math.random() * BALL.length); } while (k === ballLast);
-  ballLast = k; ballBusy = true;
-  const still = matchMedia("(prefers-reduced-motion: reduce)").matches, b = $("ball");
-  $("ball-window").textContent = "…"; $("ball-says").textContent = "…";
-  b.classList.remove("shake"); void b.getBoundingClientRect(); if (!still) b.classList.add("shake");
-  setTimeout(() => { b.classList.remove("shake"); $("ball-window").textContent = BALL[k][0]; $("ball-says").textContent = BALL[k][1]; ballBusy = false; }, still ? 0 : 700);
+  ballLast = k; ballBusy = true; clearTimeout(ballRest);
+  const still = calm(), b = $("ball"), win = $("ball-window");
+  win.className = ""; win.replaceChildren(); $("ball-says").textContent = "…";
+  const show = () => {
+    const word = el("span", {}, BALL[k][0]);
+    win.replaceChildren(word); ballFit(win, word);
+    if (!still) win.className = "rise";
+    $("ball-says").textContent = BALL[k][1]; ballBusy = false;
+    ballRest = setTimeout(() => {
+      if (still) return win.replaceChildren();
+      win.className = "sink";
+      ballRest = setTimeout(() => { win.className = ""; win.replaceChildren(); }, 700);
+    }, 6000);
+  };
+  if (still) return show();
+  const frames = [{ transform: "none" }], n = 13, r = () => 0.65 + Math.random() * 0.6;
+  for (let i = 1; i < n; i++) {
+    const t = i / n, amp = t < 0.65 ? 1 : (1 - t) / 0.35, dir = i % 2 ? -1 : 1;
+    frames.push({ offset: t, easing: "ease-in-out", transform: `translate(${((Math.random() - 0.5) * 12 * amp).toFixed(1)}px, ${(dir * 20 * amp * r()).toFixed(1)}px) rotate(${(dir * 6 * amp * r()).toFixed(1)}deg)` });
+  }
+  frames.push({ transform: "none" });
+  b.animate(frames, { duration: 900 });
+  setTimeout(show, 900);
 };
 for (const a of document.querySelectorAll(".ask-ball")) a.onclick = (e) => { e.preventDefault(); $("oracle").scrollIntoView({ block: "center", behavior: "smooth" }); $("ball").focus({ preventScroll: true }); };
 // X's frame says how tall the post is; nothing else it sends is used.

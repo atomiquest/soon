@@ -1,0 +1,138 @@
+# S👀N as a perp: the SOON index
+
+Status: design, 15 Dec 2026. Nothing here is built yet. It replaces the heat game described in
+`lite-v1.md` and `heat-index.md`.
+
+## Why the heat game is being dropped
+
+Heat was built from a post's replies, reposts and quotes. Two things killed it:
+
+- **It is predictable.** Engagement piles up while a post is young, so "add it early and go long" won almost
+  every time. Changing heat to a pace (pull request 52) moved the easy money to the short side instead of
+  removing it. There is no real disagreement to trade when everyone can guess the curve.
+- **It needs a feed.** Reading the numbers needs X's paid API. Without it someone has to type them, and
+  whoever types them decides the price.
+
+What people actually argue about under a vague post is not its reply count. It is whether anything is behind
+it. That question has no feed at all, and it does not need one.
+
+## What other venues do when there is no outside price
+
+- **Hyperliquid's hyperps** are perps on tokens that do not exist yet. They use no outside price: the
+  reference is a moving average of the contract's own price, funding pulls toward that average, leverage is
+  capped at 3x and margin is isolated. After a squeeze on one such market they capped how far the mark may
+  run from its average. Source: [Hyperliquid's announcement](https://hyperliquid.medium.com/introducing-hyperps-layerzero-pre-launch-perps-b0421414fb66),
+  [report on the later safeguards](https://www.coinglass.com/news/543426).
+- **Everlasting options** (Paradigm, 2021) are options with no expiry. The holder pays a funding fee equal to
+  the price minus what the option would pay if it were settled now. An option that would pay nothing today
+  bleeds; that bleed is the price of waiting. Source: [the paper](https://www.paradigm.xyz/2021/05/everlasting-options).
+- **Attention perps** (Noise) are perps on a mindshare index from a data provider. They work because someone
+  sells that index. We have no such index; this is the road heat was on. Source: [The Block](https://www.theblock.co/post/389210/polymarket-to-let-users-wager-on-brand-popularity-and-public-opinion-in-kaito-ai-tie-up).
+- **Event contracts** on the large venues stay fully collateralized, with no leverage, because a yes/no price
+  can jump straight to its end value and a leveraged loser cannot pay. Source: [a survey of leverage on
+  prediction markets](https://dimes.fi/blog/prediction-market-leverage-landscape).
+
+S👀N takes one piece from each: no outside price (hyperps), no expiry and a bleed in place of a deadline
+(everlasting options), and full collateral on the side that can be hit by a jump (event contracts).
+
+## The game
+
+Each market is one vague post and one number, the **SOON index**, from 0 to 100: the crowd's odds that what
+the post hints at turns out real, soon.
+
+- **Long ("soon")** gains when the index goes up. **Short ("nothing burger")** gains when it goes down.
+- **The index bleeds.** Left alone it halves every half-life (one day for most posts; the moderator can pick
+  three or seven days for hints about something further off). Only buying holds it up. This is the funding
+  of the perp: longs pay it through the price, shorts and the house receive it. "Soon" has to actually be
+  soon.
+- **There is no deadline and no expiry.** A market lives until its index has faded below 0.5, then closes at
+  that price. Nobody has to declare a nothing burger; it starves.
+- **"It's real."** When the hinted thing happens, the moderator rules it real, with a link as evidence. The
+  index jumps to 100 and everything settles there. When listing a post the moderator writes one line saying
+  what will count as real. A post for which that line cannot be written is not listed.
+- **Buying moves the price.** Price = bleed × (opening level + 0.008 × net units the players are long). The
+  first buyers of a rumor that catches on can sell to the later ones.
+- **Leverage is for longs, up to 3x.** A leveraged long is liquidated when the index has fallen by its
+  margin. Bleed alone does that to a 3x long in 14 hours and to a 2x long in 24.
+- **Shorts post the whole jump.** A short at 15 receives 15 and locks up 85. It can never be liquidated and
+  never owes more than it locked. If the post starves it keeps the 15; if the post is real it loses the 85.
+- **Opening level.** A market opens at the share of past markets that turned out real, starting from 15.
+- **Mark price.** Liquidations use a mark that follows the price but can only move so many points a minute,
+  so one large trade cannot liquidate anyone by itself.
+
+What stays: play money, 10,000 a season, one-week seasons, the leaderboard, the spotter bonus, the
+moderator's queue, x.com links only, the off-limits topics. What goes: heat, counters, typing numbers, the
+12-hour clock, the X API.
+
+## Is there free money in it? (`node server/scripts/soon-perp-sim.mjs`)
+
+A made-up world: 15% of posts turn out real, 1.5 days after posting on average; half-life one day; one unit
+against the house; 200,000 markets per row.
+
+| Opens at | Lazy long, 1x | Lazy long, 3x | Lazy short |
+|---|---|---|---|
+| 4 | +232% | +231% | −9.8% |
+| 7.5 | +90% | +72% | −7.4% |
+| **15** | **−1.4%** | **−18%** | **+0.1%** |
+| 30 | −49% | −64% | +21% |
+
+(Return on what was put in, averaged over all markets.)
+
+- **Opened at the true hit rate, doing the same thing every time earns nothing** on either side. What is left
+  is telling real hints from empty ones, and reading the crowd.
+- **Opened wrong, one side has an edge.** That is why the opening level follows the record of past markets.
+  In the first seasons there is little record, so expect it to be off.
+- **Trading alone cannot take money from the house.** 200,000 random sequences of buys and sells by a group
+  that is never net short and ends flat, with no ruling: the best result was exactly 0, by not trading. The
+  same for one account trading beside a crowd that is already in. A group that is net short does collect the
+  bleed from the house; that is the premium for carrying the jump, and it has posted the jump in full.
+- **A hype wave pays the early and charges the late.** Twelve buyers over six hours take the index from 7.5
+  to 16; it is back to 6.6 a day later. The first buyer turned 962 into 1,316; the last turned 1,310 into
+  1,020.
+
+What the simulation does not show: real players, a real hit rate, or how good a moderator's rulings are.
+
+## Weak points, stated plainly
+
+- **The ruling is a person's judgment.** In the curated game it is the moderator's. The bond-and-dispute plan
+  (issue 49) fits here better than it fit heat: anyone claims "it's real" with a bond and a link, anyone
+  disputes, the moderator settles only the disputes.
+- **The moderator knows the ruling first.** A moderator who also plays can front-run their own ruling. For a
+  play-money game among friends the fix is that the house account does not trade and rulings are logged with
+  their evidence.
+- **Shorts earn little.** 17% on what they lock up when right, everything when wrong. The excitement is on
+  the long side; shorts are for fading a pump.
+- **A slow hint needs a slow market.** A post about "January" listed with a one-day half-life is gone in a
+  week. The half-life has to be chosen to fit, and a faded rumor can be listed again when a new post revives
+  it.
+- **It is play money against a house that mints.** The house takes the other side of the players' net
+  position. None of this says the design would hold with real funds.
+
+## Where Percolator and Lean come in
+
+Percolator is a risk engine for perps in which users trade against LP accounts through a pluggable matcher,
+positions are settled against a mark, liquidations close at the mark, and no sequence of operations lets
+anyone take out more than is on the balance sheet. The Lean port of that core is `Soon/Engine.lean`, and
+`Soon/Game.lean` already carries the conservation proofs. They do not care where the price comes from, so
+they stay.
+
+New, in `Soon/Rumor.lean`, replacing `Soon/Lite.lean`:
+
+- `bleed`: halving with straight lines in between, in whole millionths. Theorem: it never increases.
+- `price` and `cost`: the curve and the exact cost of moving along it, rounded in the house's favor.
+  Theorems: the price stays within 0 and 100; the cost of a trade does not depend on how it is split.
+- **No extraction**: for any sequence of trades by a group that is never net short and ends flat, with no
+  ruling, what the group gets back is at most what it paid. This is the simulation's result as a theorem.
+- **Shorts are always covered**: a short's locked margin is at least its loss at any price up to 100, so a
+  ruling can never leave a short owing.
+- `mark`: follows the price, moving at most a fixed step per minute. Theorem: that bound.
+- Settlement: `real` settles every position at 100, `faded` at the last price; both keep the game's
+  conservation invariant (wallets + vaults + burned = minted).
+
+Then, in order: the engine binary and its session test; the server (markets without counters, the ruling, the
+opening level from the record); the web app (index chart with the bleed drawn in, "soon" and "nothing
+burger" buttons, a liquidation clock on leveraged longs); the on-chain program, which already stores a number
+and a status with `confirmed` and `denied`, repointed from heat to the index.
+
+Pull request 52 (heat as a pace) is not merged: this design makes it unnecessary. The limb arithmetic work
+(issue 32) is unaffected.

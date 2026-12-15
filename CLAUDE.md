@@ -16,7 +16,8 @@ Status: v0 research code. Not audited. Never describe it as safe for real funds.
 - `Soon/Limbs.lean`: 128-bit arithmetic on two `UInt64` words (pure `@[inline]` functions lean-svm compiles),
   each operation proven against the number it stands for. `LimbsProgram.lean` is a test program that runs them;
   `scripts/limbs-test.sh` compares it with Rust's `u128` in LiteSVM. It is never deployed.
-- `Soon/Rumor.lean`, `Soon/RumorProofs.lean`, `Soon/RumorGame.lean`, `SoonPerp.lean`: **the game the site runs**, the
+- `Soon/Rumor.lean`, `Soon/RumorProofs.lean`, `Soon/RumorGame.lean`, `Soon/RumorGameProofs.lean`, `Soon/Court.lean`
+  (claims, bonds and disputes on rulings), `SoonPerp.lean`: **the game the site runs**, the
   SOON index perp (`docs/soon-perp.md`): rules of one market, their proofs, the whole game with `Conserved`
   for every operation, and the `soon-perp` binary (`docs/perp-protocol.md`, `scripts/perp-test.sh`). Its server
   is `server/src/perpgame.ts`, `perphttp.ts`, `main.ts` and `server/public/perp.html`.

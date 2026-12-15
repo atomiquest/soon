@@ -104,12 +104,16 @@ a{color:var(--paper)}
 .ask-ball{display:inline-block;padding:10px 4px;color:var(--paper);font-weight:600}
 /* The briefcase: three photos of the same case (shut, ajar, open) on one spot; one attribute, data-lid
    (shut, peek, ajar, open), set by the script, says which shows. They share a bottom edge, so it opens upward. */
-.case{position:relative;width:min(680px,100%);margin:0 auto;aspect-ratio:1336/360;transition:aspect-ratio .5s ease}
-.case[data-lid=open]{aspect-ratio:1336/835}
-.case img{position:absolute;left:0;bottom:0;width:100%;height:auto;display:block;opacity:0;transition:opacity .35s ease;mix-blend-mode:multiply}
+.case{position:relative;z-index:2;display:block;width:min(560px,100%);margin:0 auto;padding:0;border:0;border-radius:0;background:none;min-height:0;aspect-ratio:1336/360;cursor:pointer}
+.case img{position:absolute;left:0;bottom:0;width:100%;height:auto;display:block;opacity:0;transition:opacity .28s ease}
 .case[data-lid=shut] .c-shut,.case[data-lid=peek] .c-ajar,.case[data-lid=ajar] .c-ajar,.case[data-lid=open] .c-open{opacity:1}
 .case[data-lid=shut] .c-shut{animation:case-breathe 3.4s ease-in-out infinite}
-@keyframes case-breathe{0%,100%{filter:brightness(1)}50%{filter:brightness(1.05) saturate(1.15)}}
+.case .c-open{transform-origin:50% 100%;transform:scaleY(.86);transition:opacity .28s ease,transform .5s cubic-bezier(.3,1.5,.5,1)}
+.case[data-lid=open] .c-open{transform:none}
+@keyframes case-breathe{0%,100%{filter:brightness(1)}50%{filter:brightness(1.06) saturate(1.2)}}
+.case:focus-visible{outline:3px solid var(--signal);outline-offset:6px}
+section.deal h2{padding:48px 0 40px}
+.case-hint{margin:0;text-align:center;font:400 12px 'JetBrains Mono',ui-monospace,monospace;letter-spacing:.04em;color:var(--mute)}
 section.deal{position:relative;overflow:hidden}
 .case-flood{position:absolute;inset:0;z-index:3;pointer-events:none;opacity:0;background:radial-gradient(circle at 50% 120px,#FFFBE8 0,#FFD262 45%,#FFB020 100%)}
 section.deal.flood .case-flood{animation:case-flood 2.6s ease-out forwards}
@@ -121,7 +125,6 @@ section.deal::before{content:"TRADE";align-self:center;font:500 12px 'JetBrains 
 section.deal h2{font-size:clamp(24px,3.4vw,34px);text-align:center;font-weight:600}
 section.deal .go-long{background:var(--paper);color:var(--ink);border-color:var(--paper)}
 section.deal .go-short{background:transparent;color:var(--paper);border:1.5px solid var(--paper)}
-@keyframes case-breathe{0%,100%{opacity:.4;transform:scale(.94,.8)}50%{opacity:.8;transform:scale(1.03,1.15)}}
 .hero-ball{display:block;width:100%;height:auto;mix-blend-mode:multiply}
 .big{font:800 clamp(46px,9.2vw,112px)/.9 'Inter Tight',sans-serif;letter-spacing:-.045em;margin:0}
 .out-there{margin:0;font:400 12px 'JetBrains Mono',ui-monospace,monospace;letter-spacing:.04em;color:var(--mute);text-align:center}
@@ -136,7 +139,7 @@ section.deal .go-short{background:transparent;color:var(--paper);border:1.5px so
     <span id="season" style="font-weight:500;font-size:15px"></span>
   </div>
   <div class="bar">
-    <nav aria-label="Sections"><a href="#h-live">Markets</a><a href="#h-board">Players</a><a href="#h-how">How it works</a></nav>
+    <nav aria-label="Sections"><a href="#h-live">Markets</a><a href="#h-board">Players</a><a href="#h-how">How it works</a><a href="#oracle" class="nav-ball">8-Ball</a></nav>
     <span id="who" style="font-weight:600"></span>
     <span class="pill" id="wallet" title="Play money. It resets every season." hidden></span>
     <button id="my-link" type="button" hidden title="A secret link that signs you in as this player on another browser or device">Copy my sign-in link</button>
@@ -204,12 +207,13 @@ section.deal .go-short{background:transparent;color:var(--paper);border:1.5px so
 
     <section id="guest" class="deal" aria-label="Trade" hidden>
       <div class="case-flood"></div>
-      <div class="case" data-lid="shut" role="img" aria-label="A metal briefcase with warm gold light inside it">
+      <h2>What's in the briefcase?</h2>
+      <button type="button" class="case" data-lid="shut" aria-label="The briefcase. Open it for a look.">
         <img class="c-shut" src="/case-closed.webp" width="1336" height="360" alt="">
         <img class="c-ajar" src="/case-ajar.webp" width="1336" height="360" alt="">
         <img class="c-open" src="/case-open.webp" width="1336" height="835" alt="">
-      </div>
-      <h2>Will the rumor come true?</h2>
+      </button>
+      <p class="case-hint">Tap it. Will the rumor come true?</p>
       <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
         <button type="button" class="go-long" id="guest-long">I want to believe ↗<small>long</small></button>
         <button type="button" class="go-short" id="guest-short">Nothing burger ↘<small>short</small></button>
@@ -219,12 +223,13 @@ section.deal .go-short{background:transparent;color:var(--paper);border:1.5px so
     </section>
     <section id="trade" class="deal" aria-labelledby="h-trade" hidden>
       <div class="case-flood"></div>
-      <div class="case" data-lid="shut" role="img" aria-label="A metal briefcase with warm gold light inside it">
+      <h2 id="h-trade">What's in the briefcase?</h2>
+      <button type="button" class="case" data-lid="shut" aria-label="The briefcase. Open it for a look.">
         <img class="c-shut" src="/case-closed.webp" width="1336" height="360" alt="">
         <img class="c-ajar" src="/case-ajar.webp" width="1336" height="360" alt="">
         <img class="c-open" src="/case-open.webp" width="1336" height="835" alt="">
-      </div>
-      <h2 id="h-trade">Will the rumor come true?</h2>
+      </button>
+      <p class="case-hint">Tap it. Will the rumor come true?</p>
       <div id="seat" class="box" hidden></div>
       <div id="ticket" style="display:flex;flex-direction:column;gap:10px">
         <label for="amount" class="mute">Put in (play USDC)</label>
@@ -282,18 +287,17 @@ section.deal .go-short{background:transparent;color:var(--paper);border:1.5px so
     <section aria-labelledby="h-how">
       <h2 id="h-how">How it works</h2>
       <ul style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:8px">
-        <li>Each market is one vague post. Its <b>SOON index</b>, 0 to 100, is the crowd's odds that what it hints at turns out real.</li>
-        <li><b>Long</b> ("I want to believe") if you think it is real and soon. <b>Short</b> if you think it is a nothing burger.</li>
-        <li><b>The index bleeds.</b> Left alone it halves every half-life. Only buying holds it up. A rumor nobody believes starves and closes near zero.</li>
-        <li><b>If it turns out real</b>, the index jumps to 100 and everything settles there.</li>
-        <li><b>Anyone can open the briefcase.</b> Post a link to the proof and a 500 bond. If nobody disputes it within 6 hours, it settles at 100 and you get the bond back plus 250. Anyone can dispute with their own 500; then the moderator decides and the one who was right takes both bonds.</li>
-        <li><b>Buying moves the price</b>, so the first in can sell to the later ones.</li>
-        <li><b>Longs can use up to 3x.</b> A leveraged long is liquidated if the index falls past its margin. The bleed alone does that to a 3x long in about half a half-life.</li>
-        <li><b>Shorts lock up the whole jump</b> to 100, so they are never liquidated and never owe more.</li>
-        <li>Each trade costs 0.5%. A market opens at the share of past rumors here that turned out real.</li>
-        <li>A season lasts a week. Everyone starts with 10,000. Highest worth wins, then everyone resets.</li>
-        <li>It is play money. There is nothing to deposit, buy or cash out.</li>
+        <li><b>One market is one vague post.</b> Its price, 0 to 100, is the crowd's odds that it comes true.</li>
+        <li><b>I want to believe</b> (long) if you think it's real. <b>Nothing burger</b> (short) if you don't.</li>
+        <li><b>The price bleeds.</b> Left alone it halves every few days. Only buyers hold it up.</li>
+        <li><b>Proven real?</b> The price jumps to 100. <b>Nobody proves it?</b> It fades to nothing.</li>
+        <li><b>You can close any time.</b> Buy early, sell to the believers who come later.</li>
+        <li><b>Anyone can open the briefcase.</b> Post the proof and a 500 bond. If nobody disputes it within 6 hours, it's real and you earn 250. If you're wrong, the bond is gone.</li>
+        <li><b>Longs can go up to 3x</b> and are liquidated if the price falls too far. Shorts never are.</li>
+        <li>10,000 play money to start, a new season every week, 0.5% per trade. Nothing to deposit, buy or cash out.</li>
       </ul>
+      <h3 style="margin:8px 0 0;font:700 16px 'Inter Tight',sans-serif">Under the hood</h3>
+      <p style="margin:0">The prices, margins and payouts come from an engine written in <b>Lean 4</b>, with proofs checked by the computer: for example, no trade can create or destroy money. Its risk core is a port of <b>Percolator</b>, the Solana perp engine. The website around it is ordinary code and is not proven.</p>
     </section>
   </div>
 
@@ -614,14 +618,31 @@ async function go(side) {
 // floods the trade box for a moment (a visitor's box stays up for that moment). Nothing here is set unless it changed.
 let callSeen = "", caseWas = null, caseLit = null, caseUntil = 0, caseLook = "idle", casePeeking = false;
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+let caseLooking = false, caseLookT = 0;
 function caseShow() {
-  const lid = caseLook === "real" ? "open" : caseLook === "open" ? "ajar" : casePeeking ? "peek" : "shut";
+  const lid = caseLook === "real" || caseLooking ? "open" : caseLook === "open" ? "ajar" : casePeeking ? "peek" : "shut";
   for (const c of document.querySelectorAll(".case[data-lid]")) if (c.dataset.lid !== lid) c.dataset.lid = lid;
 }
 function casePeek() {
   if (calm() || casePeeking) return;
   casePeeking = true; caseShow();
   setTimeout(() => { casePeeking = false; caseShow(); }, 950);
+}
+// A look inside: the lid swings up and gold light pours out for a moment, then it shuts. You never see more than light.
+function caseLookIn(ms = 2400) {
+  clearTimeout(caseLookT);
+  if (!caseLooking) { casePeeking = true; caseShow(); }
+  setTimeout(() => { caseLooking = true; casePeeking = false; caseShow(); }, calm() || caseLooking ? 0 : 260);
+  caseLookT = setTimeout(() => { caseLooking = false; caseShow(); }, ms);
+}
+for (const c of document.querySelectorAll("button.case")) {
+  c.addEventListener("click", () => caseLookIn());
+  c.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") caseLookIn(1600); });
+}
+if ("IntersectionObserver" in window) {
+  let shown = false;
+  const io = new IntersectionObserver((es) => { if (!shown && es.some((e) => e.isIntersecting && e.intersectionRatio > 0.9)) { shown = true; io.disconnect(); setTimeout(() => caseLookIn(2000), 500); } }, { threshold: [0.9] });
+  for (const c of document.querySelectorAll("button.case")) io.observe(c);
 }
 function renderCall(m) {
   const wrap = $("m-call"), box = $("m-call-body"), c = m.call, me = !!state.me;
@@ -643,10 +664,10 @@ function renderCall(m) {
   callSeen = sig;
   if (!m.open) return box.replaceChildren();
   const bond = usd(state.bond), proof = (href, label) => el("a", { href, target: "_blank", rel: "noopener noreferrer" }, label);
-  if (!c && !me) return box.replaceChildren(el("b", {}, "What's in the briefcase?"), el("div", { class: "note" }, "Nobody knows until someone opens it. Enter a name at the top, and if it turned out real, open it with the proof."));
+  if (!c && !me) return box.replaceChildren(el("b", {}, "Did it come true? Open the briefcase."), el("div", { class: "note" }, "Nobody knows until someone opens it. Enter a name at the top, and if it turned out real, open it with the proof."));
   if (!c) {
     const ev = el("input", { placeholder: "https://... link to the proof", "aria-label": "Link to the proof that it is real", inputmode: "url", autocomplete: "off", style: "flex:1 1 220px" });
-    return box.replaceChildren(el("b", {}, "What's in the briefcase?"), el("div", { class: "note" }, "Nobody knows until someone opens it. If it turned out real, post the proof."),
+    return box.replaceChildren(el("b", {}, "Did it come true? Open the briefcase."), el("div", { class: "note" }, "Nobody knows until someone opens it. If it turned out real, post the proof."),
       el("div", { class: "bar" }, ev, el("button", { onclick: () => act(async () => { await api("POST", "/api/call", { market: m.k, evidence: ev.value }); toast(`Called. ${bond} bond posted.`); }) }, `Open the briefcase: call it real (${bond} bond)`)),
       el("p", { class: "note" }, `If nobody disputes within 6 hours, it settles at 100 and you get the bond back plus ${usd(state.finder)}. If the moderator finds you wrong, the bond is gone.`));
   }
@@ -772,7 +793,7 @@ $("ball").onclick = () => {
   b.animate(frames, { duration: 900 });
   setTimeout(show, 900);
 };
-for (const a of document.querySelectorAll(".ask-ball")) a.onclick = (e) => { e.preventDefault(); $("oracle").scrollIntoView({ block: "center", behavior: "smooth" }); $("ball").focus({ preventScroll: true }); };
+for (const a of document.querySelectorAll(".ask-ball,.nav-ball")) a.onclick = (e) => { e.preventDefault(); $("oracle").scrollIntoView({ block: "center", behavior: "smooth" }); $("ball").focus({ preventScroll: true }); };
 // X's frame says how tall the post is; nothing else it sends is used.
 addEventListener("message", (e) => {
   if (e.origin !== "https://platform.twitter.com" || e.source !== $("m-post").contentWindow) return;

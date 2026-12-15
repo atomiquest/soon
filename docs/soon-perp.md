@@ -186,3 +186,18 @@ and a status with `confirmed` and `denied`, repointed from heat to the index.
 
 Pull request 52 (heat as a pace) is not merged: this design makes it unnecessary. The limb arithmetic work
 (issue 32) is unaffected.
+
+## Seasons end on time (16 Dec 2026)
+
+A season is one week. When the week is up the server closes every market still live with the engine's
+`void_market` (positions are paid at the mark, the bonds of an open call go back) and then calls `season_reset`.
+Before this, a season waited for its last market to end, and a market with a 7-day half-life takes about five
+weeks to fade, so "6 days left" was not true. Consequences:
+
+- The terms of a market no longer carry a date: "real" means proven before the season ends.
+- A rumor still open is listed again in the next season at the opening level (the starter list is listed again
+  after each reset). A post that was ruled real is never listed again.
+- A market closed by the season counts as neither real nor faded in the record that sets the opening level.
+- A long on something due far in the future can only win inside a season by selling to later buyers.
+
+No Lean change: both engine operations existed, with their `Conserved` and `Balanced` theorems.

@@ -1,8 +1,8 @@
 # Render blueprint: one free web service built from the Dockerfile. See docs/deploy.md.
-# Written from Render's documentation; not yet run on Render.
+# The service name sets the address: tradesoon.onrender.com.
 services:
   - type: web
-    name: soon
+    name: tradesoon
     runtime: docker
     plan: free
     region: frankfurt

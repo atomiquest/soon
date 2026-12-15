@@ -58,13 +58,21 @@ fn expect(tag: u64, a: u128, b: u128, c: u64, d: u64) -> (u64, u64, u64) {
                 _ => (0, 0, 0),
             }
         }
+        23 => {
+            // a + b + (c, d), exactly, by a different route than the program: high and low halves apart.
+            let m = ((d as u128) << 64 | c as u128) as i128;
+            let lo = (a as u64 as u128) + (b as u64 as u128) + (m as u64 as u128);
+            let hi = (a >> 64) as i128 + ((b as i128) >> 64) + (m >> 64) + (lo >> 64) as i128;
+            if hi >= -(1i128 << 63) && hi < (1i128 << 63) { words(((hi as u128) << 64) | (lo as u64 as u128), 1) } else { (0, 0, 0) }
+        }
+        24 => words(a.saturating_sub(b), 1),
         _ => unreachable!(),
     }
 }
 
-const NAMES: [&str; 23] = ["add?", "sub?", "lt", "le", "min", "isZero", "signed add?", "signed sub?", "neg?", "abs?",
+const NAMES: [&str; 25] = ["add?", "sub?", "lt", "le", "min", "isZero", "signed add?", "signed sub?", "neg?", "abs?",
     "natAbs", "signed lt", "signed le", "isNeg", "ofW?", "toW?", "mulWide", "mulWord?", "div1e6", "markPnl?",
-    "ofSignMag?", "mul128?", "marginOk?"];
+    "ofSignMag?", "mul128?", "marginOk?", "equity?", "tsub"];
 
 fn main() {
     let so = std::env::args().nth(1).expect("usage: limbs <limbs.so>");
@@ -127,6 +135,14 @@ fn main() {
             cases.push((pos as u128, equity as u128, price, bps));
             cases.push((pos as u128, equity.wrapping_neg() as u128, price, bps));
         }
+    }
+    // The equity sum where one part alone would not fit a signed value but the total does, and at both edges.
+    for (cap, pnl, m) in [
+        (1u128 << 127, -5i128, 0i128), (u128::MAX, i128::MIN, 0), (u128::MAX, i128::MIN, i128::MIN), (u128::MAX, i128::MIN, -1),
+        (0, i128::MIN, 0), (0, i128::MIN, -1), (0, i128::MAX, 0), (0, i128::MAX, 1), (1, i128::MAX, 0), (1 << 127, i128::MIN, i128::MAX),
+        (u128::MAX, i128::MAX, i128::MAX), (1 << 127, -1, 0), ((1 << 127) - 1, 0, 0), (1 << 127, 0, 0), (1 << 127, i128::MIN, 0),
+    ] {
+        cases.push((cap, pnl as u128, m as u64, ((m as u128) >> 64) as u64));
     }
     // And equities at the edge of what fits when multiplied by 1e10.
     for delta in [-2i128, -1, 0, 1, 2] {

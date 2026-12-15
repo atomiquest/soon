@@ -50,6 +50,13 @@ The margin comparison:
     tag 22  marginOk?  with a the position and b the equity (both signed), c the price and d the margin in
                        basis points: lo = 1 if |a| × c × d ≤ b × 10000 × 1000000 and b ≥ 0, else 0, flag 1;
                        or flag 0 if a side does not fit in 128 bits
+
+What the engine operations still need:
+
+    tag 23  equity?  a + b + (c, d) with a unsigned and b and (c, d) signed, as signed, flag 1; or flag 0 if
+                     the total does not fit a signed 128-bit value (an intermediate sum may not fit: that is
+                     not a failure)
+    tag 24  tsub     a - b, or 0 if b > a, flag 1
 -/
 
 namespace LimbsProgram
@@ -114,6 +121,8 @@ def entrypoint (input : Ptr) : SolanaM Unit := do
     match marginOk? sa sb c d with
     | some ok => put out ⟨if ok then 1 else 0, 0⟩ 1
     | none => put out ⟨0, 0⟩ 0
+  else if tag == 23 then putOptS out (equity? a sb ⟨c, d⟩)
+  else if tag == 24 then put out (tsub a b) 1
   else SolanaM.require false Err.invalidInstructionData
 
 end LimbsProgram

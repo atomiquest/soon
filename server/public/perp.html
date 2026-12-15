@@ -142,7 +142,7 @@ section.deal .go-short{background:transparent;color:var(--paper);border:1.5px so
     <button id="my-link" type="button" hidden title="A secret link that signs you in as this player on another browser or device">Copy my sign-in link</button>
   </div>
 </header>
-<div id="tape" class="mono" style="display:flex;overflow-x:auto;white-space:nowrap;border-top:1px solid var(--line);border-bottom:1px solid var(--line);font-size:13px" hidden></div>
+<div id="tape" class="mono" style="display:flex;overflow-x:auto;scrollbar-width:none;white-space:nowrap;border-top:1px solid var(--line);border-bottom:1px solid var(--line);font-size:13px" hidden></div>
 <div id="keep" style="margin:0;padding:10px 20px;background:var(--well);border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:12px;align-items:center" hidden>
   <span style="flex:1 1 260px"><b>Save your sign-in link.</b> This browser remembers you, but if you clear it or switch phones, the link is the only way back to your name and money.</span>
   <button id="keep-copy" type="button" class="primary">Copy my sign-in link</button>
@@ -167,7 +167,7 @@ section.deal .go-short{background:transparent;color:var(--paper);border:1.5px so
 </div>
 <div class="top">
   <section aria-labelledby="h-live" style="gap:0">
-    <h2 id="h-live" style="display:flex;align-items:center;gap:12px;font-size:32px;margin-bottom:10px"><span aria-hidden="true" style="width:16px;height:16px;border-radius:50%;background:#1DB954"></span>Live rumors</h2>
+    <h2 id="h-live" style="display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;font-size:32px;margin-bottom:10px"><span aria-hidden="true" style="width:16px;height:16px;border-radius:50%;background:#1DB954"></span>Live rumors<span id="counts" class="mono mute" style="margin-left:auto;font-size:13px;font-weight:400;letter-spacing:0;text-align:right"></span></h2>
     <div class="rows-head" aria-hidden="true"><span></span><span>Market</span><span>Half-life</span><span>SOON index</span><span></span></div>
     <div id="markets"></div>
     <p class="note" id="no-markets" style="padding:12px 4px">Nothing is listed yet.</p>
@@ -494,7 +494,8 @@ function render() {
   $("tape").replaceChildren(...live.map((m) => {
     const first = Number(m.history[0]?.price), now = Number(m.price);
     return el("button", { style: "border:0;border-right:1px solid var(--line);border-radius:0;padding:0 20px;font:inherit", onclick: () => pick(m) }, `$SOON-${m.ticker} `, el("span", { class: now >= first ? "long" : "short" }, pts(m.price)));
-  }), el("span", { class: "mute", style: "padding:12px 20px" }, `${s.leaderboard.length} ${s.leaderboard.length === 1 ? "player" : "players"} · ${live.length} live · ${record.real} ruled real · ${record.faded} nothing burgers`));
+  }));
+  $("counts").textContent = `${s.leaderboard.length} ${s.leaderboard.length === 1 ? "player" : "players"} · ${live.length} live · ${record.real} ruled real · ${record.faded} nothing burgers`;
   $("markets").replaceChildren(...live.map(row));
   $("no-markets").hidden = live.length > 0;
   $("ended-box").hidden = ended.length === 0;

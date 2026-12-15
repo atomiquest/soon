@@ -1,6 +1,6 @@
 name = "soon"
 version = "0.1.0"
-defaultTargets = ["Program", "Soon", "soon-engine", "LimbsProgram"]
+defaultTargets = ["Program", "Soon", "soon-engine", "soon-perp", "LimbsProgram"]
 
 # lean-solana-kit: Kit (proven building blocks; it brings lean-svm, the compiler from Lean to sBPF), and the sBPF
 # semantics and automatic bytecode prover that `lsk prove` uses (nothing is built from them unless imported)
@@ -27,6 +27,11 @@ moreLeanArgs = ["--tstack=1048576"]
 [[lean_exe]]
 name = "soon-engine"
 root = "SoonEngine"
+
+# The SOON index game (docs/soon-perp.md) as a command-line process
+[[lean_exe]]
+name = "soon-perp"
+root = "SoonPerp"
 
 # A tiny on-chain program that runs the limb arithmetic of Soon/Limbs.lean, to show lean-svm compiles it
 [[lean_lib]]

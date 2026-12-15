@@ -17,6 +17,7 @@
 {"cmd":"fund","now":120,"player":0,"market":0,"amount":300000000}
 {"cmd":"trade","now":120,"player":0,"market":0,"size":80000000}
 {"cmd":"trade","now":120,"player":0,"market":0,"size":55000000}
+{"cmd":"trade","now":120,"player":0,"market":0,"size":53000000}
 {"cmd":"defund","now":120,"player":0,"market":0,"amount":100000000}
 {"cmd":"state","now":120}
 {"cmd":"tick","now":3600}

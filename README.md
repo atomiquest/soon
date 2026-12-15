@@ -15,15 +15,21 @@ are liquidated at a slow-moving mark; shorts lock up the whole jump to 100.
 | File | What it is | Checked how |
 |---|---|---|
 | `Soon/Rumor.lean` | The rules of one market: the bleed, the house's price line, the exact cost of a trade (rounded against the player), the fee, the mark, the three states (live, real, faded). Definitions only. | The design's numbers are evaluated by Lean in `example`s |
-| `Soon/RumorProofs.lean` | Theorems about those rules (issue 57, in progress): the bleed never increases; the area adds up; splitting a trade never makes it cheaper; the price stays under 100, falls with time and rises with buying; a round trip never returns more than was paid. | 27 theorems so far, checked by Lean |
-| `Soon/RumorGame.lean` | The whole game: wallets, one engine per market, trades along the line, the margin rule, liquidation, ruling, fading, seasons. | 20 theorems: every operation keeps `Conserved`; a trade keeps the engine's balance sheet exact at the mark |
-| `SoonPerp.lean` | The `soon-perp` binary ([docs/perp-protocol.md](docs/perp-protocol.md)). | `scripts/perp-test.sh`: a 45-reply scripted game, its key numbers recomputed independently |
+| `Soon/RumorProofs.lean` | Theorems about those rules. The bleed never increases. The area adds up; splitting a trade never makes it cheaper. The price stays under 100, falls with time, rises with buying. **`no_extraction`**: players as a whole who start flat, are never net short, trade in time order and end flat have paid at least zero, fees included: trading alone cannot take money from the house. **`covered_everywhere`**: a short worth at least zero at 100 is worth at least zero at every index, so a ruling never leaves it owing. The mark moves at most its step and stays under 100; a market that has ended never changes. Size bounds for a fixed-width version. | 60 theorems, checked by Lean |
+| `Soon/RumorGame.lean` | The whole game: wallets, one engine per market, trades along the line, the margin rule (a long's equity is measured less its exit gap), liquidation by selling along the line, ruling, fading, seasons. | 21 theorems: every operation keeps `Conserved`; a trade keeps the engine's balance sheet exact at the mark; the exit gap is exactly the shortfall of a sale against the top price |
+| `SoonPerp.lean` | The `soon-perp` binary ([docs/perp-protocol.md](docs/perp-protocol.md)). | `scripts/perp-test.sh`: a 46-reply scripted game, its key numbers recomputed independently |
 | `server/src/perpgame.ts`, `perphttp.ts`, `main.ts`, `public/perp.html` | The server and web app: sign-up, the moderator's queue and rulings, the event log, the page. They compute no price, balance or margin. | `npm test` (5 tests through the real binary) and a headless-browser walk-through |
 
-**Not proven or not built for this game yet:** that trading alone cannot take money from the house (stated in
-issue 57, part 3; so far only simulated); that a short can never end up owing (part 4); the table-level
-statement that a trade keeps `Inv`; anything about the server; the on-chain program still stores heat. The
-rulings are one moderator's judgment. It is play money against a house that mints.
+**Checked by running, not proven:** lazy strategies earn nothing at the true hit rate (`npm run bots` in
+`server/`: bots through the real binary over 1,600 markets a row; see the design document for the table and
+for the two leaks this found and closed).
+
+**Not proven or not built for this game yet:** `no_extraction` is about the price line alone; it is not yet
+tied to the game's operations (that `tradeG` charges exactly `Rumor.pay`, and that liquidation, fading and
+removal cannot pay out more than the line would). That a seat passing the margin rule cannot end up owing
+is not stated: the exit gap ignores the fee, and the mark may lag the price, so a fast fall can leave a small
+loss with the house. Nothing about the server is proven. The on-chain program still stores heat. The rulings
+are one moderator's judgment. It is play money against a house that mints.
 
 Everything below this section describes the **heat game** that came before. Its Lean files, binary and server
 (`npm run start:heat`) are still in the repository and still pass their tests, but the site no longer runs it.

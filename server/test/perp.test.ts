@@ -56,10 +56,12 @@ test("a whole market: listed, traded, bled, liquidated, ruled real; then replaye
   assert.equal(short.paid, -606_341_525);
   assert.equal(short.seat.equity_at_100, 1_606_341_525);
 
-  // A 3x long: 55 units on 300. 80 units is refused.
+  // A long near 3x: 53 units on 300. 55 units is refused: a long's margin is measured after its exit gap
+  // (what selling the whole position would lose against the mark), and 55 units no longer clears a third.
   assert.equal((await game.fund(cy, 0, 300 * U, 120)).ok, true);
   assert.match((await game.trade(cy, 0, 80 * U, 120) as any).error, /engine refused/);
-  assert.equal(((await game.trade(cy, 0, 55 * U, 120)) as any).paid, 845_120_579);
+  assert.match((await game.trade(cy, 0, 55 * U, 120) as any).error, /engine refused/);
+  assert.equal(((await game.trade(cy, 0, 53 * U, 120)) as any).paid, 813_963_098);
 
   // Half a day of bleed liquidates the 3x long. Nothing else did it.
   const quietTick = (await game.tick(3600)) as any;

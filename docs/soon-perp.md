@@ -100,21 +100,25 @@ The table above came from a script written before any Lean. The same bots run th
 
 | Opens at | Long 1x | Long 2x | Long 3x | Short |
 |---|---|---|---|---|
-| 8 | +80% | +64% | +67% | −7.5% |
-| **15** | **+0.9%** | **−4.3%** | **+0.3%** | **−0.7%** |
+| 8 | +81% | +59% | +57% | −7.5% |
+| **15** | **+0.9%** | **−2.6%** | **+0.6%** | **−0.7%** |
 | 30 | −49% | −46% | −37% | +20% |
 
-At the true hit rate nothing lazy pays. The first run of this found something the script could not: a 3x long
-made 9% on average. Liquidation handed the position to the house at the mark, which paid the liquidated seat
-the top price for every unit, more than any sale along the line gets. Liquidation now sells the position back
-along the line like any other sale (`liquidateG`), and the 9% is gone.
+At the true hit rate nothing lazy pays. (These are the numbers after the two fixes below.)
 
-Still open, found the same way: equity is measured at the mark, which is the price of the last unit, not what
-the whole position would fetch. For an ordinary position the gap is a few percent of its notional, well inside
-the maintenance margin. A position large enough to move the index by half its level could be liquidated into a
-loss the seat cannot pay; the house absorbs it. The seat loses its whole margin first, so it is not a way to
-profit, but it is a loss the house should not take. A size limit per seat, or margin measured on what a sale
-would fetch, would close it.
+Running this found two things the script could not:
+
+- **Liquidation paid too well.** A 3x long made 9% on average. Liquidation handed the position to the house
+  at the mark, which pays the top price for every unit, more than any sale along the line gets. Liquidation
+  now sells the position back along the line like any other sale (`liquidateG`), and the 9% is gone.
+- **The mark flatters a big position.** The mark is the price of the last unit, not what the whole position
+  would fetch. That shortfall, the **exit gap**, is half the slope times the size squared, times the bleed
+  (`exitGap`, with `exitGap_exact` proving the identity); it does not depend on what anyone else holds. A
+  long's margin, at opening and at liquidation, is now measured on its equity less its exit gap.
+
+What is left of that second point: the gap ignores the 0.5% fee on the sale, and the mark can lag the price by
+design. Both sit inside the maintenance margin for ordinary moves; a fast enough fall can still leave a
+liquidated seat owing a little, and the house absorbs it.
 
 ## Weak points, stated plainly
 
@@ -146,10 +150,11 @@ New, in `Soon/Rumor.lean`, replacing `Soon/Lite.lean`:
 - `price` and `cost`: the curve and the exact cost of moving along it, rounded in the house's favor.
   Theorems: the price stays within 0 and 100; the area a trade covers does not depend on how it is split (its cost can differ by the rounding, a
   millionth of a USDC per piece, never in the player's favor).
-- **No extraction**: for any sequence of trades by a group that is never net short and ends flat, with no
-  ruling, what the group gets back is at most what it paid. This is the simulation's result as a theorem.
-- **Shorts are always covered**: a short's locked margin is at least its loss at any price up to 100, so a
-  ruling can never leave a short owing.
+- **No extraction** (`no_extraction`, proven): for any sequence of trades by the players as a whole, never
+  net short and ending flat, with no ruling, what they get back is at most what they paid. This is the
+  simulation's result as a theorem.
+- **Shorts are always covered** (`covered_everywhere`, proven): a short worth at least zero at 100 is worth
+  at least zero at every index up to 100, so a ruling can never leave a short owing.
 - `mark`: follows the price, moving at most a fixed step per minute. Theorem: that bound.
 - Settlement: `real` settles every position at 100, `faded` at the last price; both keep the game's
   conservation invariant (wallets + vaults + burned = minted).

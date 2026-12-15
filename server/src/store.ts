@@ -95,15 +95,23 @@ export function keepSaved(store: Store, file: string, delayMs = 3000, retryMs = 
     }
   };
   const start = (): Promise<void> => (running ??= run().finally(() => (running = undefined)));
+  let dueAt = Infinity;
   const schedule = (ms: number) => {
     clearTimeout(timer);
-    timer = setTimeout(() => void start(), ms);
+    dueAt = Date.now() + ms;
+    timer = setTimeout(() => {
+      dueAt = Infinity;
+      void start();
+    }, ms);
     timer.unref?.();
   };
   return {
-    changed() {
+    /** Something changed. `lazy` changes (a timer tick nobody would notice) may wait up to `lazyMs`; they never
+     *  push back a save that is already due sooner. */
+    changed(lazy = false, lazyMs = 600_000) {
       dirty = true;
-      schedule(delayMs);
+      const wait = lazy ? lazyMs : delayMs;
+      if (Date.now() + wait < dueAt) schedule(wait);
     },
     /** Save now and wait for it: used when the host is about to stop the server. */
     async flush(): Promise<boolean> {
@@ -111,6 +119,7 @@ export function keepSaved(store: Store, file: string, delayMs = 3000, retryMs = 
       // A save that fails here is tried again at once, three times in all: there is no "later" when stopping.
       for (let attempt = 0; attempt < 3 && dirty; attempt++) await start();
       clearTimeout(timer);
+      dueAt = Infinity;
       return !dirty;
     },
   };

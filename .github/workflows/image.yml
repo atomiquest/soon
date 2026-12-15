@@ -14,7 +14,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker build -t soon .
-      - name: The game answers, a moderator's post opens a market, and a restart keeps it
+      - name: The game answers, the moderator lists a post, a player trades, and a restart keeps it
         run: |
           set -euo pipefail
           docker volume create soon-data
@@ -24,10 +24,15 @@ jobs:
           # A post id carries its time: make one that is ten minutes old. No quotes sent: they are optional.
           ID=$(( ($(date +%s%3N) - 1288834974657 - 600000) << 22 ))
           curl -sf -X POST localhost:8787/api/admin/post -H 'authorization: Bearer ci-key' -H 'content-type: application/json' \
-            -d "{\"link\":\"https://x.com/example/status/$ID\",\"replies\":3,\"reposts\":5}" | tee /tmp/open.json
+            -d "{\"link\":\"https://x.com/example/status/$ID\",\"text\":\"soon\",\"real_if\":\"the thing it hints at is announced\",\"half\":86400}" | tee /tmp/open.json
           grep -q '"ok":true' /tmp/open.json
+          TOKEN=$(curl -sf -X POST localhost:8787/api/signup -H 'content-type: application/json' -d '{"name":"ci"}' | sed 's/.*"token":"\([^"]*\)".*/\1/')
+          curl -sf -X POST localhost:8787/api/fund -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' -d '{"market":0,"amount":1000000000}' | grep -q '"ok":true'
+          curl -sf -X POST localhost:8787/api/trade -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' -d '{"market":0,"size":50000000}' | tee /tmp/trade.json
+          grep -q '"paid":763800000' /tmp/trade.json
           docker stop soon && docker rm soon
           docker run -d --name soon -p 8787:8787 -e SOON_ADMIN=ci-key -v soon-data:/data soon
           for i in $(seq 1 30); do curl -sf localhost:8787/api/state > /tmp/state.json && break; sleep 1; done
           grep -q '"ticker":"EXAMPLE"' /tmp/state.json
+          grep -q '"players":1' /tmp/state.json
           docker logs soon

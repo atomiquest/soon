@@ -7,6 +7,7 @@
 //   SOON_STORE_REPO, SOON_STORE_TOKEN             keep the saved game in a private GitHub repository (store.ts)
 //   SOON_JUDGE_KEY, SOON_JUDGE_MODEL, SOON_JUDGE_API_VERSION   optional AI advice for the moderator (judge.ts)
 import { join } from "node:path";
+import { readFileSync } from "node:fs";
 import { PerpGame, perpBinary } from "./perpgame.ts";
 import { modelFromEnv } from "./judge.ts";
 import { serve } from "./perphttp.ts";
@@ -40,6 +41,20 @@ for (const signal of ["SIGTERM", "SIGINT"] as const) {
       process.exit(0);
     });
   });
+}
+
+// Starter posts (server/seed.json): listed by the house at start if they have no market yet this season, so a
+// new visitor does not find an empty site. The moderator can remove any of them. One that cannot be listed
+// (too old, or the season is over) is skipped with a line in the log.
+try {
+  const seeds = JSON.parse(readFileSync(new URL("../seed.json", import.meta.url), "utf8")) as Array<{ link: string; text?: string; real_if: string; half: number; opening?: number }>;
+  for (const seed of seeds) {
+    if (game.hasPost(seed.link)) continue;
+    const r = await game.addByModerator({ link: seed.link, text: seed.text, realIf: seed.real_if, half: seed.half, opening: seed.opening }, clock());
+    console.log(r.ok ? `Starter post listed: ${seed.link}` : `Starter post skipped (${r.error}): ${seed.link}`);
+  }
+} catch (e) {
+  if ((e as { code?: string }).code !== "ENOENT") console.error("seed.json could not be read:", e instanceof Error ? e.message : e);
 }
 
 // The timer: marks follow prices, leveraged longs are liquidated, faded markets settle. Every 5 game minutes,

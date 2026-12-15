@@ -80,6 +80,11 @@ a{color:var(--signal)}
   </div>
 </header>
 <p id="podium" class="mono" style="margin:0;padding:10px 20px;background:#1C1D21;border-bottom:1px solid var(--line);color:var(--signal)" hidden></p>
+<div id="hero" style="padding:28px 20px 8px;max-width:760px" hidden>
+  <h1 style="font:700 clamp(28px,5vw,44px)/1.1 'Space Grotesk',sans-serif;margin:0 0 12px;letter-spacing:-.02em">Trade it before it's real.</h1>
+  <p style="font-size:17px;line-height:1.5;margin:0 0 8px">Someone big posts "something's coming 👀" and nothing else. Real, or a nothing burger? Go long or short on it.</p>
+  <p class="mute" style="margin:0">The price bleeds a little every day until someone proves it's real, then it jumps to 100. Play money: 10,000 to start, a new season every week. Pick a name above to play.</p>
+</div>
 <main>
   <div class="side" style="display:flex;flex-direction:column;gap:16px">
     <section aria-labelledby="h-live">
@@ -274,6 +279,7 @@ function render() {
   $("season").textContent = `Season ${s.season} · ${left > 0 ? span(left) + " left" : "ending"}`;
   $("wallet").textContent = s.me ? `${s.me.name} · ${usd(s.me.wallet)} USDC` : "";
   $("signup").hidden = !!s.me;
+  $("hero").hidden = !!s.me;
   $("send-box").hidden = !s.me;
   $("podium").hidden = !s.last_season;
   if (s.last_season) $("podium").textContent = `Season ${s.last_season.season} is over. ` + s.last_season.podium.map((p, i) => `${i + 1}. ${p.name} ${usd(p.worth)}`).join("   ");

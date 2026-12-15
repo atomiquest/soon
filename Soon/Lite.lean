@@ -6,9 +6,10 @@ import Soon.Engine
 `docs/lite-v1.md` is the plan. This file is its rules as pure functions, with proofs:
 
 - **Heat from counters.** A market keeps timestamped readings of one post's public counters (replies,
-  reposts, quotes). `S` is how much they grew over the last 6 hours (since the market opened, if it is
-  younger), quotes counted three times. Heat is `100 × log2 (1 + S)`, rounded down to one decimal, never
-  below 1.0, in the engine's 1e6 scale.
+  reposts, quotes). `S` is the post's pace: how much they grew over the last hour, quotes counted three
+  times, measured from the counters an hour ago as read off the line between the two readings around that
+  moment. A post younger than an hour has everything it has scaled up to an hour. Heat is
+  `100 × log2 (1 + S)`, rounded down to one decimal, never below 1.0, in the engine's 1e6 scale.
 - **Market lifetime.** A market closes 12 hours after it opens. After that it takes no reading and no trade,
   its heat stays at the last heat, and positions are closed there.
 - **House quote.** The LP's price is heat, moved by how one-sided the players are, plus or minus 0.5% of heat.
@@ -102,8 +103,12 @@ structure Snapshot where
   c : Counters
 deriving Repr, DecidableEq
 
-/-- Heat looks at the last 6 hours. -/
-def window : Nat := 6 * 3600
+/-- Heat is a pace: engagement per hour. -/
+def window : Nat := 3600
+
+/-- A post younger than this is treated as this old when its pace is scaled up to an hour: ten minutes. It
+keeps the first minutes of a post from being multiplied by hundreds. -/
+def minAge : Nat := 600
 
 /-- `3 × new quotes + new replies + new reposts` between two readings. A counter that went down counts as no
 growth. -/
@@ -113,20 +118,48 @@ def grown (base latest : Counters) : Nat :=
 /-- Readings are kept newest first. The latest reading at `now` is the newest one not after `now`. -/
 def latestAt (now : Nat) (l : List Snapshot) : Option Snapshot := l.find? (fun s => decide (s.time ≤ now))
 
-/-- The reading growth is measured from: the newest one that is at least 6 hours old or, when the market is
-younger than that, the oldest one, which is the reading taken when the market opened. -/
-def baseAt (now : Nat) : List Snapshot → Option Snapshot
-  | [] => none
-  | s :: t => if t.isEmpty || decide (s.time + window ≤ now) then some s else baseAt now t
+/-- No engagement at all: what a post has when it is published. -/
+def Counters.zero : Counters := ⟨0, 0, 0⟩
 
-/-- `S` at time `now`: what the counters grew by over the last 6 hours, or since the market opened. -/
+/-- A number that was `x0` at time `t0` and is `x1` at time `t1`, at a time `t` in between: on the straight
+line, rounded down. -/
+def lerpN (x0 x1 t0 t1 t : Nat) : Nat := x0 + (x1 - x0) * (t - t0) / (t1 - t0)
+
+/-- The counters at time `t` between an older reading and a newer one: each counter on the straight line
+between the two, rounded down. -/
+def lerp (old new : Snapshot) (t : Nat) : Counters :=
+  ⟨lerpN old.c.replies new.c.replies old.time new.time t,
+   lerpN old.c.reposts new.c.reposts old.time new.time t,
+   lerpN old.c.quotes new.c.quotes old.time new.time t⟩
+
+/-- The counters at any time `t`, from the readings (newest first): at or after the newest reading, that
+reading; between two readings, the straight line between them; before the oldest reading, which is the
+moment the post was published, zero. -/
+def interpAt (t : Nat) : List Snapshot → Counters
+  | [] => Counters.zero
+  | [s] => if s.time ≤ t then s.c else Counters.zero
+  | s :: s' :: rest =>
+    if s.time ≤ t then s.c
+    else if s'.time ≤ t then lerp s' s t
+    else interpAt t (s' :: rest)
+
+/-- When the post was published: the time of the oldest reading. -/
+def postTime : List Snapshot → Nat
+  | [] => 0
+  | [s] => s.time
+  | _ :: s' :: rest => postTime (s' :: rest)
+
+/-- `S` at time `now`: the post's pace, weighted engagement per hour.
+
+Once the post is an hour old it is what the counters grew by over the last hour, measured from the counters
+an hour ago (read off the line between the two readings around that moment). A younger post has no full hour
+to look at, so everything it has is scaled up to an hour, with its age counted as at least ten minutes. -/
 def scoreAt (now : Nat) (l : List Snapshot) : Nat :=
   match latestAt now l with
   | none => 0
   | some a =>
-    match baseAt now l with
-    | none => 0
-    | some b => grown b.c a.c
+    if postTime l + window ≤ now then grown (interpAt (now - window) l) a.c
+    else grown Counters.zero a.c * window / max minAge (now - postTime l)
 
 /-- Readings in order: each one is no earlier than the ones before it, and no counter is lower. -/
 def Ordered (l : List Snapshot) : Prop :=
@@ -135,47 +168,108 @@ def Ordered (l : List Snapshot) : Prop :=
 theorem grown_antitone {b b' a : Counters} (h : b.le b') : grown b' a ≤ grown b a := by
   obtain ⟨h1, h2, h3⟩ := h; unfold grown; omega
 
-theorem baseAt_mem {now : Nat} : ∀ {l : List Snapshot} {b : Snapshot}, baseAt now l = some b → b ∈ l
-  | [], b, h => by simp [baseAt] at h
-  | s :: t, b, h => by
-    unfold baseAt at h; split at h
-    · cases h; exact List.mem_cons_self
-    · exact List.mem_cons_of_mem _ (baseAt_mem h)
+theorem Counters.le_refl (a : Counters) : a.le a := ⟨Nat.le_refl _, Nat.le_refl _, Nat.le_refl _⟩
 
-theorem baseAt_eq_none {now : Nat} : ∀ {l : List Snapshot}, baseAt now l = none → l = []
-  | [], _ => rfl
-  | s :: t, h => by
-    unfold baseAt at h; split at h
-    · cases h
-    · rename_i hc
-      have := baseAt_eq_none h
-      simp [this] at hc
+theorem Counters.le_trans {a b c : Counters} (h1 : a.le b) (h2 : b.le c) : a.le c :=
+  ⟨Nat.le_trans h1.1 h2.1, Nat.le_trans h1.2.1 h2.2.1, Nat.le_trans h1.2.2 h2.2.2⟩
 
-/-- As time passes, the reading growth is measured from only moves forward. -/
-theorem baseAt_later {now now' : Nat} (hn : now ≤ now') : ∀ {l : List Snapshot} {b b' : Snapshot},
-    Ordered l → baseAt now l = some b → baseAt now' l = some b' → b.c.le b'.c
-  | [], b, b', _, h, _ => by simp [baseAt] at h
-  | s :: t, b, b', ho, h, h' => by
+theorem Counters.zero_le (a : Counters) : Counters.zero.le a := ⟨Nat.zero_le _, Nat.zero_le _, Nat.zero_le _⟩
+
+theorem lerpN_ge (x0 x1 t0 t1 t : Nat) : x0 ≤ lerpN x0 x1 t0 t1 t := Nat.le_add_right _ _
+
+/-- The line never passes the newer value. -/
+theorem lerpN_le {x0 x1 t0 t1 t : Nat} (hx : x0 ≤ x1) (ht : t ≤ t1) : lerpN x0 x1 t0 t1 t ≤ x1 := by
+  have h : (x1 - x0) * (t - t0) / (t1 - t0) ≤ x1 - x0 := by
+    apply Nat.div_le_of_le_mul
+    rw [Nat.mul_comm]
+    exact Nat.mul_le_mul_right _ (by omega)
+  unfold lerpN; omega
+
+/-- The line only goes up with time. -/
+theorem lerpN_mono (x0 x1 t0 t1 : Nat) {t t' : Nat} (h : t ≤ t') : lerpN x0 x1 t0 t1 t ≤ lerpN x0 x1 t0 t1 t' := by
+  unfold lerpN
+  exact Nat.add_le_add_left (Nat.div_le_div_right (Nat.mul_le_mul_left _ (by omega))) _
+
+theorem lerp_ge (old new : Snapshot) (t : Nat) : old.c.le (lerp old new t) :=
+  ⟨lerpN_ge _ _ _ _ _, lerpN_ge _ _ _ _ _, lerpN_ge _ _ _ _ _⟩
+
+theorem lerp_le {old new : Snapshot} {t : Nat} (hc : old.c.le new.c) (ht : t ≤ new.time) :
+    (lerp old new t).le new.c :=
+  ⟨lerpN_le hc.1 ht, lerpN_le hc.2.1 ht, lerpN_le hc.2.2 ht⟩
+
+theorem lerp_mono (old new : Snapshot) {t t' : Nat} (h : t ≤ t') : (lerp old new t).le (lerp old new t') :=
+  ⟨lerpN_mono _ _ _ _ h, lerpN_mono _ _ _ _ h, lerpN_mono _ _ _ _ h⟩
+
+/-- The counters at any time are at most the newest reading's. -/
+theorem interpAt_le_head (t : Nat) : ∀ {s : Snapshot} {rest : List Snapshot},
+    Ordered (s :: rest) → (interpAt t (s :: rest)).le s.c
+  | s, [], _ => by
+    unfold interpAt; split
+    · exact Counters.le_refl _
+    · exact Counters.zero_le _
+  | s, s' :: rest, ho => by
     have ho' := List.pairwise_cons.mp ho
-    unfold baseAt at h h'
-    split at h
-    · rename_i hc
-      have hc' : (t.isEmpty || decide (s.time + window ≤ now')) = true := by
-        simp only [Bool.or_eq_true, decide_eq_true_eq] at hc ⊢
-        rcases hc with hc | hc
-        · exact Or.inl hc
-        · exact Or.inr (Nat.le_trans hc hn)
-      simp only [hc', ↓reduceIte] at h'
-      cases h; cases h'
-      exact ⟨Nat.le_refl _, Nat.le_refl _, Nat.le_refl _⟩
-    · split at h'
-      · cases h'
-        exact (ho'.1 b (baseAt_mem h)).2
-      · exact baseAt_later hn ho'.2 h h'
+    have hs' := ho'.1 s' List.mem_cons_self
+    unfold interpAt; split
+    · exact Counters.le_refl _
+    · rename_i h1
+      split
+      · exact lerp_le hs'.2 (by omega)
+      · exact Counters.le_trans (interpAt_le_head t ho'.2) hs'.2
+
+/-- **The counters read off the readings only go up with time.** -/
+theorem interpAt_mono {t t' : Nat} (h : t ≤ t') : ∀ {l : List Snapshot},
+    Ordered l → (interpAt t l).le (interpAt t' l)
+  | [], _ => Counters.le_refl _
+  | [s], _ => by
+    unfold interpAt
+    by_cases h1 : s.time ≤ t
+    · have h2 : s.time ≤ t' := Nat.le_trans h1 h
+      simp only [h1, h2, ↓reduceIte]; exact Counters.le_refl _
+    · simp only [h1, ↓reduceIte]; exact Counters.zero_le _
+  | s :: s' :: rest, ho => by
+    have ho' := List.pairwise_cons.mp ho
+    have hs' := ho'.1 s' List.mem_cons_self
+    by_cases h1 : s.time ≤ t
+    · have h2 : s.time ≤ t' := Nat.le_trans h1 h
+      unfold interpAt
+      simp only [h1, h2, ↓reduceIte]; exact Counters.le_refl _
+    · by_cases h2 : s.time ≤ t'
+      · have e : interpAt t' (s :: s' :: rest) = s.c := by unfold interpAt; simp only [h2, ↓reduceIte]
+        rw [e]; exact interpAt_le_head t ho
+      · by_cases h3 : s'.time ≤ t
+        · have h4 : s'.time ≤ t' := Nat.le_trans h3 h
+          unfold interpAt
+          simp only [h1, h2, h3, h4, ↓reduceIte]; exact lerp_mono s' s h
+        · by_cases h4 : s'.time ≤ t'
+          · have e : interpAt t' (s :: s' :: rest) = lerp s' s t' := by
+              unfold interpAt; simp only [h2, h4, ↓reduceIte]
+            have e0 : interpAt t (s :: s' :: rest) = interpAt t (s' :: rest) := by
+              rw [interpAt]; simp only [h1, h3, ↓reduceIte]
+            rw [e, e0]
+            exact Counters.le_trans (interpAt_le_head t ho'.2) (lerp_ge s' s t')
+          · have e : interpAt t' (s :: s' :: rest) = interpAt t' (s' :: rest) := by
+              rw [interpAt]; simp only [h2, h4, ↓reduceIte]
+            have e0 : interpAt t (s :: s' :: rest) = interpAt t (s' :: rest) := by
+              rw [interpAt]; simp only [h1, h3, ↓reduceIte]
+            rw [e, e0]
+            exact interpAt_mono h ho'.2
+
+/-- The score of a post that is at least an hour old is at most everything it has. -/
+theorem grown_le_zero (b a : Counters) : grown b a ≤ grown Counters.zero a :=
+  grown_antitone (Counters.zero_le b)
+
+/-- Scaling a young post's engagement up to an hour never makes it smaller. -/
+theorem young_ge {g age : Nat} (h : age < window) : g ≤ g * window / max minAge age := by
+  have hd : max minAge age ≤ window := by unfold minAge window at *; omega
+  have hp : 0 < max minAge age := by unfold minAge; omega
+  exact (Nat.le_div_iff_mul_le hp).mpr (Nat.mul_le_mul_left _ hd)
 
 /-- **Counters that stop growing give non-increasing heat.** If the latest reading at `now'` shows the same
-counters as the latest reading at the earlier time `now`, the score at `now'` is no higher: the window only
-moves forward, so it can only lose growth. -/
+counters as the latest reading at the earlier time `now`, the score at `now'` is no higher. For a post at
+least an hour old the hour only moves forward, so it can only lose growth. For a younger post the same
+engagement is spread over a longer age. And at the moment a post turns an hour old there is no jump up: see
+`scoreAt_switch`. -/
 theorem scoreAt_nonincreasing {now now' : Nat} {l : List Snapshot} (ho : Ordered l) (hn : now ≤ now')
     (hsame : (latestAt now' l).map (·.c) = (latestAt now l).map (·.c)) :
     scoreAt now' l ≤ scoreAt now l := by
@@ -193,14 +287,34 @@ theorem scoreAt_nonincreasing {now now' : Nat} {l : List Snapshot} (ho : Ordered
     | some a' =>
       rw [ha'] at hsame
       have hc : a'.c = a.c := by simpa using hsame
-      cases hb' : baseAt now' l with
-      | none => simp
-      | some b' =>
-        cases hb : baseAt now l with
-        | none => rw [baseAt_eq_none hb] at hb'; simp [baseAt] at hb'
-        | some b =>
-          simp only [hc]
-          exact grown_antitone (baseAt_later hn ho hb hb')
+      simp only [hc]
+      by_cases h1 : postTime l + window ≤ now
+      · have h2 : postTime l + window ≤ now' := Nat.le_trans h1 hn
+        simp only [h1, h2, ↓reduceIte]
+        exact grown_antitone (interpAt_mono (by omega) ho)
+      · by_cases h2 : postTime l + window ≤ now'
+        · simp only [h1, h2, ↓reduceIte]
+          exact Nat.le_trans (grown_le_zero _ _) (young_ge (by unfold window at *; omega))
+        · simp only [h1, h2, ↓reduceIte]
+          exact Nat.div_le_div_left
+            (Nat.max_le.mpr ⟨Nat.le_max_left _ _,
+              Nat.le_trans (Nat.sub_le_sub_right hn _) (Nat.le_max_right _ _)⟩)
+            (Nat.lt_of_lt_of_le (by decide : 0 < minAge) (Nat.le_max_left _ _))
+
+/-- **No jump when a post turns an hour old.** Take a time `now` at which the post is younger than an hour
+and a later time `now'` at which it is an hour old or more. If no engagement came in between (the latest
+readings show the same counters), the score after the switch is at most the score before it. -/
+theorem scoreAt_switch {now now' : Nat} {l : List Snapshot} (ho : Ordered l)
+    (hyoung : now < postTime l + window) (hold : postTime l + window ≤ now')
+    (hsame : (latestAt now' l).map (·.c) = (latestAt now l).map (·.c)) :
+    scoreAt now' l ≤ scoreAt now l :=
+  scoreAt_nonincreasing ho (by omega) hsame
+
+/-- At the switch itself, the hour-old score is what the young formula tends to: everything the post has
+gained since it was published. -/
+theorem scoreAt_old_le_total {now : Nat} {l : List Snapshot} {a : Snapshot} (ha : latestAt now l = some a)
+    (hold : postTime l + window ≤ now) : scoreAt now l ≤ grown Counters.zero a.c := by
+  unfold scoreAt; rw [ha]; simp only [hold, ↓reduceIte]; exact grown_le_zero _ _
 
 /-- The same, for heat. -/
 theorem heat_nonincreasing {now now' : Nat} {l : List Snapshot} (ho : Ordered l) (hn : now ≤ now')
@@ -301,8 +415,9 @@ def depth : Nat := 50000 * 1000000
 `heat × (1 + notional the players hold / depth)`, and a trade pays the average over the units it moves, which
 is the price at `net + size / 2`. Never below a tenth of heat.
 
-Why: heat is predictable. It climbs for hours as the 6-hour window fills, then fades. At a price that ignored
-demand, "buy early" was free money from the house. With this, the players who agree push the price to where
+Why: when this was added heat measured growth over 6 hours and climbed for hours as that window filled, so at
+a price that ignored demand "buy early" was free money from the house. Heat is a pace now (`scoreAt`), but
+whatever in it can still be foreseen is priced the same way. With this, the players who agree push the price to where
 the edge is gone, and the first of them gets a better price than the last. -/
 def mid (h : Nat) (net size : Int) : Nat :=
   max (h / 10) (((h : Int) + (((h : Int) * h * (2 * net + size)).tdiv (2 * scale * depth))).toNat)

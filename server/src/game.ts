@@ -16,12 +16,16 @@ import type { PostSource } from "./sources.ts";
 
 /** Bump whenever a change to the Lean rules, the test posts or the events would make an old game replay
  *  differently. An older saved game is then set aside instead of replayed. */
-export const RULES_VERSION = 2;
+export const RULES_VERSION = 3;
 
 export const MAX_LIVE_MARKETS = 20;
 export const MAX_SUBMISSIONS_PER_HOUR = 3;
 export const MIN_FOLLOWERS = 100_000;
 export const MAX_POST_AGE = 2 * 3600;
+/** Where the game clock starts. The engine records a post as published at `now - age` and cannot go below
+ *  zero, so on a clock younger than the post the post would look newer than it is, and its pace (heat) too
+ *  high. Starting past the oldest post the game accepts keeps every age exact. */
+export const CLOCK_START = MAX_POST_AGE + 3600;
 /** A season is one week of game time. */
 export const SEASON_SECONDS = 7 * 24 * 3600;
 

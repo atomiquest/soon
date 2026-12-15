@@ -10,7 +10,7 @@
 //   SOON_X_BEARER, SOON_X_DAILY_READS             real posts from X (see xsource.ts)
 //   SOON_JUDGE_KEY, SOON_JUDGE_MODEL, SOON_JUDGE_API_VERSION   the judge (see judge.ts)
 import { defaultBinary } from "./engine.ts";
-import { Game } from "./game.ts";
+import { Game, CLOCK_START } from "./game.ts";
 import { modelFromEnv } from "./judge.ts";
 import { testPosts } from "./sources.ts";
 import { xFromEnv } from "./xsource.ts";
@@ -40,11 +40,12 @@ const game = await Game.open(dataDir, binary, { onSaved: () => saver?.changed(),
 
 // The game clock never goes backwards. In real time (speed 1) it is the time since the game began, so a
 // restart or a sleeping host does not stop it: markets still close 12 hours after they opened. Sped up, or
-// for a game saved before this was recorded, it continues from the last recorded time.
-const base = game.lastNow;
+// for a game saved before this was recorded, it continues from the last recorded time. It starts at
+// CLOCK_START, not zero (see there).
+const base = Math.max(game.lastNow, CLOCK_START);
 const started = Date.now();
 const realTime = speed === 1 && game.epoch > 0;
-const clock = () => (realTime ? Math.max(base, Math.floor(Date.now() / 1000) - game.epoch) : base + Math.floor(((Date.now() - started) / 1000) * speed));
+const clock = () => (realTime ? Math.max(base, CLOCK_START + Math.floor(Date.now() / 1000) - game.epoch) : base + Math.floor(((Date.now() - started) / 1000) * speed));
 
 // The host is stopping the server: save first.
 for (const signal of ["SIGTERM", "SIGINT"] as const) {

@@ -60,13 +60,18 @@ The first to submit a post that opens gets a spotter bonus of 250 play USDC. An 
 players can report one.
 
 **Heat.** Every 30 minutes the server reads the post's public counters through the official X API: replies,
-reposts, quotes. Counters only ever go up, so heat is built from how much they grew recently:
+reposts, quotes. Counters only ever go up, so heat is built from how fast they are growing: the post's pace.
 
-    S    = 3 × (new quotes) + (new replies) + (new reposts)     over the last 6 hours
+    S    = 3 × (new quotes) + (new replies) + (new reposts)     per hour
     heat = 100 × log2(1 + S), rounded down to one decimal, never below 1.0
 
-For the first 6 hours "new" means everything since the market opened. When people stop engaging, S shrinks and
-heat falls, so shorting is a real bet. There is no account weighting and no bot filtering: with play money
+Once a post is an hour old, "new" is what the counters gained over the last hour. The counters an hour ago
+are read off the straight line between the two readings around that moment. A post younger than an hour has
+everything it has so far scaled up to an hour (with its age counted as at least ten minutes). When people stop
+engaging, S shrinks and heat falls within the hour, so shorting is a real bet.
+
+Changed on 2026-12-15 (issue #39) from growth over the last 6 hours: with that, heat climbed for
+hours while the window filled, whatever the post, and "buy at the open" was free money. There is no account weighting and no bot filtering: with play money
 nobody is paid to fake it. If someone does it for leaderboard points, an admin removes the market.
 
 **Opening heat.** A market does not start at the floor. Its first heat is the buzz the post already has when

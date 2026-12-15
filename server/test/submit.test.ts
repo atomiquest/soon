@@ -147,7 +147,7 @@ test("a game saved under older rules is set aside, not replayed", async (t) => {
   const files = readdirSync(dir);
   assert.ok(files.some((f) => f.startsWith("events.before-rules-")), "the old log is kept");
   const head = JSON.parse(readFileSync(join(dir, "events.jsonl"), "utf8").trim());
-  assert.deepEqual([head.t, head.v, Object.keys(head).sort()], ["rules", 2, ["epoch", "t", "v"]]);
+  assert.deepEqual([head.t, head.v, Object.keys(head).sort()], ["rules", 3, ["epoch", "t", "v"]]);
 });
 
 test("a season ends by itself after a week, once the last market has closed", async (t) => {
@@ -377,7 +377,7 @@ test("the moderator adds posts directly; the house player that opens them stays 
 });
 
 test("a post's age is read from its link; quotes can be left out", async (t) => {
-  const { postTime } = await import("../src/game.ts");
+  const { postTime, CLOCK_START: T } = await import("../src/game.ts"); // game times start at T, as on the server
   const mert = "2132612093082022086"; // posted 2026-12-14 23:01:59 UTC
   assert.equal(new Date(postTime(mert) * 1000).toISOString(), "2026-12-14T23:01:59.000Z");
   let wall = postTime(mert) + 33 * 60 + 10;
@@ -388,17 +388,18 @@ test("a post's age is read from its link; quotes can be left out", async (t) => 
   const counters = { replies: 3, reposts: 5, quotes: 0 };
 
   // The same numbers and the same age, stated or read from the link, open at the same heat.
-  const fromLink = (await game.addByModerator({ link, counters }, 100)) as any;
+  const fromLink = (await game.addByModerator({ link, counters }, T + 100)) as any;
   const stated = await Game.open(mkdtempSync(join(tmpdir(), "soon-")), binary, { manualPosts: true });
   t.after(() => stated.stop());
-  assert.equal(fromLink.heat, ((await stated.addByModerator({ link, counters, minutesOld: 33 }, 100)) as any).heat);
-  assert.equal(fromLink.heat, 316900000);
+  assert.equal(fromLink.heat, ((await stated.addByModerator({ link, counters, minutesOld: 33 }, T + 100)) as any).heat);
+  // 3 replies and 5 reposts in 33 minutes is a pace of 8 × 3600 / 1980 = 14 an hour: 100 × log2(15) = 390.6.
+  assert.equal(fromLink.heat, 390600000);
 
   // Too old, and a made-up id from the future.
   wall = postTime(mert) + 2 * 3600 + 60;
-  assert.match((await game.addByModerator({ link: "https://x.com/mert/status/2132612093082022087", counters }, 200) as any).error, /more than 2 hours old \(posted 2 h 1 min ago\)/);
-  assert.match((await game.addByModerator({ link: "https://x.com/mert/status/9132612093082022086", counters }, 200) as any).error, /not point to a real post/);
-  assert.match((await game.addByModerator({ link: "https://x.com/mert/status/1868000000000000001", counters }, 200) as any).error, /posted \d+ days ago/);
+  assert.match((await game.addByModerator({ link: "https://x.com/mert/status/2132612093082022087", counters }, T + 200) as any).error, /more than 2 hours old \(posted 2 h 1 min ago\)/);
+  assert.match((await game.addByModerator({ link: "https://x.com/mert/status/9132612093082022086", counters }, T + 200) as any).error, /not point to a real post/);
+  assert.match((await game.addByModerator({ link: "https://x.com/mert/status/1868000000000000001", counters }, T + 200) as any).error, /posted \d+ days ago/);
 
   // A player's post: the age is taken when the moderator approves, not when it was sent.
   wall = postTime(mert) + 10 * 60;

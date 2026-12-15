@@ -6,29 +6,31 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { defaultBinary } from "../src/engine.ts";
-import { Game } from "../src/game.ts";
+import { Game, CLOCK_START } from "../src/game.ts";
 import { fixtures } from "../src/fixtures.ts";
 
 const USDC = 1e6;
 const START = 10_250; // 10,000 plus the spotter bonus
 const sizes = [0.25, 0.5, 1, 1.5]; // position notional as a multiple of the 10,000 put in
 const holds = [1, 3, 6, 12]; // hours
+const T0 = CLOCK_START;
 
 async function run(post: string, side: 1 | -1, lev: number, hold: number): Promise<number | undefined> {
   const game = await Game.open(mkdtempSync(join(tmpdir(), "bot-")), process.env.SOON_ENGINE ?? defaultBinary());
   try {
     await game.signup("bot");
-    if (!(await game.submit(0, `test:${post}`, 0)).ok) return undefined;
-    await game.fund(0, 0, 10_000 * USDC, 1);
-    const heat = ((await game.view(1, 0)) as any).markets[0].heat as number;
+    // Times are counted from T0, where the server's own clock starts: see CLOCK_START.
+    if (!(await game.submit(0, `test:${post}`, T0)).ok) return undefined;
+    await game.fund(0, 0, 10_000 * USDC, T0 + 1);
+    const heat = ((await game.view(T0 + 1, 0)) as any).markets[0].heat as number;
     const size = Math.floor((10_000 * USDC * lev * 1e6) / heat);
-    if (!(await game.trade(0, 0, side * size, 2)).ok) return undefined; // refused: over the margin after price impact
+    if (!(await game.trade(0, 0, side * size, T0 + 2)).ok) return undefined; // refused: over the margin after price impact
     const end = Math.min(hold * 3600, 12 * 3600 - 1);
-    for (let t = 1800; t <= end; t += 1800) await game.tick(t);
-    const seat = ((await game.view(end + 1, 0)) as any).markets[0].seats[0];
-    if (seat.pos !== 0) await game.trade(0, 0, -seat.pos, end + 1); // not already liquidated
-    await game.cashOut(0, 0, end + 1);
-    return Math.round((((await game.view(end + 2, 0)) as any).leaderboard[0].worth as number) / USDC);
+    for (let t = 1800; t <= end; t += 1800) await game.tick(T0 + t);
+    const seat = ((await game.view(T0 + end + 1, 0)) as any).markets[0].seats[0];
+    if (seat.pos !== 0) await game.trade(0, 0, -seat.pos, T0 + end + 1); // not already liquidated
+    await game.cashOut(0, 0, T0 + end + 1);
+    return Math.round((((await game.view(T0 + end + 2, 0)) as any).leaderboard[0].worth as number) / USDC);
   } finally {
     game.stop();
   }

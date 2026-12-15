@@ -12,7 +12,7 @@ Written in Lean 4. Status: **v0, research code. Not audited. Do not use with rea
 | `Soon/EngineFixed.lean` | The same engine on Percolator's widths: `u64` prices, `u128` capital, `i128` PnL and positions, with its bounds on price, position, vault and margin. A value that does not fit is an error, never a wrapped number. | 29 theorems, checked by Lean |
 | `Soon/Limbs.lean` | 128-bit arithmetic on two 64-bit words, the form lean-svm can compile. So far: unsigned add and subtract with overflow reported, compare, min; signed (two's complement) add, subtract, negate, sign test, compare, absolute value; multiply, divide by 1,000,000 and the mark PnL. | 55 theorems, checked by Lean; and `LimbsProgram.lean`, a test program that runs them, compared with Rust's `u128` and `i128` in LiteSVM on 7,201 cases per operation (`scripts/limbs-test.sh`) |
 | `Soon/Heat.lean` | Heat market rules: init (once), post, confirm (×2), deny (÷5), delist, the status words the chain stores, and the leverage caps (5x, 2x for the first hour). | 9 theorems, checked by Lean |
-| `Soon/Lite.lean` | The rules of S👀N lite, the play-money game ([docs/lite-v1.md](docs/lite-v1.md)): heat from a post's counters, the 12-hour market, the house quote, trading and closing against the engine, the spotter bonus and the season reset. | 39 theorems, checked by Lean |
+| `Soon/Lite.lean` | The rules of S👀N lite, the play-money game ([docs/lite-v1.md](docs/lite-v1.md)): heat from a post's counters, the 12-hour market, the house quote, trading and closing against the engine, the spotter bonus and the season reset. | 51 theorems, checked by Lean |
 | `Soon/Game.lean` | The whole game: a wallet per player, one engine per market, moving money in and out, liquidation by house takeover, closing a market and paying out, season reset. | 35 theorems, checked by Lean |
 | `SoonEngine.lean` | `soon-engine`: the game as a process. One JSON command per line in, one JSON reply per line out. It only calls the functions in `Soon/`. | Tested: a scripted game in `tests/engine/` (48 replies), run by `scripts/engine-test.sh` |
 | `server/` | The lite game server (TypeScript, no dependencies): stub sign-in, HTTP API, fake posts with made-up engagement, a timer that feeds readings, the submission rules, an event log it replays on restart. It passes engine numbers through and computes none. | Tested: one end-to-end test against the real binary (`npm test` in `server/`) |
@@ -84,17 +84,27 @@ Multiply and divide:
 
 ### What the lite proofs say
 
-Heat is `100 × log2 (1 + S)` rounded down to one decimal, never below 1.0, where `S` is 3 × new quotes + new
-replies + new reposts over the last 6 hours (since the market opened, if it is younger).
+Heat is `100 × log2 (1 + S)` rounded down to one decimal, never below 1.0, where `S` is the post's pace:
+3 × new quotes + new replies + new reposts per hour.
+
+- Once the post is an hour old, `S` is what the counters grew by over the last hour. The counters an hour ago
+  are read off the straight line between the two readings around that moment (each counter rounded down);
+  before the post was published they are zero.
+- A post younger than an hour has no full hour to look at, so everything it has is scaled up to an hour:
+  `S = total × 3600 / age in seconds`, with the age counted as at least ten minutes.
 
 - `log2x1000_bound`: the logarithm is exact. With `t = Nat.log2 (n ^ 1000)`, `2^t ≤ n^1000 < 2^(t+1)`, so
   `t / 10` is the true `100 × log2 n` rounded down to one decimal: below it by less than 0.1, never above.
   The bound is stated with integer powers because there are no real numbers in this code.
   `log2x1000_unique`: no other integer satisfies it.
 - `heatOf_ge_one`, `heatOf_mono`: heat is at least 1.0, and more engagement never means less heat.
-- `heat_nonincreasing`, `heatAt_nonincreasing`: if the latest reading shows the same counters as an earlier
-  one, heat is no higher than it was then. `record_ordered`: every market built by `openMarket` and `record`
-  keeps its readings in the order this needs (a counter X reports lower than before is stored as unchanged).
+- `scoreAt_nonincreasing`, `heat_nonincreasing`, `heatAt_nonincreasing`: if the latest reading shows the same
+  counters as an earlier one, heat is no higher than it was then. This holds for a post of any age.
+  `record_ordered`: every market built by `openMarket` and `record` keeps its readings in the order this needs
+  (a counter X reports lower than before is stored as unchanged).
+- `interpAt_mono`: the counters read off the readings only go up with time, which is why the hour moving
+  forward can only lose growth. `scoreAt_switch`: there is no jump up at the moment a post turns an hour old
+  and the formula changes. `scoreAt_old_le_total`: an hour-old post's score is at most everything it has.
 - `closed_is_final`: 12 hours after opening, a market takes no reading and no trade, and its heat is the last
   heat whatever the time.
 - `mid_round_trip`, `quote_round_trip`: the house's price is heat moved by how one-sided the players are, plus
@@ -202,19 +212,27 @@ inlining its key comparison past 4 uses and the prover knows only the inlined fo
   It has no clock and no storage: the server supplies `now` and replays accepted commands to restore a game.
 - Lite, margin is isolated per market: a player moves money from a wallet into a market and gets it back when
   the market closes (or earlier, free capital only). There is no shared margin across markets.
-- Lite, heat is still predictable: it measures growth over the last 6 hours, so it climbs for hours while that
-  window fills. A bot that goes long the moment a market opens and holds 6 hours turns 10,250 into about 24,000
-  on the slow-burn test post and 84,000 on the spike (before the opening-heat and price-impact changes it was
-  9 to 22 million). The price impact lets competing players take that edge from each other; it does not remove
-  it for the first one. The fix is to measure pace, not accumulated growth; that is a change to the formula
-  and its proofs, tracked as its own issue.
+- Lite, what is still predictable about heat: it is a pace, and the pace of almost every post fades. On the
+  test posts (`npm run bots` in `server/`) a bot that goes long when a market opens and holds no longer gains
+  on the slow-burn or punchline post (10,250 becomes 9,146 to 10,250). A bot that goes short at the open and
+  holds 12 hours turns 10,250 into 14,097 on slow-burn, 17,121 on punchline and 17,784 on second-wind: under
+  2x, but a gain for no skill. The spike still pays a long 5x, which is the surprise the game is about. The
+  price impact lets players who agree take that edge from each other; it does not remove it for the first.
+  Whether real posts fade as steadily as the invented curves is unknown.
+- Lite, a post's age is exact only while the game clock is at least that age: the engine records the post as
+  published at `now - age` and cannot go below zero. The server starts its clock at 3 hours and accepts posts
+  up to 2 hours old, so there it never binds; a caller of the engine that opens a market at a small `now`
+  with a larger `age` gets a post that looks newer, and a higher heat, than it should.
+- Lite, between readings heat only changes with the clock: a young post's pace falls as it ages, and an older
+  post's hour slides along the line between readings. New engagement shows at the next reading, 30 minutes
+  apart on the server.
 - Lite, the house is the mint: each table's LP is created with 1,000,000 play USDC and what it ends with is
   burned. `Conserved` accounts for that; nothing limits how much the house can lose.
 - Lite, `takeOver` is not from Percolator: a liquidated position moves to the house LP at the current heat.
   `Soon/Lite.lean`'s `paySpotter` and `seasonReset` (engine-level) are not used by the game, which pays the
   bonus into the wallet and resets wallets.
-- Lite, a market's heat measures growth over the last 6 hours, so a post that has gone quiet ends at the 1.0
-  floor. Markets were shortened from 48 to 12 hours for this reason; over 12 hours the test posts close between
+- Lite, a market's heat measures the pace over the last hour, so a post that has gone quiet for an hour is at
+  the 1.0 floor. Markets were shortened from 48 to 12 hours for this reason; over 12 hours the test posts close between
   40% and 100% of their peak. Whether that makes a good game is untested with real players.
 - Lite, rules not in Lean yet: who may be posted about (100,000 followers, the blocklist), the judge that
   decides whether a post is a rumor or vague, one market per post, at most 20 live markets, a post under 2

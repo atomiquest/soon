@@ -116,9 +116,26 @@ Running this found two things the script could not:
   (`exitGap`, with `exitGap_exact` proving the identity); it does not depend on what anyone else holds. A
   long's margin, at opening and at liquidation, is now measured on its equity less its exit gap.
 
-What is left of that second point: the gap ignores the 0.5% fee on the sale, and the mark can lag the price by
-design. Both sit inside the maintenance margin for ordinary moves; a fast enough fall can still leave a
-liquidated seat owing a little, and the house absorbs it.
+What is left of that second point is now settled by proof (`Soon/RumorGameProofs.lean`):
+
+- **The fee is covered.** A long that passes the margin rule and is sold along the line keeps at least its
+  margin less the fee and the mark's lag (`long_sale_equity`), and any margin of 0.5% or more covers the fee
+  (`long_sale_floor`). Checked at or below the price, as opening a position and taking money out are, it owes
+  nothing (`long_sale_no_debt`).
+- **The mark's lag is the whole of what a seat can owe.** Liquidation checks at the mark, and the mark trails a
+  falling price by design. A long at exactly maintenance owes once the mark is about a fifth above the price.
+  The file has the example: mark 19, price 15.8, a 100-unit long that liquidation refuses and that already
+  owes 10.97.
+
+### Decision, 15 Dec 2026: liquidation stays at the slow mark
+
+The alternative is to check liquidation at the lower of the mark and the price. Then a seat that cannot be
+liquidated never owes, but one large sale by another player liquidates every leveraged long in that market on
+the spot, and the seller can buy back cheaper. That is an exploit against other players. The lag's cost is a
+small loss to the house, which mints play money, so nobody pays for it. The owner chose the slow mark.
+
+This is not to be reopened as a bug. It would be the wrong choice with real funds: there the losses need an
+insurance pool or the tighter rule.
 
 ## Weak points, stated plainly
 

@@ -1,3 +1,6 @@
+> **Historical.** This describes the heat game, which was removed on 15 Dec 2026 and replaced by the SOON index
+> perp (`soon-perp.md`). Nothing here is built or running any more.
+
 # S👀N lite: the first version to build
 
 Status: draft v0.1, for review. This is the plan for the first playable version. `docs/heat-index.md` is the

@@ -293,9 +293,15 @@ section.deal .go-short{background:transparent;color:var(--paper);border:1.5px so
         <li><b>Proven real?</b> The price jumps to 100. <b>Nobody proves it?</b> It fades to nothing.</li>
         <li><b>You can close any time.</b> Buy early, sell to the believers who come later.</li>
         <li><b>Anyone can open the briefcase.</b> Post the proof and a 500 bond. If nobody disputes it within 6 hours, it's real and you earn 250. If you're wrong, the bond is gone.</li>
-        <li><b>Longs can go up to 3x</b> and are liquidated if the price falls too far. Shorts never are.</li>
+        <li><b>Leverage (longs only).</b> At 2x or 3x your bet counts double or triple, so you win more and lose more. The catch: if the price drops far enough, the game closes your position for you and that bet is gone. That is called getting liquidated. At 1x, and on shorts, it never happens.</li>
         <li>10,000 play money to start, a new season every week, 0.5% per trade. Nothing to deposit, buy or cash out.</li>
       </ul>
+      <h3 style="margin:8px 0 0;font:700 16px 'Inter Tight',sans-serif">What the eyes mean</h3>
+      <div id="legend" style="display:flex;flex-direction:column;gap:8px">
+        <div class="bar" style="flex-wrap:nowrap;align-items:center"><span class="eyes" data-eyes="side" aria-hidden="true"></span><span><b>Side glance: bleeding.</b> Nobody is buying, so the price is drifting down.</span></div>
+        <div class="bar" style="flex-wrap:nowrap;align-items:center"><span class="eyes" data-eyes="wide" aria-hidden="true"></span><span><b>Wide open: people are buying.</b> The price is higher than an hour ago. Also the look of a rumor that came true.</span></div>
+        <div class="bar" style="flex-wrap:nowrap;align-items:center"><span class="eyes" data-eyes="roll" aria-hidden="true"></span><span><b>Rolled up: nothing burger.</b> It ended without anyone proving it.</span></div>
+      </div>
       <h3 style="margin:8px 0 0;font:700 16px 'Inter Tight',sans-serif">Under the hood</h3>
       <p style="margin:0">The prices, margins and payouts come from an engine written in <b>Lean 4</b>, with proofs checked by the computer: for example, no trade can create or destroy money. Its risk core is a port of <b>Percolator</b>, the Solana perp engine.</p>
     </section>
@@ -800,6 +806,7 @@ addEventListener("message", (e) => {
   const h = Number(e.data?.["twttr.embed"]?.params?.[0]?.height);
   if (e.data?.["twttr.embed"]?.method === "twttr.private.resize" && h > 0 && h < 3000) { const f = $("m-post"); f.style.height = Math.ceil(h) + "px"; f.dataset.shown = f.dataset.post; $("m-text").hidden = true; $("m-link").hidden = true; }
 });
+for (const e of document.querySelectorAll("#legend [data-eyes]")) e.innerHTML = eyes(e.dataset.eyes, 22);
 $("send-form").addEventListener("submit", (e) => {
   e.preventDefault();
   act(async () => {

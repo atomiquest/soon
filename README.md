@@ -3,7 +3,7 @@
 Trade it before it's real. A perp market on rumors: each market is one vague post, and its price, the SOON index,
 is the crowd's odds that what the post hints at turns out real.
 
-Written in Lean 4. Status: **v0, research code. Not audited. Do not use with real funds.**
+Written in Lean 4. Status: **v0, research code. Not audited yet 👀. Do not use with real money yet 👀.**
 
 ## The game now: the SOON index (since 15 Dec 2026)
 

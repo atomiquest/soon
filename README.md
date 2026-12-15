@@ -50,7 +50,7 @@ The **heat game** that came before (a market's price was how loud X was about a 
 | `Soon/Heat.lean` | Heat market rules: init (once), post, confirm (×2), deny (÷5), delist, the status words the chain stores, and the leverage caps (5x, 2x for the first hour). | 9 theorems, checked by Lean |
 | `Soon/Lite.lean` | The heat game's rules. **Kept only because the SOON index game reuses three pieces** (`closeAt`, `closeAt_inv`, `playersNet`); the heat formula, the 12-hour market and the house quote in it are no longer used by anything. Moving those three pieces out and deleting the rest is a refactor that touches the game's proofs; not done. | 39 theorems, checked by Lean |
 | `Soon/Game.lean` | The heat game's wallets and tables. **Kept because the SOON index game reuses its engine-level pieces** (seating an account, taking over a position, closing every account, paying out, and their theorems). Its own `Game`, `Table` and operations are no longer used. Same refactor as above. | 35 theorems, checked by Lean |
-| `Program.lean` | The on-chain market, compiled to Solana bytecode with [lean-solana-kit](https://github.com/Lean-Client/lean-solana-kit). One 80-byte account per post: the authority, the opening level, the slope, the half-life, the open time, the mark and a status word (0 uninitialized, 1 live, 2 real, 3 faded). Three instructions: `open`, `rule` (the authority rules it real) and `fade` (anyone, once the price computed from the stored fields and the cluster's clock is at or below 0.5). No trading on chain. | 13 theorems: the 64-bit arithmetic is `Rumor.bleed`, `Rumor.price` and `Rumor.follow` (`touch_on_chain`), and what each instruction requires and stores (`open_ok`, `rule_ok`, `fade_ok`); 102 LiteSVM checks, among them 3,034 markets compared with the rules; the build is tested, **not** proven to match its source (`lsk prove` did not finish) |
+| `Program.lean` | The on-chain market, compiled to Solana bytecode with [lean-solana-kit](https://github.com/Lean-Client/lean-solana-kit). One 80-byte account per post: the authority, the opening level, the slope, the half-life, the open time, the mark and a status word (0 uninitialized, 1 live, 2 real, 3 faded). Three instructions: `open`, `rule` (the authority rules it real) and `fade` (anyone, once the price computed from the stored fields and the cluster's clock is at or below 0.5). No trading on chain. | 13 theorems: the 64-bit arithmetic is `Rumor.bleed`, `Rumor.price` and `Rumor.follow` (`touch_on_chain`), and what each instruction requires and stores (`open_ok`, `rule_ok`, `fade_ok`); 102 LiteSVM checks, among them 3,034 markets compared with the rules; the build is tested, **not** proven to match its source (`lsk prove` prints `bytecode: NOT PROVEN`) |
 
 ### What the engine proofs say
 
@@ -201,9 +201,12 @@ Recorded on 2026-12-15, `build/soon.so` 2968 bytes, sha256 `84f3f81fe0b7...`, le
   40 seconds with "maximum recursion depth has been reached". Replacing the clock read by an account read made
   that build prove, so the program now reads every account before the clock (the header of `Program.lean`
   says so).
-- On the build as it is now the bytecode step did not fail and did not finish: it ran 2 hours 34 minutes
-  (79 minutes of CPU, 5.3 GB) and was cut off when the machine restarted. Nothing says whether it would
-  finish.
+- On the build as it is now the bytecode step fails: `bytecode: NOT PROVEN` after 1 hour 42 minutes and
+  7.1 GB, with 167 goals left open. The open goals are about memory after a write to the stack (the first
+  one asks that the accounts read the same after the program saves a word at stack address `0x200000fd0`,
+  before the owner check). So reading the accounts before the clock was not enough: the compiled program
+  also keeps values on the stack, and the prover does not carry account reads across those writes. An
+  earlier run of the same build was cut off by a restart after 2 hours 34 minutes with no verdict.
 
 The heat oracle this program replaces was proven on 2026-12-14 (2312 bytes, 2.5 minutes, 2.6 GB). That proof
 says nothing about this program.

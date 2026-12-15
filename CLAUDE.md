@@ -85,6 +85,11 @@ also builds. To stay out of each other's way:
 
 ## Working from the roadmap
 
+**Change of direction, 15 Dec 2026:** the heat game is being replaced by the SOON index perp
+(`docs/soon-perp.md`). Definitions are in `Soon/Rumor.lean` (planning chat's lane; do not edit them from the
+other lane, report what is wrong instead). Proofs go in `Soon/RumorProofs.lean` (Claude Code's lane). Work
+on heat (`Soon/Lite.lean`, issue #39, pull request #52) is on hold.
+
 **What to build first is S👀N lite** (`docs/lite-v1.md`): a play-money game off chain, where the Lean engine runs
 as a binary behind a thin TypeScript server and web app. Its issues are labeled `lite`; do them in order, after
 issue #1. In lite, only the engine and rules are Lean; the server and web app never compute a price, balance or

@@ -276,4 +276,215 @@ theorem syncG_live_buy_costs {g g' : Game} {now k : Nat} {t' : Table} {s : Int} 
   have hc := Rumor.cost_pos hb hlv hs
   exact ⟨hc, Rumor.fee_pos (by omega)⟩
 
+/-! ## Part 3: what a long that passes the margin rule can lose
+
+`longOk o bps gap a` says: the seat's equity at index `o`, less its exit gap, covers `bps` of its notional at
+`o`. Here is what that buys when the whole position is sold along the line at that moment.
+
+The answer, in words. Write `lag` for how much more the index `o` values the position than the price does.
+
+- `long_sale_equity`: after the sale the seat is worth at least its margin, less the fee, less the lag. The
+  examples at the end reach this bound to the millionth.
+- `long_sale_floor`: for any margin of 0.5% or more the margin covers the fee, so the seat owes at most the
+  lag. **The fee does not need to be folded into the gap.**
+- `long_sale_no_debt`: checked at an index at or below the price, there is no lag and the seat owes nothing.
+  That is the check `tradeG` and `defund` make (the lower of the mark and the price).
+- What is left is the lag alone. `liquidateG` checks at the mark, and the mark trails a falling price, so a
+  seat that cannot be liquidated yet can already owe: the last example. -/
+
+/-- What a long is worth once its whole position has been sold along the line, `t` seconds after the market
+opened, with the players net long `n`, booked at index `o`: its equity at `o` plus the PnL of that sale. This
+is the seat `liquidateG` leaves before closing it (`liquidateG_equity`), and what `tradeG` leaves for a
+player who sells everything (`tradeG_equity`). -/
+def afterSale (c : Rumor.Curve) (t : Nat) (n : Int) (o : Nat) (a : Account) : Int :=
+  equityAt o a + tradePnl o (-a.pos) (Rumor.pay c t n (-a.pos))
+
+/-- How much more the index `o` values a position than the price does: zero or less when `o` is at or below
+the price, and the mark's lag when `o` is a mark that trails a falling price. -/
+def markLag (c : Rumor.Curve) (t : Nat) (n : Int) (o : Nat) (pos : Int) : Int :=
+  ((o : Int) * pos) / 1000000 - ((Rumor.price c t n : Int) * pos) / 1000000
+
+private theorem proceeds_ge {X P q G : Int} (hq : 0 ≤ q) (hP : P * 1000000000000 ≤ X) :
+    (P * q) / 1000000 - (G / 2000000000000000000 + 1) ≤ (2 * X * q - G) / 2000000000000000000 := by
+  have h1 := Int.mul_le_mul_of_nonneg_right hP hq
+  rw [Int.mul_right_comm] at h1
+  rw [Int.mul_assoc 2 X q]
+  generalize P * q = Q at h1 ⊢
+  generalize X * q = Y at h1 ⊢
+  omega
+
+/-- The price, scaled back up, is at most the bleed times the level. -/
+theorem price_le_exact {c : Rumor.Curve} (t : Nat) {n : Int} (hL : 0 ≤ Rumor.levelE c n) :
+    (Rumor.price c t n : Int) * 1000000000000 ≤ (Rumor.bleed c.half t : Int) * Rumor.levelE c n := by
+  have hX : 0 ≤ (Rumor.bleed c.half t : Int) * Rumor.levelE c n := Int.mul_nonneg (Int.natCast_nonneg _) hL
+  unfold Rumor.price
+  simp only [Rumor.unit]
+  generalize (Rumor.bleed c.half t : Int) * Rumor.levelE c n = X at hX ⊢
+  omega
+
+/-- **A sale of `q` units fetches at least the price times `q`, less the exit gap.** This is what the exit
+gap is for, with the rounding of the price, of the gap and of the cost all counted. -/
+theorem sale_proceeds {c : Rumor.Curve} (t : Nat) {n : Int} (q : Nat) (hL : 0 ≤ Rumor.levelE c n) :
+    ((Rumor.price c t n : Int) * q) / 1000000 - (exitGap c t q : Int) ≤ -(Rumor.cost c t n (-(q : Int))) := by
+  have hA : Rumor.area2 c n (-(q : Int))
+      = (c.slope : Int) * ((q : Int) * q) - 2 * Rumor.levelE c n * q := by
+    have := exitGap_exact c n q; omega
+  have hx : -((Rumor.bleed c.half t : Int) * Rumor.area2 c n (-(q : Int)))
+      = 2 * ((Rumor.bleed c.half t : Int) * Rumor.levelE c n) * q
+        - (Rumor.bleed c.half t : Int) * (c.slope : Int) * ((q : Int) * q) := by
+    rw [hA]; grind
+  have hD : 2 * Rumor.unit * Rumor.unit * Rumor.unit = 2000000000000000000 := by decide
+  have hgap : ((exitGap c t (q : Int) : Nat) : Int)
+      = ((Rumor.bleed c.half t : Int) * (c.slope : Int) * ((q : Int) * q)) / 2000000000000000000 + 1 := by
+    unfold exitGap
+    rw [hD, Int.natAbs_natCast]
+    simp only [Int.natCast_add, Int.natCast_mul, Int.natCast_ediv]
+    rfl
+  unfold Rumor.cost Rumor.cdiv
+  rw [Rumor.costDen_eq, Int.neg_neg, hx, hgap]
+  exact proceeds_ge (Int.natCast_nonneg q) (price_le_exact t hL)
+
+/-- A sale that stays on the line fetches at least zero. -/
+theorem sale_proceeds_nonneg {c : Rumor.Curve} (t : Nat) {n : Int} (q : Nat) (hL : 0 ≤ Rumor.levelE c n)
+    (hL' : 0 ≤ Rumor.levelE c (n - q)) : 0 ≤ -(Rumor.cost c t n (-(q : Int))) := by
+  unfold Rumor.cost Rumor.cdiv
+  rw [Rumor.costDen_eq, Int.neg_neg]
+  apply Int.ediv_nonneg _ (by decide)
+  rw [Rumor.area2_eq_ends, Int.mul_neg, Int.mul_neg, Int.neg_neg]
+  rw [Int.sub_eq_add_neg] at hL'
+  exact Int.mul_nonneg (Int.natCast_nonneg _) (Int.mul_nonneg (by omega) (Int.natCast_nonneg q))
+
+private theorem sold_at (o q : Nat) : ((o : Int) * -(q : Int)).tdiv scale = -(((o : Int) * q) / 1000000) := by
+  unfold scale
+  rw [Int.mul_neg, Int.neg_tdiv,
+    Int.tdiv_eq_ediv_of_nonneg (Int.mul_nonneg (Int.natCast_nonneg o) (Int.natCast_nonneg q))]
+
+/-- **The bound.** A long that passes `longOk` at index `o` and is sold along the line at that moment is
+worth, after the sale, at least its margin (`bps` of its notional at `o`), less the fee on the sale, less the
+lag of `o` over the price. Nothing else can be lost: the exit gap pays for the slope, to the millionth. -/
+theorem long_sale_equity {c : Rumor.Curve} {t : Nat} {n : Int} {o bps : Nat} {a : Account}
+    (hp : 0 < a.pos) (hL : 0 ≤ Rumor.levelE c n) (hok : longOk o bps (exitGap c t a.pos) a = true) :
+    a.pos * o * bps ≤ (afterSale c t n o a + Rumor.fee (Rumor.cost c t n (-a.pos)) + markLag c t n o a.pos)
+      * 10000000000 := by
+  obtain ⟨q, hq⟩ : ∃ q : Nat, a.pos = (q : Int) := ⟨a.pos.toNat, by omega⟩
+  unfold longOk at hok
+  rw [Bool.and_eq_true, decide_eq_true_eq, decide_eq_true_eq] at hok
+  obtain ⟨h1, h2⟩ := hok
+  unfold afterSale tradePnl Rumor.pay markLag
+  rw [hq] at h1 ⊢
+  have hA := sale_proceeds t q hL
+  rw [sold_at]
+  obtain ⟨En, hEn⟩ : ∃ En : Nat, equityAt o a = (En : Int) := ⟨_, (Int.toNat_of_nonneg h2).symm⟩
+  rw [hEn] at h1 ⊢
+  rw [Int.toNat_natCast, Int.natAbs_natCast] at h1
+  generalize exitGap c t (q : Int) = gap at h1 hA
+  generalize Rumor.cost c t n (-(q : Int)) = C at hA ⊢
+  generalize Rumor.fee C = f
+  have h1' : ((q * o * bps + gap * 10000 * 1000000 : Nat) : Int) ≤ ((En * 10000 * 1000000 : Nat) : Int) :=
+    Int.ofNat_le.mpr h1
+  simp only [Int.natCast_add, Int.natCast_mul] at h1'
+  omega
+
+/-- **The margin covers the fee.** With a margin of 0.5% or more (the game's are 16.67% and 33.34%), a long
+that passes `longOk` at `o` and is sold along the line owes at most the lag of `o` over the price. The fee on
+the sale is 0.5% of less than the notional, so it never has to be folded into the exit gap. -/
+theorem long_sale_floor {c : Rumor.Curve} {t : Nat} {n : Int} {o bps : Nat} {a : Account}
+    (hp : 0 < a.pos) (hL : 0 ≤ Rumor.levelE c n) (hL' : 0 ≤ Rumor.levelE c (n - a.pos)) (hb : 50 ≤ bps)
+    (hok : longOk o bps (exitGap c t a.pos) a = true) :
+    -(max 0 (markLag c t n o a.pos)) ≤ afterSale c t n o a := by
+  obtain ⟨q, hq⟩ : ∃ q : Nat, a.pos = (q : Int) := ⟨a.pos.toNat, by omega⟩
+  unfold longOk at hok
+  rw [Bool.and_eq_true, decide_eq_true_eq, decide_eq_true_eq] at hok
+  obtain ⟨h1, h2⟩ := hok
+  unfold afterSale tradePnl Rumor.pay markLag
+  rw [hq] at h1 hL' ⊢
+  have hA := sale_proceeds t q hL
+  have hN := sale_proceeds_nonneg t q hL hL'
+  rw [sold_at]
+  obtain ⟨En, hEn⟩ : ∃ En : Nat, equityAt o a = (En : Int) := ⟨_, (Int.toNat_of_nonneg h2).symm⟩
+  rw [hEn] at h1 ⊢
+  rw [Int.toNat_natCast, Int.natAbs_natCast] at h1
+  generalize exitGap c t (q : Int) = gap at h1 hA
+  generalize Rumor.cost c t n (-(q : Int)) = C at hA hN ⊢
+  unfold Rumor.fee
+  have h1' : ((q * o * bps + gap * 10000 * 1000000 : Nat) : Int) ≤ ((En * 10000 * 1000000 : Nat) : Int) :=
+    Int.ofNat_le.mpr h1
+  simp only [Int.natCast_add, Int.natCast_mul] at h1'
+  have hW : 0 ≤ (o : Int) * q := Int.mul_nonneg (Int.natCast_nonneg o) (Int.natCast_nonneg q)
+  have hm : (o : Int) * q * 50 ≤ (o : Int) * q * bps := Int.mul_le_mul_of_nonneg_left (by omega) hW
+  rw [Int.mul_comm (q : Int) o] at h1'
+  generalize (o : Int) * q = W at h1' hW hm ⊢
+  generalize W * (bps : Int) = Z at h1' hm
+  generalize ((Rumor.price c t n : Int) * q) / 1000000 = V at hA ⊢
+  omega
+
+/-- **Checked at or below the price, a long owes nothing.** `tradeG` and `defund` check the margin rule at
+the lower of the mark and the price; a long that passes there and is sold along the line at once, at that
+index, ends with at least zero, fee included. -/
+theorem long_sale_no_debt {c : Rumor.Curve} {t : Nat} {n : Int} {o bps : Nat} {a : Account}
+    (hp : 0 < a.pos) (hL : 0 ≤ Rumor.levelE c n) (hL' : 0 ≤ Rumor.levelE c (n - a.pos)) (hb : 50 ≤ bps)
+    (ho : o ≤ Rumor.price c t n) (hok : longOk o bps (exitGap c t a.pos) a = true) :
+    0 ≤ afterSale c t n o a := by
+  have h := long_sale_floor hp hL hL' hb hok
+  have hl : markLag c t n o a.pos ≤ 0 := by
+    unfold markLag
+    have := Int.ediv_le_ediv (c := 1000000) (by decide)
+      (Int.mul_le_mul_of_nonneg_right (Int.ofNat_le.mpr ho) (Int.le_of_lt hp))
+    omega
+  omega
+
+/-- The game books a sale at the mark, and the seat it checked was entered at the mark. Booking at the mark
+instead of at a lower index `o` changes the result by at most one millionth, from rounding. -/
+theorem afterSale_at_entry {c : Rumor.Curve} {t : Nat} {n : Int} {o : Nat} {a : Account} (hp : 0 < a.pos)
+    (ho : o ≤ a.entry) : afterSale c t n o a - 1 ≤ afterSale c t n a.entry a := by
+  obtain ⟨q, hq⟩ : ∃ q : Nat, a.pos = (q : Int) := ⟨a.pos.toNat, by omega⟩
+  unfold afterSale tradePnl equityAt
+  rw [markPnl_self, hq, sold_at, sold_at]
+  unfold markPnl
+  have hneg : ((o : Int) - (a.entry : Int)) * (q : Int) = -((((a.entry : Int) - o)) * q) := by
+    rw [← Int.neg_mul]; congr 1; omega
+  have hnn : 0 ≤ ((a.entry : Int) - o) * (q : Int) := Int.mul_nonneg (by omega) (Int.natCast_nonneg q)
+  rw [hneg, Int.neg_tdiv, Int.tdiv_eq_ediv_of_nonneg hnn, Int.sub_mul]
+  unfold scale
+  generalize (a.entry : Int) * q = M
+  generalize (o : Int) * q = W
+  omega
+
+/-- **After a trade that passed the margin rule.** A long seat entered at the mark `a.entry` that passes
+`longOk` at an index `o` at or below both the mark and the price, as `tradeG` requires, and is then sold
+along the line at once, ends with at least minus one millionth: no debt beyond one unit of rounding. -/
+theorem checked_long_no_debt {c : Rumor.Curve} {t : Nat} {n : Int} {o bps : Nat} {a : Account}
+    (hp : 0 < a.pos) (hL : 0 ≤ Rumor.levelE c n) (hL' : 0 ≤ Rumor.levelE c (n - a.pos)) (hb : 50 ≤ bps)
+    (hom : o ≤ a.entry) (ho : o ≤ Rumor.price c t n) (hok : longOk o bps (exitGap c t a.pos) a = true) :
+    -1 ≤ afterSale c t n a.entry a := by
+  have h1 := long_sale_no_debt hp hL hL' hb ho hok
+  have h2 := afterSale_at_entry (c := c) (t := t) (n := n) hp hom
+  omega
+
+/-! ### The bound is reached
+
+The example curve (opens at 15, 0.008 a unit), at the open, one seat long 100 units and nobody else: the
+price is 15.8 and the seat's exit gap is 40.000001. Selling everything fetches 1540 and the fee is 7.7. -/
+
+/-- No lag. The seat holds exactly the initial margin at the price (526.772) plus its gap, to the millionth:
+one millionth less and `longOk` refuses. Sold at once it is left with the margin less the fee, 519.072: the
+bound of `long_sale_equity`, plus the one millionth the gap rounds up. -/
+example :
+    longOk 15800000 initBps (exitGap Rumor.example15 0 100000000) ⟨566772001, 0, 100000000, 15800000⟩ = true
+    ∧ longOk 15800000 initBps (exitGap Rumor.example15 0 100000000) ⟨566772000, 0, 100000000, 15800000⟩ = false
+    ∧ afterSale Rumor.example15 0 100000000 15800000 ⟨566772001, 0, 100000000, 15800000⟩ = 519072001 := by
+  decide +kernel
+
+/-- **A lagging mark.** The same seat, but the mark is still at 19 while the price is 15.8 (others sold; the
+mark moves one point a minute). The seat holds the maintenance margin at the mark (316.73) plus its gap, so
+`liquidateG` refuses to liquidate it. Sold along the line it ends at −10.969999: it already owes. The lag is
+320, the margin less the fee is 309.03, and the bound of `long_sale_equity` is reached to the millionth. -/
+example :
+    longOk 19000000 maintBps (exitGap Rumor.example15 0 100000000) ⟨356730001, 0, 100000000, 19000000⟩ = true
+    ∧ afterSale Rumor.example15 0 100000000 19000000 ⟨356730001, 0, 100000000, 19000000⟩ = -10969999
+    ∧ markLag Rumor.example15 0 100000000 19000000 100000000 = 320000000
+    ∧ Rumor.fee (Rumor.cost Rumor.example15 0 100000000 (-100000000)) = 7700000
+    ∧ (100000000 * 19000000 * maintBps : Int) = (-10969999 + 7700000 + 320000000 - 1) * 10000000000 := by
+  decide +kernel
+
 end Soon.RumorGame

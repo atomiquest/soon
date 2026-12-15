@@ -1,0 +1,184 @@
+import Soon.Engine
+
+/-!
+# S👀N as a perp: the SOON index
+
+`docs/soon-perp.md` is the design. This file holds its definitions as pure functions. The theorems about
+them are in `Soon/RumorProofs.lean`.
+
+Each market is one vague post and one number from 0 to 100, the **SOON index**: the crowd's odds that what
+the post hints at turns out real. There is no outside price.
+
+- **The curve.** The house sells and buys along a straight line: the level is the opening level plus a slope
+  times the players' net long position.
+- **The bleed.** The whole line is scaled by a factor that halves every half-life. This is the funding of the
+  perp: longs pay it through the price, shorts and the house receive it.
+- **The price** is bleed × level. **The cost** of a trade is the exact area under the line, times the bleed,
+  rounded against the player.
+- **The mark** follows the price but moves at most one point a minute. Liquidations use the mark.
+- **Status.** A market is live until it is ruled real (everything settles at 100) or fades (the price falls
+  to 0.5 or below, and everything settles at the mark).
+
+Index points, position sizes and play USDC all have six decimals, like the engine's prices. Times are in
+seconds. One whole unit at an index of one point is worth one USDC.
+
+Not from Percolator: these are the game's own rules. The engine in `Soon/Engine.lean` does the accounting.
+-/
+
+namespace Soon.Rumor
+
+/-- Six decimals: one index point, one unit of size, one USDC. -/
+def unit : Nat := 1000000
+
+/-- The index when a post is ruled real: 100.0. -/
+def top : Nat := 100 * unit
+
+/-- A market whose price is at or below this has faded: 0.5. -/
+def fadedAt : Nat := unit / 2
+
+/-- No trade may push the level of the line above this: 99.0. The price can then never reach `top` by trading. -/
+def maxLevel : Nat := 99 * unit
+
+/-! ## The bleed -/
+
+/-- The fraction of the line that is left `t` seconds after the market opened, in millionths: it halves every
+`half` seconds, and between two halvings it runs along the straight line between them. -/
+def bleed (half t : Nat) : Nat :=
+  let base := unit / 2 ^ (t / half)
+  base - base * (t % half) / (2 * half)
+
+/-! ## The curve -/
+
+structure Curve where
+  /-- The opening level, in millionths of a point. -/
+  opening : Nat
+  /-- How many millionths of a point the level rises for each whole unit the players are net long. -/
+  slope : Nat
+  /-- The half-life of the bleed, in seconds. -/
+  half : Nat
+deriving Repr, DecidableEq
+
+/-- The level of the line when the players are net long `net`, times `unit` (kept exact: no division). -/
+def levelE (c : Curve) (net : Int) : Int := (c.opening : Int) * unit + (c.slope : Int) * net
+
+/-- A net position the line allows: the level is between 0 and `maxLevel`. -/
+def allowed (c : Curve) (net : Int) : Prop := 0 ≤ levelE c net ∧ levelE c net ≤ (maxLevel : Int) * unit
+
+instance (c : Curve) (net : Int) : Decidable (allowed c net) := by unfold allowed; exact inferInstance
+
+/-- The price `t` seconds after opening, with the players net long `net`. -/
+def price (c : Curve) (t : Nat) (net : Int) : Nat :=
+  ((bleed c.half t : Int) * levelE c net).toNat / (unit * unit)
+
+/-- Twice the area under the line from `net` to `net + size`, times `unit`. Exact, and it adds up:
+`area2 c n a + area2 c (n + a) b = area2 c n (a + b)`. Negative for a sale. -/
+def area2 (c : Curve) (net size : Int) : Int :=
+  (2 * (c.opening : Int) * unit + (c.slope : Int) * (2 * net + size)) * size
+
+/-- Division rounded up. -/
+def cdiv (x : Int) (d : Nat) : Int := -((-x) / (d : Int))
+
+/-- What moving the players' net position from `net` to `net + size` costs at time `t`, in millionths of a
+USDC, before the fee. Positive: the player pays. Negative: the player receives. Rounded up, so always against
+the player. -/
+def cost (c : Curve) (t : Nat) (net size : Int) : Int :=
+  cdiv ((bleed c.half t : Int) * area2 c net size) (2 * unit * unit * unit)
+
+/-- The fee on a trade: 0.5% of what it moves, rounded up. It goes to the house. -/
+def fee (x : Int) : Nat := (x.natAbs * 50 + 9999) / 10000
+
+/-- What the player pays in all (negative: receives). -/
+def pay (c : Curve) (t : Nat) (net size : Int) : Int := cost c t net size + fee (cost c t net size)
+
+/-! ## The mark -/
+
+/-- The mark may move this far per second: one point a minute. -/
+def markRate : Nat := unit / 60
+
+/-- Move `mark` toward `target` by at most `step`. -/
+def follow (mark target step : Nat) : Nat :=
+  if mark ≤ target then min target (mark + step) else max target (mark - step)
+
+/-! ## A market -/
+
+inductive Status where
+  | live
+  /-- Ruled real: everything settles at `top`. -/
+  | real
+  /-- The price fell to `fadedAt` or below: everything settles at the mark. -/
+  | faded
+deriving Repr, DecidableEq
+
+structure Market where
+  curve : Curve
+  openedAt : Nat
+  /-- The mark, and when it was last moved. -/
+  mark : Nat
+  markAt : Nat
+  status : Status
+deriving Repr
+
+/-- A new market: the mark starts at the opening level. -/
+def openMarket (c : Curve) (now : Nat) : Market := ⟨c, now, c.opening, now, .live⟩
+
+/-- The price now, with the players net long `net`. -/
+def priceAt (m : Market) (now : Nat) (net : Int) : Nat := price m.curve (now - m.openedAt) net
+
+/-- Bring a live market up to `now`: the mark follows the price, and the market fades if the price is at or
+below `fadedAt`. A market that is no longer live does not change. -/
+def touch (m : Market) (now : Nat) (net : Int) : Market :=
+  match m.status with
+  | .live =>
+    let p := priceAt m now net
+    let mark := follow m.mark p (markRate * (now - m.markAt))
+    { m with mark := mark, markAt := max m.markAt now, status := if p ≤ fadedAt then .faded else .live }
+  | _ => m
+
+/-- The moderator rules the post real. Only a live market can be ruled. -/
+def ruleReal (m : Market) : Option Market :=
+  match m.status with
+  | .live => some { m with mark := top, status := .real }
+  | _ => none
+
+/-- The price every position is settled at once a market is no longer live. -/
+def settleAt (m : Market) : Option Nat :=
+  match m.status with
+  | .live => none
+  | .real => some top
+  | .faded => some m.mark
+
+/-! ## Margin
+
+A long may use leverage: it is liquidated when its equity at the mark no longer covers the maintenance
+margin, as in the engine. A short posts the whole jump: its equity must stay at or above zero even at `top`,
+so a ruling can never leave it owing. -/
+
+/-- A short (or flat) account is covered if it would still be worth something at 100. -/
+def covered (a : Account) : Prop := 0 ≤ equityAt top a
+
+instance (a : Account) : Decidable (covered a) := by unfold covered; exact inferInstance
+
+/-! ## Checks by evaluation: the numbers in `docs/soon-perp.md` -/
+
+/-- One day half-life: nothing lost at the start, a quarter after half a day, half after a day. -/
+example : bleed 86400 0 = 1000000 ∧ bleed 86400 43200 = 750000 ∧ bleed 86400 86400 = 500000
+    ∧ bleed 86400 172800 = 250000 := by decide +kernel
+
+/-- The example curve: opens at 15, 0.008 of a point per unit, one day half-life. -/
+def example15 : Curve := ⟨15 * unit, 8000, 86400⟩
+
+/-- Buying the first unit costs 15.004; the fee on it is 0.07502; selling it straight back returns 15.004
+before the fee. A short of one unit from flat receives 14.996 before the fee. -/
+example : cost example15 0 0 1000000 = 15004000 ∧ fee 15004000 = 75020
+    ∧ cost example15 0 1000000 (-1000000) = -15004000 ∧ cost example15 0 0 (-1000000) = -14996000 := by
+  decide +kernel
+
+/-- 720 units of net long take the price from 15 to 20.76; a day later the same position prices at 10.38. -/
+example : price example15 0 0 = 15000000 ∧ price example15 0 720000000 = 20760000
+    ∧ price example15 86400 720000000 = 10380000 := by decide +kernel
+
+/-- The mark moves at most one point a minute toward the price, and stops there. -/
+example : follow 15000000 20760000 (markRate * 120) = 16999920 ∧ follow 15000000 15500000 (markRate * 120) = 15500000
+    ∧ follow 15000000 9000000 (markRate * 60) = 14000040 := by decide +kernel
+
+end Soon.Rumor

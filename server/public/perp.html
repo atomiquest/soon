@@ -203,8 +203,8 @@ a{color:var(--signal)}
         </button>
         <div style="flex:1 1 200px;min-width:0;display:flex;flex-direction:column;gap:6px">
           <h2 id="h-oracle" style="margin:0">Long or short? Can't decide? Ask the ball.</h2>
-          <p id="ball-says" aria-live="polite" style="margin:0;font:700 22px/1.2 'Space Grotesk',sans-serif;color:var(--signal);min-height:1.2em">Tap it.</p>
-          <p class="note" style="margin:0">It answers the way they post: vaguely. Not advice. It is a ball.</p>
+          <p id="ball-says" aria-live="polite" style="margin:0;font:700 20px/1.2 'JetBrains Mono',ui-monospace,monospace;letter-spacing:.04em;color:var(--signal);min-height:1.2em">SHAKE ME</p>
+          <p class="note" style="margin:0">Not advice. It is a ball.</p>
         </div>
       </div>
     </section>
@@ -666,8 +666,8 @@ $("signup").addEventListener("submit", (e) => {
   act(async () => { const r = await api("POST", "/api/signup", { name: $("name").value }); token = r.token; try { localStorage.setItem("soon-token", token); localStorage.setItem("soon-keep", "1"); } catch {} toast(`You're in, ${r.name}. You have 10,000 play money: pick a rumor and go long or short.`); }).then(refreshPreview);
 });
 for (const id of ["guest-long", "guest-short"]) $(id).onclick = () => { $("name").scrollIntoView({ block: "center", behavior: "smooth" }); $("name").focus({ preventScroll: true }); toast("Enter a name first. It takes two seconds."); };
-// The ball: asked, it shakes and gives one of our own vague answers. It never repeats itself twice in a row.
-const BALL = [["SOON", "Signs point to soon."], ["HAZY", "Reply hazy. Like the post."], ["LATER", "Ask again after the announcement."], ["HMM", "My sources say: something."], ["VAGUE", "Outlook: vague."], ["YES?", "It is certain. Probably."], ["SHH", "Cannot say more at this time."], ["BIG", "Big things are coming. Or not."], ["2 WKS", "Two more weeks."], ["BURGER", "I smell a nothing burger."], ["BELIEVE", "You want to believe. So believe."], ["NOPE", "Don't count on it. Or do."], ["TRUST", "Trust the plan. There is no plan."], ["BRIEFED", "We were briefed. Can't share."], ["LONG", "Long. No reason."], ["SHORT", "Short. No reason."]];
+// The ball: asked, it shakes and answers in the short, flat voice of a fortune ball. It never repeats itself twice in a row.
+const BALL = [["YES", "IT IS CERTAIN"], ["YES", "WITHOUT A DOUBT"], ["YES", "SIGNS POINT TO YES"], ["YES", "OUTLOOK GOOD"], ["HAZY", "REPLY HAZY, TRY AGAIN"], ["LATER", "ASK AGAIN LATER"], ["HAZY", "CANNOT PREDICT NOW"], ["SHH", "BETTER NOT TELL YOU NOW"], ["NO", "DON'T COUNT ON IT"], ["NO", "MY SOURCES SAY NO"], ["NO", "VERY DOUBTFUL"], ["SOON", "SIGNS POINT TO SOON"], ["SOON", "ASK AGAIN SOON"], ["VAGUE", "OUTLOOK VAGUE"]];
 let ballLast = -1, ballBusy = false;
 $("ball").onclick = () => {
   if (ballBusy) return;

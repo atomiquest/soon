@@ -117,6 +117,7 @@ a{color:var(--signal)}
         <div><b>Real if:</b> <span id="m-realif"></span></div>
         <div class="bar"><a id="m-link" target="_blank" rel="noopener noreferrer" style="min-height:44px;display:inline-flex;align-items:center">Open the post on X</a><span class="mute" id="m-by"></span><a id="m-evidence" target="_blank" rel="noopener noreferrer" hidden>The evidence</a></div>
       </div>
+      <div class="box" id="m-call" hidden></div>
       <div class="stats" id="m-stats" hidden>
         <div class="stat"><b id="m-price"></b><span>SOON index (0 to 100)</span></div>
         <div class="stat"><b id="m-mark"></b><span>Mark (for liquidations)</span></div>
@@ -164,7 +165,8 @@ a{color:var(--signal)}
         <li>Each market is one vague post. Its <b>SOON index</b>, 0 to 100, is the crowd's odds that what it hints at turns out real.</li>
         <li><b>Long</b> if you think it is real and soon. <b>Short</b> if you think it is a nothing burger.</li>
         <li><b>The index bleeds.</b> Left alone it halves every half-life. Only buying holds it up. A rumor nobody believes starves and closes near zero.</li>
-        <li><b>If it is ruled real</b>, the index jumps to 100 and everything settles there.</li>
+        <li><b>If it turns out real</b>, the index jumps to 100 and everything settles there.</li>
+        <li><b>Anyone can call it.</b> Post a link to the proof and a 500 bond. If nobody disputes it within 6 hours, it settles at 100 and you get the bond back plus 250. Anyone can dispute with their own 500; then the moderator decides and the one who was right takes both bonds.</li>
         <li><b>Buying moves the price</b>, so the first in can sell to the later ones.</li>
         <li><b>Longs can use up to 3x.</b> A leveraged long is liquidated if the index falls past its margin. The bleed alone does that to a 3x long in about half a half-life.</li>
         <li><b>Shorts lock up the whole jump</b> to 100, so they are never liquidated and never owe more.</li>
@@ -299,7 +301,7 @@ function render() {
   const m = picked == null ? null : s.markets[picked];
   for (const id of ["m-terms", "m-stats", "chart"]) $(id).toggleAttribute("hidden", !m); // the chart is SVG: it has no .hidden property
   $("trade").hidden = !m || !s.me;
-  if (!m) { $("m-title").textContent = "Pick a rumor"; $("m-text").hidden = true; $("m-tag").hidden = true; renderAdmin(); return; }
+  if (!m) { $("m-call").hidden = true; callSeen = ""; $("m-title").textContent = "Pick a rumor"; $("m-text").hidden = true; $("m-tag").hidden = true; renderAdmin(); return; }
   $("m-title").textContent = `$SOON-${m.ticker}`;
   $("m-tag").hidden = m.open;
   $("m-tag").textContent = outcomeText[m.outcome] ?? "";
@@ -311,6 +313,7 @@ function render() {
   $("m-by").textContent = `by @${m.author} · spotted by ${m.spotter} · opened ${ago(s.now - m.opened_at)}`;
   $("m-evidence").hidden = !m.evidence;
   if (m.evidence) $("m-evidence").href = m.evidence;
+  renderCall(m);
   $("m-price").textContent = pts(m.price);
   $("m-mark").textContent = m.open ? pts(m.mark) : "settled";
   $("m-bleed").textContent = halfName(m.half);
@@ -377,6 +380,35 @@ async function go(side) {
   });
 }
 
+// ---- calling a post real, and disputing a call: bonds are the engine's, this only shows them ----
+let callSeen = "";
+function renderCall(m) {
+  const box = $("m-call"), c = m.call, me = !!state.me;
+  const left = c?.expires_at == null ? null : c.expires_at - state.now;
+  const sig = JSON.stringify([m.k, m.open, me, c && [c.by, c.disputed_by, c.mine, left > 0]]);
+  box.hidden = !m.open || (!c && !me);
+  if (c && !c.disputed_by) { const t = box.querySelector("[data-left]"); if (t && left > 0) t.textContent = span(left); }
+  if (sig === callSeen) return;
+  callSeen = sig;
+  if (box.hidden) return box.replaceChildren();
+  const bond = usd(state.bond), proof = (href, label) => el("a", { href, target: "_blank", rel: "noopener noreferrer" }, label);
+  if (!c) {
+    const ev = el("input", { placeholder: "https://... link to the proof", "aria-label": "Link to the proof that it is real", inputmode: "url", autocomplete: "off", style: "flex:1 1 220px" });
+    return box.replaceChildren(el("b", {}, "Did it turn out real?"),
+      el("div", { class: "bar" }, ev, el("button", { onclick: () => act(async () => { await api("POST", "/api/call", { market: m.k, evidence: ev.value }); toast(`Called. ${bond} bond posted.`); }) }, `Call it real (${bond} bond)`)),
+      el("p", { class: "note" }, `If nobody disputes within 6 hours, it settles at 100 and you get the bond back plus ${usd(state.finder)}. If the moderator finds you wrong, the bond is gone.`));
+  }
+  const head = el("div", {}, el("b", {}, c.by), " says this is real: ", proof(c.evidence, "the proof"));
+  if (c.disputed_by) return box.replaceChildren(head, el("div", {}, el("b", {}, c.disputed_by), " disputes it", ...(c.counter ? [": ", proof(c.counter, "their link")] : ["."])), el("div", { class: "mute" }, "The moderator decides. Whoever is right takes both bonds."));
+  if (!(left > 0)) return box.replaceChildren(head, el("div", { class: "mute" }, "Nobody disputed it in time. It settles at 100 at the next tick."));
+  const rows = [head, el("div", {}, "Unless someone disputes it within ", el("b", { "data-left": "1" }, span(left)), ", everything here settles at 100.")];
+  if (me && !c.mine) {
+    const link = el("input", { placeholder: "https://... why it is not real (optional)", "aria-label": "Link showing it is not real", inputmode: "url", autocomplete: "off", style: "flex:1 1 220px" });
+    rows.push(el("div", { class: "bar" }, link, el("button", { class: "go-short", style: "flex:0 0 auto;padding:0 16px", onclick: () => act(async () => { await api("POST", "/api/dispute", { market: m.k, link: link.value }); toast(`Disputed. ${bond} bond posted. The moderator decides.`); }) }, `Dispute (${bond} bond)`)));
+  }
+  box.replaceChildren(...rows);
+}
+
 // ---- showing who you are: post a code from your X account, the moderator looks ----
 let whoSeen = "";
 function renderWho() {
@@ -413,13 +445,18 @@ async function renderAdmin() {
   $("admin").hidden = !on;
   if (!on) return;
   $("mod-opening").placeholder = `${pts(state.opening_next)} from the record`;
-  const live = state.markets.filter((m) => m.open), sig = JSON.stringify(live.map((m) => m.k));
+  const live = state.markets.filter((m) => m.open), sig = JSON.stringify(live.map((m) => [m.k, m.call && [m.call.by, m.call.disputed_by]]));
   if (sig !== rowsSeen) {
     rowsSeen = sig;
     $("admin-rows").replaceChildren(...live.map((m) => {
       const ev = el("input", { placeholder: "https://... link to what makes it real", "aria-label": "Evidence link", style: "flex:1 1 260px" });
       return el("div", { class: "box" },
         el("div", {}, el("a", { href: m.link, target: "_blank", rel: "noopener noreferrer" }, `$SOON-${m.ticker}`), ` · real if: ${m.real_if}`),
+        ...(m.call ? [el("div", { class: "quote" }, el("b", {}, m.call.by), " called it real: ", el("a", { href: m.call.evidence, target: "_blank", rel: "noopener noreferrer" }, "their proof"),
+          ...(m.call.disputed_by ? [". ", el("b", {}, m.call.disputed_by), " disputes it", ...(m.call.counter ? [": ", el("a", { href: m.call.counter, target: "_blank", rel: "noopener noreferrer" }, "their link")] : []), ". Your call: whoever is right takes both bonds."] : [". Not disputed yet; it stands by itself when its 6 hours are up. You can also decide now."]),
+          el("div", { class: "bar", style: "margin-top:8px" },
+            el("button", { class: "primary", onclick: () => adminDo("/api/admin/rule", { market: m.k, evidence: m.call.evidence }, "Ruled real. The caller is paid.") }, "The call is right: REAL"),
+            el("button", { onclick: () => adminDo("/api/admin/not-real", { market: m.k }, "Call rejected. The market carries on.") }, "The call is wrong")))] : []),
         el("div", { class: "bar" }, ev,
           el("button", { class: "primary", onclick: () => adminDo("/api/admin/rule", { market: m.k, evidence: ev.value }, "Ruled real. Everything settled at 100.") }, "Rule it REAL"),
           el("button", { onclick: () => adminDo("/api/admin/remove", { market: m.k }, "Market removed.") }, "Remove"),

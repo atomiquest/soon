@@ -188,21 +188,119 @@ def step (g : Game) (j : Json) : Except String (Game × Json) := do
       ("markets", Json.arr (tables g now).toArray), ("leaderboard", Json.arr (leaderboard g).toArray)])
   | other => throw s!"unknown cmd: {other}"
 
-partial def loop (stdin stdout : IO.FS.Stream) (g : Game) : IO Unit := do
+/-! ## Claims, bonds and disputes (`Soon/Court.lean`) around the game -/
+
+open Soon.Court (Court)
+
+/-- `Balanced`, computed: the court holds exactly the bonds of the open claims. -/
+def balancedNow (c : Court) : Bool := c.held == (c.claims.map Court.owed).sum
+
+def claimJson : Option Court.Claim → Json
+  | none => Json.null
+  | some cl => Json.mkObj [("claimant", toJson cl.claimant), ("made_at", toJson cl.madeAt),
+      ("disputer", (cl.disputer.map toJson).getD Json.null), ("expires_at", toJson (cl.madeAt + Court.window))]
+
+def okC (c : Court) (extra : List (String × Json)) : Json :=
+  Json.mkObj ([("ok", toJson true)] ++ extra ++
+    [("conserved", toJson (conservedNow c.game)), ("balanced", toJson (balancedNow c))])
+
+def hasClaim (c : Court) (k : Nat) : Bool := (c.claims[k]?.bind id).isSome
+
+/-- One market's part of a tick: sync, liquidate; then an unchallenged claim whose window has passed stands;
+otherwise settle the market if it has faded, returning the bonds of any claim still open on it. -/
+def tickCourt (c : Court) (now k : Nat) : Court × Json :=
+  let g1 := synced c.game now k
+  let (g2, liq) := sweep g1 now k
+  let c2 : Court := { c with game := g2 }
+  let mark := (g2.tables[k]?.map (·.market.mark)).getD 0
+  let row (c' : Court) (faded upheld : Bool) : Court × Json :=
+    (c', Json.mkObj [("market", toJson k), ("liquidated", toJson liq), ("faded", toJson faded),
+      ("upheld", toJson upheld), ("mark", toJson mark)])
+  match Court.expire c2 now k with
+  | some c3 => row c3 false true
+  | none =>
+    match fadeG g2 k with
+    | none => row c2 false false
+    | some g3 =>
+      let c3 : Court := { c2 with game := g3 }
+      row ((Court.refund c3 k).getD c3) true false
+
+/-- Apply one command to the court. Commands the court does not know go to the game. -/
+def stepCourt (c : Court) (j : Json) : Except String (Court × Json) := do
+  let cmd ← j.getObjValAs? String "cmd"
+  let done (r : Option Court) (extra : Court → List (String × Json)) : Court × Json :=
+    match r with
+    | some c' => (c', okC c' (extra c'))
+    | none => (c, refused "refused")
+  let at_ (now k : Nat) : Court := { c with game := synced c.game now k }
+  match cmd with
+  | "open_market" =>
+    let now ← nat j "now"
+    let curve : Rumor.Curve := ⟨← nat j "opening", natOr j "slope" 8000, natOr j "half" 86400⟩
+    if curve.half = 0 ∨ curve.opening = 0 ∨ Rumor.maxLevel < curve.opening then return (c, refused "bad curve") else
+    let k := c.game.tables.length
+    return done (Court.openMarket c now curve (← nat j "spotter"))
+      (fun c' => [("market", toJson k), ("price", toJson ((c'.game.tables[k]?.map (priceNow · now)).getD 0))])
+  | "claim" =>
+    let now ← nat j "now"; let p ← nat j "player"; let k ← nat j "market"
+    return done (Court.claim (at_ now k) now p k)
+      (fun c' => [("wallet", toJson (c'.game.wallets[p]?.getD 0)), ("claim", claimJson (c'.claims[k]?.bind id))])
+  | "dispute" =>
+    let now ← nat j "now"; let p ← nat j "player"; let k ← nat j "market"
+    return done (Court.dispute (at_ now k) now p k)
+      (fun c' => [("wallet", toJson (c'.game.wallets[p]?.getD 0)), ("claim", claimJson (c'.claims[k]?.bind id))])
+  | "reject_claim" =>
+    let now ← nat j "now"; let k ← nat j "market"
+    return done (Court.reject (at_ now k) k) (fun c' => [("wallets", toJson c'.game.wallets)])
+  | "rule_real" =>
+    -- The moderator rules a post real. If a claim is open on it, that claim stands.
+    let now ← nat j "now"; let k ← nat j "market"
+    let c1 := at_ now k
+    let r := if hasClaim c1 k then Court.uphold c1 k else Court.lift c1 (ruleG · k)
+    return done r (fun c' => [("settled_at", toJson Rumor.top), ("wallets", toJson c'.game.wallets)])
+  | "void_market" =>
+    -- An admin removes a market. Bonds of a claim still open on it go back.
+    let now ← nat j "now"; let k ← nat j "market"
+    let c1 := at_ now k
+    let mark := (c1.game.tables[k]?.map (·.market.mark)).getD 0
+    let r := (Court.lift c1 (voidTable · k)).map (fun c2 => (Court.refund c2 k).getD c2)
+    return done r (fun c' => [("settled_at", toJson mark), ("wallets", toJson c'.game.wallets)])
+  | "tick" =>
+    let now ← nat j "now"
+    let (c', rows) := (List.range c.game.tables.length).foldl (fun (c, rows) k =>
+      match c.game.tables[k]? with
+      | some t => if t.settled then (c, rows) else let (c', r) := tickCourt c now k; (c', rows ++ [r])
+      | none => (c, rows)) (c, [])
+    return (c', okC c' [("markets", Json.arr rows.toArray), ("wallets", toJson c'.game.wallets)])
+  | "season_reset" =>
+    return done (Court.seasonReset c) (fun c' => [("wallets", toJson c'.game.wallets)])
+  | "state" =>
+    let now ← nat j "now"
+    let g := c.game
+    return (c, Json.mkObj [("ok", toJson true), ("wallets", toJson g.wallets), ("minted", toJson g.minted),
+      ("burned", toJson g.burned), ("held", toJson c.held), ("conserved", toJson (conservedNow g)),
+      ("balanced", toJson (balancedNow c)), ("bond", toJson Court.bond), ("finder", toJson Court.finder),
+      ("markets", Json.arr (tables g now).toArray), ("claims", Json.arr (c.claims.map claimJson).toArray),
+      ("leaderboard", Json.arr (leaderboard g).toArray)])
+  | _ =>
+    let (g', reply) ← step c.game j
+    return ({ c with game := g' }, reply)
+
+partial def loop (stdin stdout : IO.FS.Stream) (c : Court) : IO Unit := do
   let line ← stdin.getLine
   if line.isEmpty then return
   let text := line.trimAscii.toString
-  if text.isEmpty then loop stdin stdout g
+  if text.isEmpty then loop stdin stdout c
   else
-    let (g', reply) :=
-      match Json.parse text >>= step g with
+    let (c', reply) :=
+      match Json.parse text >>= stepCourt c with
       | .ok r => r
-      | .error e => (g, refused e)
+      | .error e => (c, refused e)
     stdout.putStrLn reply.compress
     stdout.flush
-    loop stdin stdout g'
+    loop stdin stdout c'
 
 end SoonPerp
 
 def main : IO Unit := do
-  SoonPerp.loop (← IO.getStdin) (← IO.getStdout) Soon.RumorGame.empty
+  SoonPerp.loop (← IO.getStdin) (← IO.getStdout) Soon.Court.empty

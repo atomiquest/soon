@@ -15,7 +15,9 @@ process: one JSON object per line in, one per line out, in order. It holds the w
   point a minute), and the market fades if the price is at or below 0.5.
 
 Every reply to a state-changing command carries `conserved` (wallets + vaults + burned = minted, computed).
-It must always be `true`.
+It must always be `true`. Replies from the claim commands, `tick` and `state` also carry `balanced`: the court
+holds exactly the bonds of the open claims. A bond is destroyed when posted and created again when paid out,
+so `conserved` holds at every moment without an escrow account.
 
 | `cmd` | Fields | Reply on success |
 |---|---|---|
@@ -26,11 +28,14 @@ It must always be `true`.
 | `defund` | `now`, `player`, `market`, `amount` | `wallet`, `seat`. The seat must still meet the margin rule. |
 | `trade` | `now`, `player`, `market`, `size` | `paid` (negative: received), `price` (after the trade), `mark`, `seat`. |
 | `cash_out` | `now`, `player`, `market` | `wallet`, `seat`. Only with no open position. |
-| `tick` | `now` | `markets`: for each unsettled market, `mark`, `liquidated` (players) and `faded`; `wallets`. Call it on a timer. |
-| `rule_real` | `market`, `now` | `settled_at` (100.0), `wallets`. Live markets only. Settles every position at 100. |
-| `void_market` | `market`, `now` | `settled_at` (the mark), `wallets`. Admin removal. |
+| `tick` | `now` | `markets`: for each unsettled market, `mark`, `liquidated` (players), `upheld` (an undisputed claim's window passed: the market was ruled real and the claimant paid the bond back plus the finder's 250) and `faded` (bonds of a claim still open go back); `wallets`. Call it on a timer. |
+| `rule_real` | `market`, `now` | `settled_at` (100.0), `wallets`. Live markets only. Settles every position at 100. If a claim is open on the market it stands: the claimant is paid. |
+| `claim` | `now`, `player`, `market` | `wallet`, `claim`. The player says the post is real and posts the bond (500). One open claim per live market. |
+| `dispute` | `now`, `player`, `market` | `wallet`, `claim`. Another player disputes an undisputed claim inside its window (6 hours) and posts the same bond. |
+| `reject_claim` | `market`, `now` | `wallets`. The moderator finds the claim wrong: the disputer is paid both bonds, or with no disputer the bond is gone. The market carries on. |
+| `void_market` | `market`, `now` | `settled_at` (the mark), `wallets`. Admin removal. Bonds of a claim still open go back. |
 | `season_reset` | | `wallets`. Only when every market is settled. |
-| `state` | `now` | `wallets`, `minted`, `burned`, `conserved`, `markets`, `leaderboard`. Changes nothing. |
+| `state` | `now` | `wallets`, `minted`, `burned`, `held` (bonds the court owes back), `conserved`, `balanced`, `bond`, `finder`, `markets`, `claims` (one per market: `null` or `{claimant, made_at, disputer, expires_at}`), `leaderboard`. Changes nothing. |
 
 **The margin rule.** A long must have equity of at least 33.34% of its notional when it is opened or when
 money is taken out, measured at the lower of the mark and the price. It is liquidated by `tick` when its

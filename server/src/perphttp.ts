@@ -81,6 +81,7 @@ export function serve(game: PerpGame, clock: () => number, adminKey?: string): S
         if (market === undefined) return send(400, { ok: false, error: "Which market?" });
         if (route === "POST /api/admin/rule") return done(await game.rule(market, text(b.evidence), clock()));
         if (route === "POST /api/admin/remove") return done(await game.remove(market, clock()));
+        if (route === "POST /api/admin/not-real") return done(await game.notReal(market, clock()));
         return send(404, { ok: false, error: "Not found." });
       }
 
@@ -97,6 +98,8 @@ export function serve(game: PerpGame, clock: () => number, adminKey?: string): S
         if (amount === undefined || amount === 0) return send(400, { ok: false, error: "Amount must be a positive whole number of millionths." });
         return done(await (route.endsWith("/fund") ? game.fund(player, market, amount, clock()) : game.defund(player, market, amount, clock())));
       }
+      if (route === "POST /api/call") return done(await game.call(player, market, text(body.evidence), clock()));
+      if (route === "POST /api/dispute") return done(await game.dispute(player, market, text(body.link), clock()));
       if (route === "POST /api/cashout") return done(await game.cashOut(player, market, clock()));
       if (route === "POST /api/trade" || route === "POST /api/quote") {
         const size = whole(body.size, true);

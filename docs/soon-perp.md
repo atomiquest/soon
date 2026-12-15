@@ -139,9 +139,12 @@ insurance pool or the tighter rule.
 
 ## Weak points, stated plainly
 
-- **The ruling is a person's judgment.** In the curated game it is the moderator's. The bond-and-dispute plan
-  (issue 49) fits here better than it fit heat: anyone claims "it's real" with a bond and a link, anyone
-  disputes, the moderator settles only the disputes.
+- **The ruling can be anyone's call, with money behind it** (`Soon/Court.lean`, built 15 Dec). A player posts a
+  link to the proof and a 500 bond. If nobody disputes within 6 hours the market settles at 100 and the caller
+  gets the bond back plus 250. Anyone may dispute with the same bond; then the moderator decides and whoever
+  was right takes both. The moderator can still rule at any time. What this does not solve: an undisputed
+  false call stands if nobody is watching for six hours (the players short that market are told at once and
+  lose everything if they let it stand), and a disputed call is still one moderator's judgment.
 - **The moderator knows the ruling first.** A moderator who also plays can front-run their own ruling. For a
   play-money game among friends the fix is that the house account does not trade and rulings are logged with
   their evidence.

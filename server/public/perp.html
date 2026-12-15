@@ -241,19 +241,6 @@ section.deal .go-short{background:transparent;color:var(--paper);border:1.5px so
         <p class="note" id="preview"></p>
       </div>
     </section>
-    <section id="oracle" aria-labelledby="h-oracle" style="background:var(--ink);isolation:isolate" hidden>
-      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:20px">
-        <div class="ball-seat">
-          <button id="ball" type="button" aria-label="Ask the ball: long or short?">
-            <img src="/ball-cut.webp" width="466" height="466" alt=""><span id="ball-window"></span>
-          </button>
-        </div>
-        <div style="flex:1 1 200px;min-width:0;display:flex;flex-direction:column;gap:6px">
-          <h2 id="h-oracle" style="margin:0">Long or short? Can't decide? Ask the ball.</h2>
-          <p id="ball-says" aria-live="polite" style="margin:0;font:800 clamp(24px,4vw,36px)/1.05 'Inter Tight',sans-serif;letter-spacing:-.02em;min-height:1.05em">SHAKE ME</p>
-        </div>
-      </div>
-    </section>
     <section id="m-more" aria-label="The briefcase, numbers and chart" hidden>
       <div class="box" id="m-call" data-case="idle" hidden>
         <div id="m-call-body"></div>
@@ -266,6 +253,19 @@ section.deal .go-short{background:transparent;color:var(--paper);border:1.5px so
         <div class="stat"><b id="m-net"></b><span>Players' net position</span></div>
       </div>
       <div style="flex:2 1 320px;min-width:0"><svg class="chart" id="chart" role="img" aria-label="The index over time" hidden></svg></div>
+      </div>
+    </section>
+    <section id="oracle" aria-labelledby="h-oracle" style="background:var(--ink);isolation:isolate" hidden>
+      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:20px">
+        <div class="ball-seat">
+          <button id="ball" type="button" aria-label="Ask the ball: long or short?">
+            <img src="/ball-cut.webp" width="466" height="466" alt=""><span id="ball-window"></span>
+          </button>
+        </div>
+        <div style="flex:1 1 200px;min-width:0;display:flex;flex-direction:column;gap:6px">
+          <h2 id="h-oracle" style="margin:0">Long or short? Can't decide? Ask the ball.</h2>
+          <p id="ball-says" aria-live="polite" style="margin:0;font:800 clamp(24px,4vw,36px)/1.05 'Inter Tight',sans-serif;letter-spacing:-.02em;min-height:1.05em">SHAKE ME</p>
+        </div>
       </div>
     </section>
   </div>

@@ -247,4 +247,33 @@ theorem liquidateG_inv {g g' : Game} {now k i : Nat} (h : liquidateG g now k i =
   obtain ⟨t, t', a, al, e1, ht, ht', hm, _, _, _, _, h1, h2, _, _⟩ := liquidateG_charges h
   exact ⟨t, t', ht, ht', hm, fun hi => by rw [hm]; exact closeAt_inv h2 (tradeCost_inv h1 hi)⟩
 
+/-! ## Part 2: a live table is not free to trade -/
+
+/-- **After a sync, a table that is still live has a price above 0.5 and a bleed above zero.** The bleed is
+exactly zero after twenty half-lives, and there a trade is free; `syncG` fades the market long before. -/
+theorem syncG_live {g g' : Game} {now k : Nat} {t' : Table} (h : syncG g now k = some g')
+    (ht' : g'.tables[k]? = some t') (hl : t'.market.status = Rumor.Status.live) :
+    Rumor.fadedAt < priceNow t' now
+      ∧ 0 < Rumor.bleed t'.market.curve.half (now - t'.market.openedAt)
+      ∧ 0 < Rumor.levelE t'.market.curve (net t') := by
+  unfold syncG at h; split at h
+  · cases h
+  · rename_i t ht; split at h
+    · cases h
+      rw [tables_set_self ht] at ht'; cases ht'
+      have hc := Rumor.touch_curve t.market now (net t)
+      have hn : net { t with market := Rumor.touch t.market now (net t) } = net t := rfl
+      simp only [priceNow, Rumor.priceAt, hn, hc.1, hc.2]
+      exact ⟨Rumor.touch_live_price hl, Rumor.touch_live_bleed hl, Rumor.touch_live_level hl⟩
+    · cases h
+
+/-- So every purchase at a live, just-synced table costs more than zero and carries a fee. -/
+theorem syncG_live_buy_costs {g g' : Game} {now k : Nat} {t' : Table} {s : Int} (h : syncG g now k = some g')
+    (ht' : g'.tables[k]? = some t') (hl : t'.market.status = Rumor.Status.live) (hs : 0 < s) :
+    0 < Rumor.cost t'.market.curve (now - t'.market.openedAt) (net t') s
+      ∧ 0 < Rumor.fee (Rumor.cost t'.market.curve (now - t'.market.openedAt) (net t') s) := by
+  obtain ⟨_, hb, hlv⟩ := syncG_live h ht' hl
+  have hc := Rumor.cost_pos hb hlv hs
+  exact ⟨hc, Rumor.fee_pos (by omega)⟩
+
 end Soon.RumorGame

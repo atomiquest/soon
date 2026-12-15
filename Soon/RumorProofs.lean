@@ -687,4 +687,100 @@ theorem costStaged_fits {c : Curve} (hc : Sized c) (t : Nat) {net size : Int} (h
   have h := mul_bound (a := (bleed c.half t : Int)) (A := 1000000) (by omega) ha
   exact ⟨ha, by omega⟩
 
+/-! ## L10 part 2: a live market is not free to trade
+
+The bleed reaches exactly zero after twenty half-lives, and at zero every trade is free (the counterexample
+in part 3 above). The game never gets there: a market fades when its price is at or below 0.5, and a price
+above 0.5 needs a bleed above zero. -/
+
+/-- `touch` never changes the line or the opening time. -/
+theorem touch_curve (m : Market) (now : Nat) (net : Int) :
+    (touch m now net).curve = m.curve ∧ (touch m now net).openedAt = m.openedAt := by
+  unfold touch
+  cases m.status <;> exact ⟨rfl, rfl⟩
+
+/-- **A market that is live after `touch` has a price above 0.5.** -/
+theorem touch_live_price {m : Market} {now : Nat} {net : Int} (h : (touch m now net).status = .live) :
+    fadedAt < priceAt m now net := by
+  have hl := touch_status m now net h
+  by_cases hp : priceAt m now net ≤ fadedAt
+  · have hf : (touch m now net).status = .faded := by simp [touch, hl, hp]
+    rw [hf] at h; cases h
+  · omega
+
+/-- A price above zero needs a bleed above zero and a level above zero. -/
+theorem price_pos {c : Curve} {t : Nat} {net : Int} (h : 0 < price c t net) :
+    0 < bleed c.half t ∧ 0 < levelE c net := by
+  unfold price at h
+  simp only [unit] at h
+  constructor
+  · rcases Nat.eq_zero_or_pos (bleed c.half t) with hb | hb
+    · rw [hb] at h; simp at h
+    · exact hb
+  · rcases Int.lt_or_le 0 (levelE c net) with hL | hL
+    · exact hL
+    · have hX : (bleed c.half t : Int) * levelE c net ≤ 0 := by
+        have := Int.mul_le_mul_of_nonneg_left hL (Int.natCast_nonneg (bleed c.half t))
+        simpa using this
+      generalize (bleed c.half t : Int) * levelE c net = X at h hX
+      omega
+
+/-- **A live, just-synced market has a bleed above zero**: the hypothesis `no_extraction_strict` needs. -/
+theorem touch_live_bleed {m : Market} {now : Nat} {net : Int} (h : (touch m now net).status = .live) :
+    0 < bleed m.curve.half (now - m.openedAt) := by
+  have hp := touch_live_price h
+  exact (price_pos (c := m.curve) (t := now - m.openedAt) (net := net) (by unfold priceAt at hp; omega)).1
+
+/-- And its line is above zero where the players stand. -/
+theorem touch_live_level {m : Market} {now : Nat} {net : Int} (h : (touch m now net).status = .live) :
+    0 < levelE m.curve net := by
+  have hp := touch_live_price h
+  exact (price_pos (c := m.curve) (t := now - m.openedAt) (net := net) (by unfold priceAt at hp; omega)).2
+
+/-- How far above zero: while the players' net position is on the line (a level of at most 99), a price above
+0.5 needs more than 0.5 / 99 of the line left, so the bleed is above 0.00505. Twenty half-lives are never
+reached: this is less than eight. -/
+theorem touch_live_bleed_floor {m : Market} {now : Nat} {net : Int} (h : (touch m now net).status = .live)
+    (ha : allowed m.curve net) : 5050 < bleed m.curve.half (now - m.openedAt) := by
+  have hp := touch_live_price h
+  unfold priceAt price at hp
+  obtain ⟨_, hmax⟩ := ha
+  have hX := Int.mul_le_mul_of_nonneg_left hmax (Int.natCast_nonneg (bleed m.curve.half (now - m.openedAt)))
+  simp only [unit, fadedAt, maxLevel] at hp hX
+  generalize (bleed m.curve.half (now - m.openedAt) : Int) * levelE m.curve net = X at hp hX
+  omega
+
+/-- A purchase costs more than zero wherever the bleed and the level are above zero. -/
+theorem cost_pos {c : Curve} {t : Nat} {n s : Int} (hb : 0 < bleed c.half t) (hl : 0 < levelE c n)
+    (hs : 0 < s) : 0 < cost c t n s := by
+  have hA : 0 < area2 c n s := by
+    rw [area2_eq_ends]
+    have := levelE_mono c (show n ≤ n + s by omega)
+    exact Int.mul_pos (by omega) hs
+  have hX : 0 < (bleed c.half t : Int) * area2 c n s := Int.mul_pos (by omega) hA
+  unfold cost
+  generalize (bleed c.half t : Int) * area2 c n s = X at hX
+  unfold cdiv; rw [costDen_eq]; omega
+
+/-- **A live market is not free to trade.** In a market that is live after `touch`, every purchase, of any
+size and from wherever the players stand, costs more than zero and carries a fee of at least a millionth. -/
+theorem live_buy_costs {m : Market} {now : Nat} {net s : Int} (h : (touch m now net).status = .live)
+    (hs : 0 < s) :
+    0 < cost m.curve (now - m.openedAt) net s ∧ 0 < fee (cost m.curve (now - m.openedAt) net s) := by
+  have hc := cost_pos (touch_live_bleed h) (touch_live_level h) hs
+  exact ⟨hc, fee_pos (by omega)⟩
+
+/-- `no_extraction_strict` for the game's case: a run that opens with a purchase in a market that is live
+after `touch` at that moment, on a line that opens above zero, ends with more than zero paid. -/
+theorem no_extraction_live {m : Market} {now : Nat} {net s : Int} {rest : List (Nat × Int)} {paid last : Int}
+    (hh : 0 < m.curve.half) (hl : (touch m now net).status = .live) (hop : 0 < m.curve.opening)
+    (ho : InOrder ((now - m.openedAt, s) :: rest)) (hs : 0 < s)
+    (hr : run m.curve 0 ((now - m.openedAt, s) :: rest) = some (paid, last)) : 0 < paid :=
+  no_extraction_strict hh ho (touch_live_bleed hl) hop hs hr
+
+/-- The floor is close to exact: at 0.0051 of the line a level of 99 still prices above 0.5, and at 0.00505
+it does not. -/
+example : fadedAt < price ⟨99 * unit, 0, 1⟩ 0 0 * 5100 / unit ∧ price ⟨99 * unit, 0, 1⟩ 0 0 * 5050 / unit ≤ fadedAt := by
+  decide +kernel
+
 end Soon.Rumor

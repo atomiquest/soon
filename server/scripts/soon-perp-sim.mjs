@@ -33,9 +33,10 @@ function lazy(P0, pReal, meanDays, side, lev, n = 200000) {
   }
   return { ev_per_unit: +(pnl / n).toFixed(3), return_on_margin: +((pnl / margin) * 100).toFixed(1) + "%", win_rate: +((wins / n) * 100).toFixed(1) + "%" };
 }
-const fair = (pReal, meanDays) => { let s = 0; const n = 400000; for (let i = 0; i < n; i++) { if (rnd() < pReal) s += 100 * D(-Math.log(1 - rnd()) * meanDays * 24); } return s / n; };
-const pReal = 0.15, meanDays = 1.5; const f = fair(pReal, meanDays);
-console.log(`world: ${pReal * 100}% of posts turn out real, after ${meanDays} days on average; half-life ${H} h. Fair opening level = ${f.toFixed(2)}`);
+// Break-even opening level for holding one unit to the end: 100 x the chance the post is ruled real before it fades.
+const fair = (P0, pReal, meanDays) => { let s = 0; const n = 400000; for (let i = 0; i < n; i++) s += world(P0, pReal, meanDays).real ? 100 : 0; return s / n; };
+const pReal = 0.15, meanDays = 1.5;
+console.log(`world: ${pReal * 100}% of posts turn out real, after ${meanDays} days on average; half-life ${H} h. Break-even opening level = ${fair(15, pReal, meanDays).toFixed(1)}`);
 for (const P0 of [4, 7.5, 15, 30]) {
   console.log(`\nopen at ${P0}:`);
   console.log("  lazy long 1x  ", JSON.stringify(lazy(P0, pReal, meanDays, 1, 1)));

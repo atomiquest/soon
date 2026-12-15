@@ -27,7 +27,12 @@ const whole = (v: unknown, allowNegative = false): number | undefined =>
   typeof v === "number" && Number.isSafeInteger(v) && (allowNegative || v >= 0) ? v : undefined;
 const text = (v: unknown): string => (typeof v === "string" ? v : "");
 
+/** Sign-up is a name and nothing else, so it is limited per address: 5 an hour. Behind a proxy the address is
+ *  the first one in x-forwarded-for. */
+const SIGNUPS_PER_HOUR = 5;
+
 export function serve(game: PerpGame, clock: () => number, adminKey?: string): Server {
+  const signups = new Map<string, number[]>();
   return createServer(async (req, res) => {
     const send = (status: number, body: unknown) => {
       res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" });
@@ -50,7 +55,15 @@ export function serve(game: PerpGame, clock: () => number, adminKey?: string): S
         return res.end(page());
       }
       if (route === "GET /api/state") return send(200, await game.view(clock(), player));
-      if (route === "POST /api/signup") return done(await game.signup(text((await readJson(req)).name)));
+      if (route === "POST /api/signup") {
+        const from = String(req.headers["x-forwarded-for"] ?? "").split(",")[0].trim() || req.socket.remoteAddress || "?";
+        const recent = (signups.get(from) ?? []).filter((t) => t > Date.now() - 3_600_000);
+        if (recent.length >= SIGNUPS_PER_HOUR) return send(429, { ok: false, error: "Too many sign-ups from here. Try again in an hour." });
+        const r = await game.signup(text((await readJson(req)).name));
+        if (r.ok) signups.set(from, [...recent, Date.now()]);
+        if (signups.size > 5000) signups.clear();
+        return done(r);
+      }
 
       if (url.pathname.startsWith("/api/admin/")) {
         if (!isAdmin) return send(403, { ok: false, error: "Admins only." });
@@ -62,6 +75,7 @@ export function serve(game: PerpGame, clock: () => number, adminKey?: string): S
         if (route === "POST /api/admin/reset") return done(await game.reset(clock()));
         if (route === "POST /api/admin/block") return done(await game.block(text(b.author)));
         const id = whole(b.id), market = whole(b.market);
+        if (route === "POST /api/admin/verify") { const who = whole(b.player); return who === undefined ? send(400, { ok: false, error: "Which player?" }) : done(await game.verify(who, b.ok === true, clock())); }
         if (route === "POST /api/admin/approve") return id === undefined ? send(400, { ok: false, error: "Which post?" }) : done(await game.approve(id, terms, clock()));
         if (route === "POST /api/admin/reject") return id === undefined ? send(400, { ok: false, error: "Which post?" }) : done(await game.reject(id, clock()));
         if (market === undefined) return send(400, { ok: false, error: "Which market?" });
@@ -73,6 +87,8 @@ export function serve(game: PerpGame, clock: () => number, adminKey?: string): S
       if (req.method !== "POST") return send(404, { ok: false, error: "Not found." });
       if (player === undefined) return send(401, { ok: false, error: "Sign up first." });
       const body = await readJson(req);
+      if (route === "POST /api/claim") return done(await game.claim(player, text(body.handle), clock()));
+      if (route === "POST /api/proof") return done(await game.proof(player, text(body.link), clock()));
       if (route === "POST /api/post") return done(await game.submit(player, { link: text(body.link), text: text(body.text), bigAccount: body.big === true }, clock()));
       const market = whole(body.market);
       if (market === undefined) return send(400, { ok: false, error: "Which market?" });

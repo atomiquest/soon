@@ -17,7 +17,7 @@ FROM node:22-bookworm-slim
 ENV NODE_ENV=production SOON_ENGINE=/app/soon-perp SOON_DATA=/data SOON_SPEED=1
 WORKDIR /app/server
 COPY --from=engine /src/.lake/build/bin/soon-perp /app/soon-perp
-COPY server/package.json ./
+COPY server/package.json server/seed.json ./
 COPY server/src ./src
 COPY server/public ./public
 RUN mkdir -p /data && chown -R node:node /data

@@ -232,6 +232,12 @@ export class PerpGame {
     return this.pending.filter((p) => p.at + PENDING_SECONDS > now);
   }
 
+  /** Whether a post has had a market this season, whatever became of it. */
+  hasPost(link: string): boolean {
+    const match = X_LINK.exec(link.trim());
+    return match !== null && this.markets.some((m) => m.postId === match[2]);
+  }
+
   /** A player sends a post to the moderator. Nothing opens until the moderator approves it. */
   async submit(player: number, post: { link: string; text?: string; bigAccount: boolean }, now: number): Promise<Result> {
     const recent = (this.attempts.get(player) ?? []).filter((t) => t > now - 3600);

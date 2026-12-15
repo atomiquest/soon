@@ -204,4 +204,178 @@ theorem price_mono (c : Curve) (t : Nat) {net net' : Int} (h : net ≤ net') : p
   apply Nat.div_le_div_right
   exact Int.toNat_le_toNat (Int.mul_le_mul_of_nonneg_left (levelE_mono c h) (Int.natCast_nonneg _))
 
+/-! ## Part 3: trading alone cannot take money from the house
+
+The players as a whole start flat, are never net short, and trade in time order, with no ruling. Then what
+they have paid in total, fees included, is never below zero: they have got back no more than they put in.
+
+Why. Write `A n` for the area under the line from 0 to `n` (`area2 c 0 n`); it is at least 0 for `n ≥ 0`. A
+trade from `n` to `n'` at a time when the bleed is `b` costs `b × (A n' − A n)`, rounded up. The bleed only
+falls. So money put in early is put in at a high bleed and taken out later at a lower one. The induction
+below carries exactly that: at any point, the bleed so far times the area the players hold, plus what they
+have paid, is at least zero. -/
+
+/-- Trades as (seconds since the market opened, size). Starting from the players' net position `net`, apply
+them in order. `none` if a trade lands on a net position that is not allowed or is negative (the players as a
+whole net short). Otherwise the total paid, fees included, and the final net position. -/
+def run (c : Curve) : Int → List (Nat × Int) → Option (Int × Int)
+  | net, [] => some (0, net)
+  | net, (t, s) :: rest =>
+    if 0 ≤ net + s ∧ allowed c (net + s) then
+      (run c (net + s) rest).map (fun (paid, last) => (pay c t net s + paid, last))
+    else none
+
+/-- Times never go backwards. -/
+def InOrder (trades : List (Nat × Int)) : Prop := trades.Pairwise (fun a b => a.1 ≤ b.1)
+
+/-- The fees charged along a run of trades. -/
+def fees (c : Curve) : Int → List (Nat × Int) → Int
+  | _, [] => 0
+  | net, (t, s) :: rest => (fee (cost c t net s) : Int) + fees c (net + s) rest
+
+theorem fees_nonneg (c : Curve) : ∀ (trades : List (Nat × Int)) (net : Int), 0 ≤ fees c net trades
+  | [], _ => Int.le_refl 0
+  | (t, s) :: rest, net => by
+    have := fees_nonneg c rest (net + s)
+    have := Int.natCast_nonneg (fee (cost c t net s))
+    unfold fees; omega
+
+theorem levelE_zero_nonneg (c : Curve) : 0 ≤ levelE c 0 := by
+  unfold levelE
+  rw [Int.mul_zero, Int.add_zero]
+  exact Int.mul_nonneg (Int.natCast_nonneg _) (Int.natCast_nonneg _)
+
+/-- The area under the line from 0 to a non-negative position is not negative. -/
+theorem area_from_zero_nonneg (c : Curve) {n : Int} (h : 0 ≤ n) : 0 ≤ area2 c 0 n :=
+  area2_nonneg (levelE_zero_nonneg c) h
+
+/-- One step of a run: what it checked, and what the rest of the run returned. -/
+theorem run_cons {c : Curve} {net : Int} {t : Nat} {s : Int} {rest : List (Nat × Int)} {paid last : Int}
+    (hr : run c net ((t, s) :: rest) = some (paid, last)) :
+    0 ≤ net + s ∧ allowed c (net + s) ∧
+      ∃ paid', run c (net + s) rest = some (paid', last) ∧ paid = pay c t net s + paid' := by
+  unfold run at hr
+  split at hr
+  · rename_i hc
+    cases hrest : run c (net + s) rest with
+    | none => rw [hrest] at hr; cases hr
+    | some r =>
+      rw [hrest] at hr
+      obtain ⟨p', l'⟩ := r
+      simp only [Option.map, Option.some.injEq, Prod.mk.injEq] at hr
+      exact ⟨hc.1, hc.2, p', by rw [← hr.2], hr.1.symm⟩
+  · cases hr
+
+/-- The induction. From any non-negative position, with `B` at least the bleed at every trade still to come:
+`B × (area held) + (what is paid from here on, less fees)` is at least zero. -/
+theorem run_bound {c : Curve} (h : 0 < c.half) :
+    ∀ (trades : List (Nat × Int)) (net : Int) (B : Nat) (paid last : Int),
+      0 ≤ net → InOrder trades → (∀ x ∈ trades, bleed c.half x.1 ≤ B) →
+      run c net trades = some (paid, last) →
+      0 ≤ (B : Int) * area2 c 0 net + 2000000000000000000 * (paid - fees c net trades)
+  | [], net, B, paid, last, hn, _, _, hr => by
+    have hp : paid = 0 := by
+      unfold run at hr; simp only [Option.some.injEq, Prod.mk.injEq] at hr; exact hr.1.symm
+    have hA := Int.mul_nonneg (Int.natCast_nonneg B) (area_from_zero_nonneg c hn)
+    unfold fees; omega
+  | (t, s) :: rest, net, B, paid, last, hn, ho, hB, hr => by
+    obtain ⟨hns, _, paid', hrest, hpaid⟩ := run_cons hr
+    have ho' := List.pairwise_cons.mp ho
+    -- every later trade is at a bleed no higher than this one's
+    have hlater : ∀ x ∈ rest, bleed c.half x.1 ≤ bleed c.half t :=
+      fun x hx => bleed_antitone h (ho'.1 x hx)
+    have ih := run_bound h rest (net + s) (bleed c.half t) paid' last hns ho'.2 hlater hrest
+    -- this trade costs at least the bleed times the area it covers
+    have hcost := le_cdiv_mul ((bleed c.half t : Int) * area2 c net s)
+    -- and that area is the area held after, less the area held before
+    have harea : area2 c net s = area2 c 0 (net + s) - area2 c 0 net := by
+      have := area2_add c 0 net s
+      rw [Int.zero_add] at this
+      omega
+    rw [harea, Int.mul_sub] at hcost
+    -- the area held before was bought at a bleed of at most `B`
+    have hb : (bleed c.half t : Int) ≤ (B : Int) := Int.ofNat_le.mpr (hB (t, s) List.mem_cons_self)
+    have hheld := Int.mul_le_mul_of_nonneg_right hb (area_from_zero_nonneg c hn)
+    have hfee : fees c net ((t, s) :: rest) = (fee (cost c t net s) : Int) + fees c (net + s) rest := rfl
+    have hpay : pay c t net s = cost c t net s + (fee (cost c t net s) : Int) := rfl
+    have hc : cost c t net s =
+        cdiv ((bleed c.half t : Int) * area2 c 0 (net + s) - (bleed c.half t : Int) * area2 c 0 net)
+          (2 * unit * unit * unit) := by
+      unfold cost; rw [harea, Int.mul_sub]
+    rw [hfee, hpaid, hpay, hc]
+    generalize cdiv ((bleed c.half t : Int) * area2 c 0 (net + s) - (bleed c.half t : Int) * area2 c 0 net)
+      (2 * unit * unit * unit) = k at hcost ⊢
+    omega
+
+/-- What the players have paid in all is at least the fees they were charged, whatever position they end
+with. -/
+theorem fees_le_paid {c : Curve} {trades : List (Nat × Int)} {paid last : Int}
+    (h : 0 < c.half) (ho : InOrder trades) (hr : run c 0 trades = some (paid, last)) :
+    fees c 0 trades ≤ paid := by
+  have hb := run_bound h trades 0 unit paid last (Int.le_refl 0) ho
+    (fun x _ => bleed_le_unit c.half x.1) hr
+  rw [area2_zero, Int.mul_zero, Int.zero_add] at hb
+  omega
+
+/-- **Trading alone cannot take money from the house.** The players as a whole start flat, are never net
+short, trade in time order and end flat, with no ruling. Then what they paid in total is at least zero: they
+got back no more than they put in. -/
+theorem no_extraction {c : Curve} {trades : List (Nat × Int)} {paid : Int}
+    (h : 0 < c.half) (ho : InOrder trades) (hr : run c 0 trades = some (paid, 0)) : 0 ≤ paid :=
+  Int.le_trans (fees_nonneg c trades 0) (fees_le_paid h ho hr)
+
+/-- The same without ending flat: players who still hold a position have paid at least zero too. -/
+theorem paid_nonneg {c : Curve} {trades : List (Nat × Int)} {paid last : Int}
+    (h : 0 < c.half) (ho : InOrder trades) (hr : run c 0 trades = some (paid, last)) : 0 ≤ paid :=
+  Int.le_trans (fees_nonneg c trades 0) (fees_le_paid h ho hr)
+
+/-! ### The strict companion
+
+The issue asks for: if at least one trade has nonzero size, `0 < paid`. **That is false as stated**, because a
+trade can cost exactly zero, and the fee on zero is zero. Two examples that evaluate: -/
+
+/-- A line that sits at zero: every trade is free. -/
+example : run ⟨0, 0, 1⟩ 0 [(0, 1), (0, -1)] = some (0, 0) := by decide +kernel
+
+/-- The example curve of `Soon/Rumor.lean`, twenty half-lives after it opened: the bleed has reached zero
+(`unit / 2 ^ 20 = 0`), so a whole unit is bought and sold back for nothing. -/
+example : bleed 86400 1728000 = 0 ∧
+    run example15 0 [(1728000, 1000000), (1728000, -1000000)] = some (0, 0) := by decide +kernel
+
+/-! What is true: the fee makes it strict as soon as one trade has a nonzero cost, and the first purchase
+from flat has one whenever the line and the bleed are above zero. -/
+
+/-- A nonzero cost carries a fee of at least one millionth. -/
+theorem fee_pos {x : Int} (h : x ≠ 0) : 0 < fee x := by
+  unfold fee
+  have : 0 < x.natAbs := Int.natAbs_pos.mpr h
+  omega
+
+/-- Buying from flat costs something whenever the bleed and the opening level are above zero. -/
+theorem cost_pos_of_buy {c : Curve} {t : Nat} {s : Int} (hb : 0 < bleed c.half t) (ho : 0 < c.opening)
+    (hs : 0 < s) : 0 < cost c t 0 s := by
+  have hA : 0 < area2 c 0 s := by
+    rw [area2_eq_level]
+    have hl : 0 < levelE c 0 := by
+      unfold levelE
+      rw [Int.mul_zero, Int.add_zero]
+      exact Int.mul_pos (by omega) (by decide)
+    have hsl : 0 ≤ (c.slope : Int) * s := Int.mul_nonneg (Int.natCast_nonneg _) (Int.le_of_lt hs)
+    exact Int.mul_pos (by omega) hs
+  have hX : 0 < (bleed c.half t : Int) * area2 c 0 s := Int.mul_pos (by omega) hA
+  unfold cost
+  generalize (bleed c.half t : Int) * area2 c 0 s = X at hX
+  unfold cdiv; rw [costDen_eq]; omega
+
+/-- **The strict form that holds.** If the run opens with a purchase while the bleed and the opening level are
+above zero, the players end having paid more than zero: the fee on that purchase is never returned. -/
+theorem no_extraction_strict {c : Curve} {t : Nat} {s : Int} {rest : List (Nat × Int)} {paid last : Int}
+    (h : 0 < c.half) (ho : InOrder ((t, s) :: rest)) (hb : 0 < bleed c.half t) (hop : 0 < c.opening)
+    (hs : 0 < s) (hr : run c 0 ((t, s) :: rest) = some (paid, last)) : 0 < paid := by
+  have hf := fees_le_paid h ho hr
+  have hfee : fees c 0 ((t, s) :: rest) = (fee (cost c t 0 s) : Int) + fees c (0 + s) rest := rfl
+  have h1 : 0 < fee (cost c t 0 s) := fee_pos (by have := cost_pos_of_buy hb hop hs; omega)
+  have h2 := fees_nonneg c rest (0 + s)
+  omega
+
 end Soon.Rumor

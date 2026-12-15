@@ -80,7 +80,6 @@ export function serve(game: PerpGame, clock: () => number, adminKey?: string): S
         if (route === "POST /api/admin/reset") return done(await game.reset(clock()));
         if (route === "POST /api/admin/block") return done(await game.block(text(b.author)));
         const id = whole(b.id), market = whole(b.market);
-        if (route === "POST /api/admin/verify") { const who = whole(b.player); return who === undefined ? send(400, { ok: false, error: "Which player?" }) : done(await game.verify(who, b.ok === true, clock())); }
         if (route === "POST /api/admin/approve") return id === undefined ? send(400, { ok: false, error: "Which post?" }) : done(await game.approve(id, terms, clock()));
         if (route === "POST /api/admin/reject") return id === undefined ? send(400, { ok: false, error: "Which post?" }) : done(await game.reject(id, clock()));
         if (market === undefined) return send(400, { ok: false, error: "Which market?" });
@@ -93,8 +92,6 @@ export function serve(game: PerpGame, clock: () => number, adminKey?: string): S
       if (req.method !== "POST") return send(404, { ok: false, error: "Not found." });
       if (player === undefined) return send(401, { ok: false, error: "Sign up first." });
       const body = await readJson(req);
-      if (route === "POST /api/claim") return done(await game.claim(player, text(body.handle), clock()));
-      if (route === "POST /api/proof") return done(await game.proof(player, text(body.link), clock()));
       if (route === "POST /api/post") return done(await game.submit(player, { link: text(body.link), text: text(body.text), bigAccount: body.big === true }, clock()));
       const market = whole(body.market);
       if (market === undefined) return send(400, { ok: false, error: "Which market?" });

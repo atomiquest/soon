@@ -159,10 +159,6 @@ a{color:var(--signal)}
       <h2 id="h-board">Leaderboard</h2>
       <table><thead><tr><th>#</th><th>Player</th><th class="num">Worth</th></tr></thead><tbody id="board"></tbody></table>
     </section>
-    <section aria-labelledby="h-who" id="who" hidden>
-      <h2 id="h-who">Show who you are</h2>
-      <div id="who-body" style="display:flex;flex-direction:column;gap:8px"></div>
-    </section>
     <section aria-labelledby="h-news" id="news" hidden>
       <h2 id="h-news">What happened to you</h2>
       <div id="news-rows"></div>
@@ -205,8 +201,6 @@ a{color:var(--signal)}
     </form>
     <h3 style="margin:12px 0 4px">Posts players sent</h3>
     <div id="admin-queue" style="display:flex;flex-direction:column;gap:12px"></div>
-    <h3 style="margin:12px 0 4px">Players asking to be verified</h3>
-    <div id="admin-claims" style="display:flex;flex-direction:column;gap:10px"></div>
     <h3 style="margin:12px 0 4px">Live markets</h3>
     <div id="admin-rows" style="display:flex;flex-direction:column;gap:10px"></div>
     <div><button id="admin-reset">End the season (only when every market has ended)</button></div>
@@ -299,8 +293,7 @@ function render() {
   if (picked == null && live.length) picked = live[0].k;
   $("send-waiting").replaceChildren(...(s.me?.waiting ?? []).map((w) => el("div", { class: "kv" }, el("span", {}, `@${w.handle}`), el("span", { class: "mute" }, "waiting for the moderator"))));
 
-  $("board").replaceChildren(...s.leaderboard.map((r, i) => el("tr", {}, el("td", {}, String(i + 1)), el("td", {}, r.name ?? "?", ...(r.handle ? [" ", el("span", { class: "tag real", title: "The moderator saw this player's code on that X account" }, "@" + r.handle)] : [])), el("td", { class: "num" }, usd(r.worth)))));
-  renderWho();
+  $("board").replaceChildren(...s.leaderboard.map((r, i) => el("tr", {}, el("td", {}, String(i + 1)), el("td", {}, r.name ?? "?"), el("td", { class: "num" }, usd(r.worth)))));
   const news = s.me?.notices ?? [];
   $("news").hidden = news.length === 0;
   $("news-rows").replaceChildren(...news.slice(0, 8).map((n) => el("div", { class: "kv" }, el("span", {}, n.text), el("span", { class: "mono mute" }, ago(s.now - n.now)))));
@@ -418,30 +411,6 @@ function renderCall(m) {
   box.replaceChildren(...rows);
 }
 
-// ---- showing who you are: post a code from your X account, the moderator looks ----
-let whoSeen = "";
-function renderWho() {
-  const c = state.me?.claim, sig = JSON.stringify([!!state.me, c]);
-  $("who").hidden = !state.me;
-  if (!state.me || sig === whoSeen) return;
-  whoSeen = sig;
-  const body = $("who-body");
-  if (c?.status === "verified") return body.replaceChildren(el("div", {}, "Verified as ", el("span", { class: "tag real" }, "@" + c.handle), ". It shows next to your name."));
-  if (c?.status === "waiting") return body.replaceChildren(el("div", {}, `Waiting for the moderator to look at your post from @${c.handle}.`));
-  if (c?.status === "code") {
-    const link = el("input", { placeholder: `https://x.com/${c.handle}/status/...`, "aria-label": "Link to your post with the code", inputmode: "url", autocomplete: "off" });
-    return body.replaceChildren(
-      el("div", {}, `Post this from @${c.handle} (a reply is fine), then paste the link to that post:`),
-      el("div", { class: "quote mono" }, c.code),
-      link,
-      el("button", { class: "primary", onclick: () => act(async () => { await api("POST", "/api/proof", { link: link.value }); toast("Sent. The moderator will look."); }) }, "Send the link"),
-      el("p", { class: "note" }, "Optional. Nobody signs in to X here: the moderator opens your post and checks the code by eye."));
-  }
-  const handle = el("input", { placeholder: "your X handle", "aria-label": "Your X handle", maxlength: "16", autocomplete: "off" });
-  body.replaceChildren(el("p", { class: "note" }, "Optional. Put your X handle next to your name on the leaderboard."), handle,
-    el("button", { onclick: () => act(async () => { await api("POST", "/api/claim", { handle: handle.value }); }) }, "Get a code"));
-}
-
 // ---- the moderator's page (#admin) ----
 let queueSeen = "", rowsSeen = "", queueCall = 0;
 const key = () => $("admin-key").value;
@@ -478,11 +447,6 @@ async function renderAdmin() {
   let data;
   try { data = await api("GET", "/api/admin/queue", undefined, key()); } catch (e) { if (call === queueCall) { queueSeen = ""; $("admin-queue").replaceChildren(el("span", { class: "mute" }, e.message)); } return; }
   if (call !== queueCall) return;
-  $("admin-claims").replaceChildren(...(data.claims.length ? data.claims.map((c) => el("div", { class: "box" },
-    el("div", {}, `${c.name} says they are @${c.handle}. Their post should contain `, el("b", { class: "mono" }, c.code)),
-    el("div", { class: "bar" }, el("a", { href: c.link, target: "_blank", rel: "noopener noreferrer" }, "Open their post on X"),
-      el("button", { class: "primary", onclick: () => adminDo("/api/admin/verify", { player: c.player, ok: true }, "Verified.") }, "The code is there: verify"),
-      el("button", { onclick: () => adminDo("/api/admin/verify", { player: c.player, ok: false }, "Rejected.") }, "Not there")))) : [el("span", { class: "mute" }, "Nobody.")]));
   const qsig = JSON.stringify(data.queue.map((q) => q.id));
   if (qsig === queueSeen) return;
   queueSeen = qsig;

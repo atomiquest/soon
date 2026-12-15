@@ -88,28 +88,10 @@ a{color:var(--signal)}
 </header>
 <div id="tape" class="mono" style="display:flex;flex-wrap:wrap;border-bottom:1px solid var(--line);font-size:13px" hidden></div>
 <p id="podium" class="mono" style="margin:0;padding:10px 20px;background:#1C1D21;border-bottom:1px solid var(--line);color:var(--signal)" hidden></p>
-<div id="hero" style="padding:24px 20px 4px;max-width:980px;display:flex;gap:28px;align-items:center;flex-wrap:wrap">
-  <img src="/vagueboy.webp" width="640" height="906" alt="A goblin in a tavern holding a pint. The caption reads: What's the matter vagueboy, afraid you might say something?" style="flex:0 1 300px;width:300px;max-width:100%;height:auto">
-  <div style="flex:1 1 340px;min-width:0;display:flex;flex-direction:column;gap:16px">
-    <div id="pitch">
-      <h1 style="font:700 clamp(28px,5vw,44px)/1.1 'Space Grotesk',sans-serif;margin:0 0 12px;letter-spacing:-.02em">Trade it before it's real.</h1>
-      <p style="font-size:17px;line-height:1.5;margin:0 0 8px">Someone big posts "something's coming 👀" and nothing else. Real, or a nothing burger? Go long or short on it.</p>
-      <p class="mute" style="margin:0">The price bleeds a little every day until someone proves it's real, then it jumps to 100. Play money: 10,000 to start, a new season every week. Pick a name above to play.</p>
-    </div>
-  <section aria-labelledby="h-send" id="send-box" hidden>
-    <h2 id="h-send">Seen a vagueboy? Send the post.</h2>
-    <form id="send-form" style="display:flex;flex-direction:column;gap:8px">
-      <label for="send-link" class="mute">Link to the post on X</label>
-      <input id="send-link" autocomplete="off" inputmode="url" placeholder="https://x.com/name/status/...">
-      <label for="send-text" class="mute">What it says (optional)</label>
-      <textarea id="send-text" rows="2" maxlength="600"></textarea>
-      <label style="display:flex;gap:10px;align-items:flex-start;min-height:44px"><input id="send-big" type="checkbox" style="width:22px;min-height:22px;flex:none;margin-top:2px"><span>It is from a big public account (100,000 followers or more) and is not about someone's private life.</span></label>
-      <button class="primary">Send to the moderator</button>
-      <p class="note">Only rumors and vague hints. If the moderator lists it, you get a 250 spotter bonus.</p>
-      <div id="send-waiting"></div>
-    </form>
-  </section>
-  </div>
+<div id="pitch" style="padding:24px 20px 4px;max-width:760px" hidden>
+  <h1 style="font:700 clamp(28px,5vw,44px)/1.1 'Space Grotesk',sans-serif;margin:0 0 12px;letter-spacing:-.02em">Trade it before it's real.</h1>
+  <p style="font-size:17px;line-height:1.5;margin:0 0 8px">Someone big posts "something's coming 👀" and nothing else. Real, or a nothing burger? Go long or short on it.</p>
+  <p class="mute" style="margin:0">The price bleeds a little every day until someone proves it's real, then it jumps to 100. Play money: 10,000 to start, a new season every week. Pick a name above to play.</p>
 </div>
 <main>
   <div class="side" style="display:flex;flex-direction:column;gap:16px">
@@ -219,6 +201,25 @@ a{color:var(--signal)}
     <div><button id="admin-reset">End the season (only when every market has ended)</button></div>
   </section>
 </main>
+<div id="hero" style="padding:8px 20px 28px;max-width:980px;display:flex;gap:28px;align-items:center;flex-wrap:wrap">
+  <img src="/vagueboy.webp" width="640" height="906" alt="A goblin in a tavern holding a pint. The caption reads: What's the matter vagueboy, afraid you might say something?" style="flex:0 1 300px;width:300px;max-width:100%;height:auto">
+  <div style="flex:1 1 340px;min-width:0;display:flex;flex-direction:column;gap:16px">
+    <p id="send-hint" class="mute" style="margin:0;font-size:16px">Seen a vagueboy? Pick a name at the top and send the post here.</p>
+  <section aria-labelledby="h-send" id="send-box" hidden>
+    <h2 id="h-send">Seen a vagueboy? Send the post.</h2>
+    <form id="send-form" style="display:flex;flex-direction:column;gap:8px">
+      <label for="send-link" class="mute">Link to the post on X</label>
+      <input id="send-link" autocomplete="off" inputmode="url" placeholder="https://x.com/name/status/...">
+      <label for="send-text" class="mute">What it says (optional)</label>
+      <textarea id="send-text" rows="2" maxlength="600"></textarea>
+      <label style="display:flex;gap:10px;align-items:flex-start;min-height:44px"><input id="send-big" type="checkbox" style="width:22px;min-height:22px;flex:none;margin-top:2px"><span>It is from a big public account (100,000 followers or more).</span></label>
+      <button class="primary">Send to the moderator</button>
+      <p class="note">Only rumors and vague hints. If the moderator lists it, you get a 250 spotter bonus.</p>
+      <div id="send-waiting"></div>
+    </form>
+  </section>
+  </div>
+</div>
 <div id="toast" role="status" aria-live="polite"></div>
 <script>
 const $ = (id) => document.getElementById(id);
@@ -296,6 +297,7 @@ function render() {
   $("my-link").onclick = async () => { const url = `${location.origin}/#key=${token}`; try { await navigator.clipboard.writeText(url); toast("Sign-in link copied. Keep it secret: whoever has it is you."); } catch { toast("Could not copy. Try again in this tab."); } };
   $("pitch").hidden = !!s.me;
   $("send-box").hidden = !s.me;
+  $("send-hint").hidden = !!s.me;
   $("podium").hidden = !s.last_season;
   if (s.last_season) $("podium").textContent = `Season ${s.last_season.season} is over. ` + s.last_season.podium.map((p, i) => `${i + 1}. ${p.name} ${usd(p.worth)}`).join("   ");
 

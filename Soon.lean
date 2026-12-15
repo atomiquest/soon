@@ -4,5 +4,6 @@ import Soon.Lite
 import Soon.Game
 import Soon.Rumor
 import Soon.RumorProofs
+import Soon.RumorGame
 import Soon.EngineFixed
 import Soon.Limbs

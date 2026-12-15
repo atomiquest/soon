@@ -24,6 +24,8 @@ export const MAX_PENDING = 30;
 export const PENDING_SECONDS = 24 * 3600;
 /** Only fresh hints are listed. */
 export const MAX_POST_AGE = 7 * 24 * 3600;
+/** The moderator may list an older post: they can see for themselves that the rumor is still open. */
+export const MODERATOR_POST_AGE = 30 * 24 * 3600;
 export const SEASON_SECONDS = 7 * 24 * 3600;
 /** The half-lives a moderator may pick: one day, three days, a week. */
 export const HALF_LIVES = [86400, 259200, 604800];
@@ -195,7 +197,7 @@ export class PerpGame {
   }
 
   /** The checks every listing passes, whoever lists it. */
-  private checkLink(link: string, now: number): { handle: string; postId: string } | { error: string } {
+  private checkLink(link: string, now: number, maxAge = MAX_POST_AGE): { handle: string; postId: string } | { error: string } {
     if (now >= this.seasonStart + SEASON_SECONDS) return { error: "This season is over. The next one starts when the last markets close." };
     const match = X_LINK.exec(link.trim());
     if (!match) return { error: "Paste a link to a post on X, like https://x.com/name/status/123..." };
@@ -203,7 +205,7 @@ export class PerpGame {
     if (this.blocked.has(handle.toLowerCase())) return { error: "Posts from that account cannot be listed." };
     const age = this.wallClock() - postTime(postId);
     if (age < -300) return { error: "That link does not point to a real post." };
-    if (age > MAX_POST_AGE) return { error: `That post is more than a week old (posted ${Math.floor(age / 86400)} days ago).` };
+    if (age > maxAge) return { error: `That post is more than ${maxAge === MAX_POST_AGE ? "a week" : "30 days"} old (posted ${Math.floor(age / 86400)} days ago).` };
     if (this.markets.some((m) => m.outcome === "live" && m.postId === postId)) return { error: "That post already has a market." };
     if (this.markets.filter((m) => m.outcome === "live").length >= MAX_LIVE_MARKETS) return { error: "20 markets are live. Wait for one to end." };
     return { handle, postId };
@@ -280,7 +282,7 @@ export class PerpGame {
 
   /** The moderator lists a post directly. The house player is the spotter, so nobody playing gets the bonus. */
   async addByModerator(post: { link: string; text?: string; realIf: string; half: number; opening?: number }, now: number): Promise<Result> {
-    const link = this.checkLink(post.link, now);
+    const link = this.checkLink(post.link, now, MODERATOR_POST_AGE);
     if ("error" in link) return refuse(link.error);
     if (this.waiting(now).some((p) => p.postId === link.postId)) return refuse("A player already sent that post. Approve it in the queue instead.");
     const t = this.terms(post);

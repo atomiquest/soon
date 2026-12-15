@@ -70,6 +70,8 @@ type Event =
   | { t: "reset"; now: number };
 
 type MarketMeta = Listing & {
+  /** The account in capitals; a second market on the same account in a season is NAME-2, and so on. */
+  ticker: string;
   spotter: number;
   openedAt: number;
   /** live, or how it ended: real, faded (starved), removed (by an admin). */
@@ -246,7 +248,7 @@ export class PerpGame {
     return {
       ok: true,
       opening_next: this.openingLevel(),
-      calls: this.markets.flatMap((m, k) => (m.outcome === "live" && m.call ? [{ market: k, ticker: m.handle.toUpperCase(), real_if: m.realIf, by: this.players[m.call.claimant]?.name, evidence: m.call.evidence, disputed_by: m.call.disputer === undefined ? null : this.players[m.call.disputer]?.name, counter: m.call.counter ?? null }] : [])),
+      calls: this.markets.flatMap((m, k) => (m.outcome === "live" && m.call ? [{ market: k, ticker: m.ticker, real_if: m.realIf, by: this.players[m.call.claimant]?.name, evidence: m.call.evidence, disputed_by: m.call.disputer === undefined ? null : this.players[m.call.disputer]?.name, counter: m.call.counter ?? null }] : [])),
       queue: this.waiting(now).map((p) => ({ id: p.id, by: this.players[p.player]?.name, link: `https://x.com/${p.handle}/status/${p.postId}`, handle: p.handle, sent_minutes_ago: Math.floor((now - p.at) / 60), posted_minutes_ago: Math.max(0, Math.floor((this.wallClock() - postTime(p.postId)) / 60)), text: p.text ?? null, advice: p.advice ?? null })),
     };
   }
@@ -360,7 +362,7 @@ export class PerpGame {
       const seats = (e.seats as Array<Record<string, unknown>> | undefined) ?? [];
       return {
         k,
-        ticker: meta.handle.toUpperCase(),
+        ticker: meta.ticker,
         author: meta.handle,
         link: `https://x.com/${meta.handle}/status/${meta.postId}`,
         text: meta.text ?? null,
@@ -474,9 +476,11 @@ export class PerpGame {
         const now = this.at(event.now);
         const reply = await this.engine.send({ cmd: "open_market", now, spotter: event.player, opening: event.post.opening, half: event.post.half });
         if (!reply.ok) return PerpGame.pass(reply);
-        this.markets.push({ ...event.post, spotter: event.player, openedAt: now, outcome: "live", settledAt: null, history: [{ now, price: reply.price }] });
+        const same = this.markets.filter((m) => m.handle.toLowerCase() === event.post.handle.toLowerCase()).length;
+        const ticker = event.post.handle.toUpperCase() + (same ? `-${same + 1}` : "");
+        this.markets.push({ ...event.post, ticker, spotter: event.player, openedAt: now, outcome: "live", settledAt: null, history: [{ now, price: reply.price }] });
         if (event.pending !== undefined) this.pending = this.pending.filter((p) => p.id !== event.pending);
-        if (event.player !== this.house()) this.tell(event.player, now, `Your post is listed: $SOON-${event.post.handle.toUpperCase()} is open. Spotter bonus paid.`);
+        if (event.player !== this.house()) this.tell(event.player, now, `Your post is listed: $SOON-${ticker} is open. Spotter bonus paid.`);
         return { ok: true, market: reply.market, price: reply.price };
       }
       case "fund":
@@ -506,7 +510,7 @@ export class PerpGame {
           if (!meta) continue;
           for (const p of row.liquidated) {
             quiet = false;
-            this.tell(p, now, `Liquidated in $SOON-${meta.handle.toUpperCase()}: the index fell past your margin.`);
+            this.tell(p, now, `Liquidated in $SOON-${meta.ticker}: the index fell past your margin.`);
           }
           if (row.upheld && meta.call) {
             // Nobody disputed the call in time: it stands, and the engine has settled the market at 100.
@@ -517,14 +521,14 @@ export class PerpGame {
             meta.evidence = meta.call.evidence;
             this.record.real += 1;
             this.note(meta, now, meta.settledAt);
-            for (const p of players) this.tell(p, now, `$SOON-${meta.handle.toUpperCase()} is REAL: nobody disputed ${this.players[meta.call.claimant]?.name}'s call. Everything there settled at 100.`);
-            this.tell(meta.call.claimant, now, `Your call on $SOON-${meta.handle.toUpperCase()} stood. Bond back, plus the finder's reward.`);
+            for (const p of players) this.tell(p, now, `$SOON-${meta.ticker} is REAL: nobody disputed ${this.players[meta.call.claimant]?.name}'s call. Everything there settled at 100.`);
+            this.tell(meta.call.claimant, now, `Your call on $SOON-${meta.ticker} stood. Bond back, plus the finder's reward.`);
             meta.call = undefined;
           }
           if (row.faded) {
             quiet = false;
             if (meta.call) {
-              for (const p of [meta.call.claimant, meta.call.disputer]) if (p !== undefined) this.tell(p, now, `$SOON-${meta.handle.toUpperCase()} faded before the call was settled. Your bond is back.`);
+              for (const p of [meta.call.claimant, meta.call.disputer]) if (p !== undefined) this.tell(p, now, `$SOON-${meta.ticker} faded before the call was settled. Your bond is back.`);
               meta.call = undefined;
             }
             meta.outcome = "faded";
@@ -550,8 +554,8 @@ export class PerpGame {
         if (!reply.ok) return refuse("That market cannot be ruled: it has already ended.");
         if (meta.call) {
           // The moderator ruled it real while a call was open: the call stands and the engine paid the caller.
-          this.tell(meta.call.claimant, now, `The moderator agreed with your call on $SOON-${meta.handle.toUpperCase()}. Bond back, plus the finder's reward${meta.call.disputer === undefined ? "" : " and the disputer's bond"}.`);
-          if (meta.call.disputer !== undefined) this.tell(meta.call.disputer, now, `The moderator ruled $SOON-${meta.handle.toUpperCase()} real. Your dispute bond went to the caller.`);
+          this.tell(meta.call.claimant, now, `The moderator agreed with your call on $SOON-${meta.ticker}. Bond back, plus the finder's reward${meta.call.disputer === undefined ? "" : " and the disputer's bond"}.`);
+          if (meta.call.disputer !== undefined) this.tell(meta.call.disputer, now, `The moderator ruled $SOON-${meta.ticker} real. Your dispute bond went to the caller.`);
           meta.call = undefined;
         }
         meta.outcome = "real";
@@ -559,7 +563,7 @@ export class PerpGame {
         meta.evidence = event.evidence;
         this.record.real += 1;
         this.note(meta, now, reply.settled_at);
-        for (const p of players) this.tell(p, now, `$SOON-${meta.handle.toUpperCase()} was ruled REAL. Everything there settled at 100.`);
+        for (const p of players) this.tell(p, now, `$SOON-${meta.ticker} was ruled REAL. Everything there settled at 100.`);
         return { ok: true, market: event.market, settled_at: reply.settled_at };
       }
       case "remove": {
@@ -570,13 +574,13 @@ export class PerpGame {
         const reply = await this.engine.send({ cmd: "void_market", market: event.market, now });
         if (!reply.ok) return PerpGame.pass(reply);
         if (meta.call) {
-          for (const p of [meta.call.claimant, meta.call.disputer]) if (p !== undefined) this.tell(p, now, `$SOON-${meta.handle.toUpperCase()} was removed before the call was settled. Your bond is back.`);
+          for (const p of [meta.call.claimant, meta.call.disputer]) if (p !== undefined) this.tell(p, now, `$SOON-${meta.ticker} was removed before the call was settled. Your bond is back.`);
           meta.call = undefined;
         }
         meta.outcome = "removed";
         meta.settledAt = reply.settled_at;
         this.note(meta, now, reply.settled_at);
-        for (const p of players) this.tell(p, now, `$SOON-${meta.handle.toUpperCase()} was removed. What you had there is back in your wallet.`);
+        for (const p of players) this.tell(p, now, `$SOON-${meta.ticker} was removed. What you had there is back in your wallet.`);
         return { ok: true, market: event.market, settled_at: reply.settled_at };
       }
       case "call": {
@@ -587,7 +591,7 @@ export class PerpGame {
         const reply = await this.engine.send({ cmd: "claim", now, player: event.player, market: event.market });
         if (!reply.ok) return refuse("The engine refused: you need the bond in your wallet.");
         meta.call = { claimant: event.player, evidence: event.evidence };
-        for (const p of await this.seated(event.market, now)) if (p !== event.player) this.tell(p, now, `${this.players[event.player]?.name} called $SOON-${meta.handle.toUpperCase()} real. If it is not, dispute it before the window closes, or it settles at 100.`);
+        for (const p of await this.seated(event.market, now)) if (p !== event.player) this.tell(p, now, `${this.players[event.player]?.name} called $SOON-${meta.ticker} real. If it is not, dispute it before the window closes, or it settles at 100.`);
         return { ok: true, wallet: reply.wallet, expires_at: (reply.claim as { expires_at: number }).expires_at };
       }
       case "dispute": {
@@ -600,7 +604,7 @@ export class PerpGame {
         if (!reply.ok) return refuse("The engine refused: the window has closed, or you do not have the bond in your wallet.");
         meta.call.disputer = event.player;
         meta.call.counter = event.counter;
-        this.tell(meta.call.claimant, now, `${this.players[event.player]?.name} disputed your call on $SOON-${meta.handle.toUpperCase()}. The moderator decides.`);
+        this.tell(meta.call.claimant, now, `${this.players[event.player]?.name} disputed your call on $SOON-${meta.ticker}. The moderator decides.`);
         return { ok: true, wallet: reply.wallet };
       }
       case "notreal": {
@@ -609,8 +613,8 @@ export class PerpGame {
         const now = this.at(event.now);
         const reply = await this.engine.send({ cmd: "reject_claim", now, market: event.market });
         if (!reply.ok) return PerpGame.pass(reply);
-        this.tell(meta.call.claimant, now, `The moderator found your call on $SOON-${meta.handle.toUpperCase()} wrong. Your bond is gone.`);
-        if (meta.call.disputer !== undefined) this.tell(meta.call.disputer, now, `The moderator agreed with your dispute on $SOON-${meta.handle.toUpperCase()}. Both bonds are yours.`);
+        this.tell(meta.call.claimant, now, `The moderator found your call on $SOON-${meta.ticker} wrong. Your bond is gone.`);
+        if (meta.call.disputer !== undefined) this.tell(meta.call.disputer, now, `The moderator agreed with your dispute on $SOON-${meta.ticker}. Both bonds are yours.`);
         meta.call = undefined;
         return { ok: true };
       }

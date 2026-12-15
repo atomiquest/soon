@@ -177,44 +177,6 @@ test("a saved heat game is set aside, not replayed", async (t) => {
   assert.ok(readdirSync(dir).some((f) => f.startsWith("events.before-rules-100.")));
 });
 
-test("a player shows who they are: a code posted from their X account, checked by the moderator", async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "soon-"));
-  const game = await open(dir);
-  t.after(() => game.stop());
-  const ada = ((await game.signup("ada")) as any).player as number;
-  const bob = ((await game.signup("bob")) as any).player as number;
-  assert.match((await game.claim(ada, "not a handle!", 0) as any).error, /not an X handle/);
-  assert.match((await game.proof(ada, link(60, 0, "mert"), 0) as any).error, /Ask for a code first/);
-  const c = (await game.claim(ada, "@mert", 10)) as any;
-  assert.match(c.code, /^SOON-[0-9A-F]{8}$/);
-  assert.equal(((await game.view(10, ada)) as any).me.claim.status, "code");
-  assert.match((await game.proof(ada, link(60, 0, "someoneelse"), 20) as any).error, /not from @mert/);
-  assert.match((await game.proof(ada, "https://x.com.evil.io/mert/status/1", 20) as any).error, /link to your post/);
-  assert.match((await game.verify(ada, true, 20) as any).error, /not waiting/, "nothing to verify before the link is sent");
-  assert.equal((await game.proof(ada, link(60, 0, "MERT"), 30)).ok, true);
-  const q = (game.queue(30) as any).claims;
-  assert.deepEqual([q.length, q[0].name, q[0].handle, q[0].code, q[0].link], [1, "ada", "mert", c.code, `https://x.com/mert/status/${idAt(60)}`]);
-  assert.equal(((await game.view(30, ada)) as any).leaderboard[0].handle, null, "nothing shows until the moderator has looked");
-
-  // Bob claims the same account; the moderator does not find his code.
-  assert.equal((await game.claim(bob, "mert", 40)).ok, true);
-  assert.equal((await game.proof(bob, link(50, 1, "mert"), 50)).ok, true);
-  assert.equal((await game.verify(bob, false, 60)).ok, true);
-  assert.match(((await game.view(60, bob)) as any).me.notices[0].text, /could not find your code/);
-  assert.equal(((await game.view(60, bob)) as any).me.claim, null);
-
-  assert.equal((await game.verify(ada, true, 70)).ok, true);
-  const v = (await game.view(70, ada)) as any;
-  assert.deepEqual([v.me.claim.status, v.leaderboard.find((r: any) => r.name === "ada").handle, v.leaderboard.find((r: any) => r.name === "bob").handle], ["verified", "mert", null]);
-  assert.match((await game.claim(bob, "MERT", 80) as any).error, /already verified as that account/);
-  assert.match((await game.claim(ada, "other", 80) as any).error, /already verified/);
-  assert.equal((game.queue(80) as any).claims.length, 0);
-
-  const again = await open(dir);
-  t.after(() => again.stop());
-  assert.deepEqual(await again.view(80, ada), await game.view(80, ada));
-});
-
 test("players call a post real with a bond; an undisputed call stands, a disputed one goes to the moderator", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "soon-"));
   const game = await open(dir);

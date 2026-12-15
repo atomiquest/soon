@@ -303,7 +303,7 @@ with `Authorization: Bearer <token>`. Amounts and sizes are whole millionths. It
 - **The moderator.** Start the server with `SOON_ADMIN=<a long random key>`. Add `#admin` to the game's address
   and enter the key. There you list a post (an x.com link under a week old, one line saying what counts as
   real, how fast it bleeds), approve or reject posts players send, rule a post real with a link to the
-  evidence, decide disputed calls, verify players' X handles, remove a market, block an account, and end the
+  evidence, decide disputed calls, remove a market, block an account, and end the
   season. Without `SOON_ADMIN` nobody can list a post.
 - **Calls.** Any player can call a post real with a 500 bond and a link; if nobody disputes within 6 hours it
   stands. See the SOON index section and `docs/soon-perp.md`.

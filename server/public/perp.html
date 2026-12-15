@@ -78,6 +78,7 @@ a{color:var(--signal)}
   <div class="bar">
     <span class="mono mute" id="season"></span>
     <span class="mono" id="wallet"></span>
+    <button id="my-link" type="button" hidden title="A secret link that signs you in as this player on another browser or device">Copy my sign-in link</button>
     <form id="signup" class="bar" hidden>
       <label for="name" class="mute">Pick a name</label>
       <input id="name" autocomplete="off" maxlength="24" style="width:180px">
@@ -194,6 +195,9 @@ a{color:var(--signal)}
     <h2 id="h-admin">Moderator</h2>
     <label for="admin-key" class="mute">Moderator key</label>
     <input id="admin-key" type="password" autocomplete="off" style="max-width:320px">
+    <h3 style="margin:12px 0 4px">A player lost their sign-in</h3>
+    <div class="bar"><input id="rekey-name" aria-label="Player name" placeholder="player name" maxlength="24" autocomplete="off" style="max-width:220px"><button id="rekey-go" type="button">Copy a new sign-in link for them</button></div>
+    <p class="note">Their old sign-in stops working. Send the link only to that player.</p>
     <h3 style="margin:12px 0 4px">List a post</h3>
     <form id="mod-form" style="display:flex;flex-direction:column;gap:8px;max-width:680px">
       <label for="mod-link" class="mute">Link to the post on X</label>
@@ -226,6 +230,8 @@ const ago = (s) => (s < 60 ? "just now" : span(s) + " ago");
 const halfName = (h) => (h % 86400 === 0 ? (h === 86400 ? "day" : `${h / 86400} days`) : span(h));
 let token = null, state = null, picked = null, lev = 1, seenNotice = null, busy = false;
 try { token = localStorage.getItem("soon-token"); } catch {}
+// A sign-in link (#key=...) signs this browser in as that player; the key leaves the address bar at once.
+{ const k = /^#key=([0-9a-f]{48})$/.exec(location.hash); if (k) { token = k[1]; try { localStorage.setItem("soon-token", token); } catch {} history.replaceState(null, "", location.pathname); } }
 
 const EYES = {
   side: '<ellipse cx="22" cy="54" rx="14" ry="17" fill="#0B0C0E"/>',
@@ -286,6 +292,8 @@ function render() {
   $("season").textContent = `Season ${s.season} · ${left > 0 ? span(left) + " left" : "ending"}`;
   $("wallet").textContent = s.me ? `${s.me.name} · ${usd(s.me.wallet)} USDC` : "";
   $("signup").hidden = !!s.me;
+  $("my-link").hidden = !s.me;
+  $("my-link").onclick = async () => { const url = `${location.origin}/#key=${token}`; try { await navigator.clipboard.writeText(url); toast("Sign-in link copied. Keep it secret: whoever has it is you."); } catch { toast("Could not copy. Try again in this tab."); } };
   $("pitch").hidden = !!s.me;
   $("send-box").hidden = !s.me;
   $("podium").hidden = !s.last_season;
@@ -436,6 +444,10 @@ async function adminDo(path, body, done) {
   try { await api("POST", path, body, key()); toast(done); queueSeen = ""; await refresh(); return true; } catch (e) { toast(e.message); return false; }
 }
 const halfSelect = () => { const sel = el("select", { "aria-label": "How fast it bleeds", style: "max-width:220px" }); for (const [v, t] of [[86400, "Halves every day"], [259200, "Halves every 3 days"], [604800, "Halves every week"]]) sel.append(el("option", { value: String(v) }, t)); return sel; };
+$("rekey-go").onclick = async () => {
+  try { const r = await api("POST", "/api/admin/rekey", { name: $("rekey-name").value }, key()); await navigator.clipboard.writeText(`${location.origin}/#key=${r.token}`); $("rekey-name").value = ""; toast(`New sign-in link for ${r.name} copied.`); }
+  catch (e) { toast(e.message); }
+};
 async function renderAdmin() {
   const on = location.hash === "#admin";
   $("admin").hidden = !on;

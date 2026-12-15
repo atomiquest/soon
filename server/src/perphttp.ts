@@ -85,6 +85,7 @@ export function serve(game: PerpGame, clock: () => number, adminKey?: string): S
         const b = await readJson(req);
         const terms = { realIf: text(b.real_if), half: Number(b.half), opening: b.opening === undefined || b.opening === null || b.opening === "" ? undefined : Number(b.opening) };
         if (route === "POST /api/admin/post") return done(await game.addByModerator({ link: text(b.link), text: text(b.text), ...terms }, clock()));
+        if (route === "POST /api/admin/rekey") return done(await game.rekey(text(b.name)));
         if (route === "POST /api/admin/reset") return done(await game.reset(clock()));
         if (route === "POST /api/admin/block") return done(await game.block(text(b.author)));
         const id = whole(b.id), market = whole(b.market);

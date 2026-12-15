@@ -240,3 +240,20 @@ test("players call a post real with a bond; an undisputed call stands, a dispute
   t.after(() => again.stop());
   assert.deepEqual(await again.view(80020, cy), v);
 });
+
+test("the moderator gives a player a new sign-in; the old one stops working, and a restart keeps it", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "soon-"));
+  const game = await open(dir);
+  t.after(() => game.stop());
+  const first = (await game.signup("ada")) as any;
+  assert.match((await game.rekey("nobody") as any).error, /No player has that name/);
+  const again = (await game.rekey(" ADA ")) as any;
+  assert.equal(again.ok, true);
+  assert.notEqual(again.token, first.token);
+  assert.equal(game.playerOf(first.token), undefined);
+  assert.equal(game.playerOf(again.token), first.player);
+  const reopened = await open(dir);
+  t.after(() => reopened.stop());
+  assert.equal(reopened.playerOf(again.token), first.player);
+  assert.equal(reopened.playerOf(first.token), undefined);
+});

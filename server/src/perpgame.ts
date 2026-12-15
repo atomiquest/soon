@@ -50,6 +50,7 @@ type Pending = { id: number; player: number; at: number; handle: string; postId:
 
 type Event =
   | { t: "signup"; name: string; token: string }
+  | { t: "rekey"; player: number; token: string }
   // Left over from the removed "show who you are" feature. Old saved games may hold them; they do nothing.
   | { t: "claim"; now: number }
   | { t: "proof"; now: number }
@@ -158,6 +159,14 @@ export class PerpGame {
 
   stop(): void {
     this.engine.stop();
+  }
+
+  /** The moderator gives a player a new sign-in: the old one stops working. For a player who lost theirs. */
+  rekey(name: string): Promise<Result> {
+    const want = name.trim().toLowerCase();
+    const player = this.players.findIndex((p) => p.name.toLowerCase() === want);
+    if (player < 0 || player === this.house()) return Promise.resolve(refuse("No player has that name."));
+    return this.apply({ t: "rekey", player, token: randomBytes(24).toString("hex") });
   }
 
   playerOf(token: string | undefined): number | undefined {
@@ -451,6 +460,14 @@ export class PerpGame {
         this.players.push({ name: event.name, token: event.token });
         this.byToken.set(event.token, reply.player as number);
         return { ok: true, player: reply.player, name: event.name, token: event.token };
+      }
+      case "rekey": {
+        const p = this.players[event.player];
+        if (!p) return refuse("No such player.");
+        this.byToken.delete(p.token);
+        p.token = event.token;
+        this.byToken.set(event.token, event.player);
+        return { ok: true, name: p.name, token: event.token };
       }
       case "claim":
       case "proof":

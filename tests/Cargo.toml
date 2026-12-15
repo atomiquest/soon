@@ -3,12 +3,13 @@ name = "soon-tests"
 version = "0.1.0"
 edition = "2021"
 publish = false
-# `lsk test` runs `cargo run` with no --bin: that is the heat oracle's tests (src/main.rs).
+# `lsk test` runs `cargo run` with no --bin: that is the market program's tests (src/main.rs).
 default-run = "soon-tests"
 
 [dependencies]
 litesvm = "0.18.2"
 solana-account = "4"
+solana-clock = "3"
 solana-address = { version = "~2.7.0", features = ["curve25519"] }
 solana-instruction = "3"
 solana-keypair = "3"

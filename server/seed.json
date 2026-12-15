@@ -1,7 +1,7 @@
 [
   {
     "link": "https://x.com/mert/status/2132612093082022086",
-    "text": "\u2026the set of news coming up in january will make the bears sweat blood soon",
+    "text": "…the set of news coming up in january will make the bears sweat blood soon",
     "real_if": "Helius or the Solana Foundation announces a major product, launch or partnership before 31 January 2027.",
     "half": 604800
   },
@@ -9,6 +9,12 @@
     "link": "https://x.com/clavicular/status/2132533241047310417",
     "text": "Therefore I am deciding that I will not be confirming Satoshi's identity.",
     "real_if": "Clavicular posts on X again that he will reveal, or has proof of, who Satoshi is, before 15 January 2027. Only his own post counts. Naming anyone here gets the call rejected.",
+    "half": 259200
+  },
+  {
+    "link": "https://x.com/mert/status/2131117264627978724",
+    "text": "…something may happen sooner than most had realized. unfortunately confidential.",
+    "real_if": "Mert posts on X that the something from this post happened, or says what it was, before 31 December 2026. Only his own post counts.",
     "half": 259200
   }
 ]

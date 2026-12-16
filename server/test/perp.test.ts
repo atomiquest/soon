@@ -508,3 +508,23 @@ test("a look-alike of a taken name is taken; requests that cannot be read are th
   // The game still answers after all that.
   assert.equal((await fetch(`${base}/api/state`)).status, 200);
 });
+
+test("the moderator can make a test player place random bets: ordinary deposits and trades, within the wallet", async (t) => {
+  const game = await open();
+  t.after(() => game.stop());
+  await game.signup("solana");
+  await game.signup("ada");
+  for (const n of [600, 700, 800]) assert.equal((await game.addByModerator({ link: `https://x.com/acct${n}/status/${String(link(n)).split("/").pop()}`, realIf: "the thing it hints at is announced", half: 86400 }, 0)).ok, true);
+  assert.match(((await game.randomBets("nobody", 3, 10)) as any).error, /No player/);
+  // A fixed sequence in place of chance, so the test is the same every time.
+  let n = 0; const seq = [0.1, 0.2, 0.3, 0.9, 0.8, 0.5, 0.5, 0.4, 0.6, 0.7, 0.2, 0.9];
+  const r = (await game.randomBets("Solana", 4, 20, () => seq[n++ % seq.length])) as any;
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.ok(r.placed.length >= 2 && r.placed.every((p: string) => /^(long|short) ACCT\d+-USDC with [\d,]+$/.test(p)), JSON.stringify(r.placed));
+  const v = (await game.view(30, 0)) as any;
+  assert.ok(Number(v.me.wallet) >= 0 && Number(v.me.wallet) < 10000 * U);
+  assert.equal(v.markets.filter((m: any) => m.seat && Number(m.seat.pos) !== 0).length >= 1, true);
+  assert.equal(v.activity.filter((a: any) => a.name === "solana").length, r.placed.length);
+  // Nobody else was touched.
+  assert.equal(Number(((await game.view(30, 1)) as any).me.wallet), 10000 * U);
+});

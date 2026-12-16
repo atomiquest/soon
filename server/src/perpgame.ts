@@ -423,6 +423,37 @@ export class PerpGame {
     return PerpGame.pass(await this.engine.send({ cmd: "quote", market, size, now: Math.max(now, this.lastNow), ...(player === undefined ? {} : { player, amount }) }));
   }
 
+  /**
+   * For testing: a named player places `count` random bets, as if they had tapped the buttons themselves. A
+   * random live market, a random side, a random amount from what is in their wallet. The sizes come from the
+   * engine's own quotes, the way the page finds them, and every bet is an ordinary deposit and trade in the log.
+   */
+  async randomBets(name: string, count: number, now: number, random: () => number = Math.random): Promise<Result> {
+    const player = this.players.findIndex((p) => p.name.toLowerCase() === name.trim().toLowerCase());
+    if (player < 0 || player === this.house()) return refuse("No player has that name.");
+    const placed: string[] = [];
+    for (let i = 0; i < Math.min(Math.max(1, Math.floor(count) || 1), 10); i++) {
+      const view = (await this.view(now, player)) as { markets: Array<{ k: number; open: boolean; ticker: string; price: unknown }>; me: { wallet: unknown } };
+      const live = view.markets.filter((m) => m.open), wallet = Number(view.me.wallet);
+      if (!live.length) return placed.length ? { ok: true, placed } : refuse("There is no live market to bet on.");
+      if (wallet < 50 * POINT) break;
+      const m = live[Math.floor(random() * live.length)], side = random() < 0.5 ? 1 : -1;
+      const amount = Math.round(Math.min(wallet * 0.4, (100 + random() * 1400) * POINT));
+      const price = Math.max(Number(m.price), 10_000);
+      let size = Math.max(1, Math.floor(side > 0 ? (amount / price) * POINT : (amount / (100 * POINT - price)) * POINT * 1.2)), fits = false;
+      for (let tries = 0; tries < 16 && size >= 1; tries++, size = Math.floor(size * 0.9)) {
+        const q = (await this.quote(m.k, side * size, now, player, amount)) as { ok: boolean; accepted?: boolean };
+        if (q.ok && q.accepted) { fits = true; break; }
+      }
+      if (!fits) continue;
+      if (!(await this.fund(player, m.k, amount, now)).ok) continue;
+      const traded = await this.trade(player, m.k, side * size, now);
+      if (traded.ok) placed.push(`${side > 0 ? "long" : "short"} ${m.ticker}-USDC with ${Math.round(amount / POINT).toLocaleString("en-US")}`);
+      else await this.cashOut(player, m.k, now); // refused after all: the deposit goes back
+    }
+    return placed.length ? { ok: true, placed } : refuse("No bet went through: the wallet may be empty.");
+  }
+
   /** The words shown for a listed post's terms, by its link. Not logged: the starter list sets them at every start. */
   retext(link: string, realIf: string): void {
     const match = X_LINK.exec(link.trim());

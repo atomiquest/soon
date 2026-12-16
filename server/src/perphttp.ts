@@ -196,6 +196,7 @@ export function serve(game: PerpGame, clock: () => number, adminKey?: string, tr
         if (route === "POST /api/admin/post") return done(await game.addByModerator({ link: text(b.link), text: text(b.text), ...terms }, clock()));
         if (route === "POST /api/admin/rekey") return done(await game.rekey(text(b.name)));
         if (route === "POST /api/admin/rename") return done(await game.rename(text(b.name), text(b.to)));
+        if (route === "POST /api/admin/random-bets") return done(await game.randomBets(text(b.name), Number(b.count), clock()));
         if (route === "POST /api/admin/reset") return done(await game.reset(clock()));
         if (route === "POST /api/admin/block") return done(await game.block(text(b.author)));
         const id = whole(b.id), market = whole(b.market);

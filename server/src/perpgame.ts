@@ -21,6 +21,13 @@ export const MAX_LIVE_MARKETS = 20;
 export type Finished = { season: number; podium: Array<{ name: string | undefined; worth: unknown }>; players: number; rumors: number; real: number; burgers: number };
 /** Names a player cannot take: they would read as the game or its moderator speaking. Checked without spaces and dots. */
 const RESERVED = /^(s[o0👀]{1,2}n|tradesoon|moderator|mod|admin|house|thehouse|official|system|support)$/iu;
+/** A name as the eye reads it, for telling look-alikes apart: compatibility forms folded (full-width letters),
+ *  lower case, the Cyrillic and Greek letters that look like Latin ones swapped for them, and spaces, dots,
+ *  dashes and underscores dropped. Two names with the same skeleton are the same name to a reader. */
+const LOOKALIKE: Record<string, string> = { "а": "a", "е": "e", "о": "o", "р": "p", "с": "c", "х": "x", "у": "y", "і": "i", "ј": "j", "ѕ": "s", "к": "k", "м": "m", "т": "t", "в": "b", "н": "h", "α": "a", "ο": "o", "ρ": "p", "ε": "e", "ι": "i", "κ": "k", "ν": "v", "τ": "t", "υ": "u", "χ": "x", "0": "o", "1": "l" };
+export function skeleton(name: string): string {
+  return [...name.normalize("NFKC").toLowerCase()].map((ch) => LOOKALIKE[ch] ?? ch).join("").replace(/[\s_.\-]/g, "");
+}
 /** Rows of the players table sent to a page. */
 export const BOARD_ROWS = 100;
 /** How long one reading of the engine's state serves every reader, in milliseconds. */
@@ -216,7 +223,7 @@ export class PerpGame {
     if (player < 0 || player === this.house()) return Promise.resolve(refuse("No player has that name."));
     const tidy = to.trim().slice(0, 24) || `player ${player}`;
     if (!/^[\p{L}\p{N}_ .-]{2,24}$/u.test(tidy)) return Promise.resolve(refuse("Names are 2 to 24 letters, digits, spaces, dots, dashes or underscores."));
-    if (this.players.some((p, i) => i !== player && p.name.toLowerCase() === tidy.toLowerCase())) return Promise.resolve(refuse("That name is taken."));
+    if (this.players.some((p, i) => i !== player && skeleton(p.name) === skeleton(tidy))) return Promise.resolve(refuse("That name is taken."));
     return this.apply({ t: "rename", player, name: tidy });
   }
 
@@ -233,8 +240,8 @@ export class PerpGame {
   signup(name: string): Promise<Result> {
     const tidy = name.trim().slice(0, 24);
     if (!/^[\p{L}\p{N}_ .-]{2,24}$/u.test(tidy)) return Promise.resolve(refuse("Names are 2 to 24 letters, digits, spaces, dots, dashes or underscores."));
-    if (this.players.some((p) => p.name.toLowerCase() === tidy.toLowerCase())) return Promise.resolve(refuse("That name is taken."));
-    if (RESERVED.test(tidy.replace(/[\s_.-]/g, ""))) return Promise.resolve(refuse("That name is kept for the game itself. Pick another."));
+    if (this.players.some((p) => skeleton(p.name) === skeleton(tidy))) return Promise.resolve(refuse("That name is taken."));
+    if (RESERVED.test(skeleton(tidy)) || RESERVED.test(tidy.replace(/[\s_.-]/g, ""))) return Promise.resolve(refuse("That name is kept for the game itself. Pick another."));
     return this.apply({ t: "signup", name: tidy, token: randomBytes(24).toString("hex") });
   }
 
@@ -618,10 +625,13 @@ export class PerpGame {
       case "fund":
       case "defund": {
         const reply = await this.engine.send({ cmd: event.t, now: this.at(event.now), player: event.player, market: event.market, amount: event.amount });
+        if (!reply.ok && reply.error === "refused") return refuse(event.t === "fund" ? "You do not have that much play money in your wallet, or that market has ended." : "You cannot take that much out: your bet there needs it as margin.");
         return PerpGame.pass(reply);
       }
       case "cashout": {
-        return PerpGame.pass(await this.engine.send({ cmd: "cash_out", now: this.at(event.now), player: event.player, market: event.market }));
+        const reply = await this.engine.send({ cmd: "cash_out", now: this.at(event.now), player: event.player, market: event.market });
+        if (!reply.ok && reply.error === "refused") return refuse("There is nothing of yours to take out of that market, or you still have a bet open there.");
+        return PerpGame.pass(reply);
       }
       case "trade": {
         const meta = this.markets[event.market];

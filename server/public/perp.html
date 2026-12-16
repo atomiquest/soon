@@ -116,7 +116,7 @@ a{color:var(--paper)}
 .ask-ball{display:inline-block;padding:10px 4px;color:var(--paper);font-weight:600}
 /* The briefcase: three photos of the same case (shut, ajar, open) on one spot; one attribute, data-lid
    (shut, peek, ajar, open), set by the script, says which shows. They share a bottom edge, so it opens upward. */
-.case{position:relative;z-index:2;display:block;width:min(560px,100%);margin:0 auto;padding:0;border:0;border-radius:0;background:none;min-height:0;aspect-ratio:1336/360;cursor:pointer}
+.case{mix-blend-mode:multiply;position:relative;z-index:2;display:block;width:min(560px,100%);margin:0 auto;padding:0;border:0;border-radius:0;background:none;min-height:0;aspect-ratio:1336/360;cursor:pointer}
 .case img{position:absolute;left:0;bottom:0;width:100%;height:auto;display:block;opacity:0;transition:opacity .28s ease}
 .case[data-lid=shut] .c-shut,.case[data-lid=peek] .c-ajar,.case[data-lid=ajar] .c-ajar,.case[data-lid=open] .c-open{opacity:1}
 .case[data-lid=shut] .c-shut{animation:case-breathe 3.4s ease-in-out infinite}
@@ -130,7 +130,10 @@ section.deal{position:relative;overflow:hidden}
 .case-flood{position:absolute;inset:0;z-index:3;pointer-events:none;opacity:0;background:radial-gradient(circle at 50% 120px,#FFFBE8 0,#FFD262 45%,#FFB020 100%)}
 section.deal.flood .case-flood{animation:case-flood 2.6s ease-out forwards}
 @keyframes case-flood{0%{opacity:0}22%{opacity:.96}55%{opacity:.96}100%{opacity:0}}
-section.deal{background:var(--panel);border:2px solid var(--paper);border-radius:22px;padding:22px 24px 20px;align-items:stretch;gap:14px;box-shadow:0 14px 34px rgba(10,10,10,.10);margin:6px 0}
+section.deal{background:var(--ink);border:2px solid var(--paper);border-radius:22px;padding:22px 24px 20px;align-items:stretch;gap:14px;box-shadow:0 14px 34px rgba(10,10,10,.10);margin:6px 0}
+/* While the case stands open its lid rises over the heading; blended into the card it is see-through, so the words step aside. */
+section.deal h2,section.deal::before{transition:opacity .25s ease}
+section.deal:has(.case[data-lid=open]) h2,section.deal:has(.case[data-lid=open])::before{opacity:0}
 section.deal::before{content:"TRADE";align-self:center;font:500 12px 'JetBrains Mono',ui-monospace,monospace;letter-spacing:.14em;background:var(--paper);color:var(--ink);padding:5px 12px;border-radius:999px}
 #oracle{background:var(--well)!important;border:0;border-radius:22px;padding:20px 24px}
 @media (max-width:560px){section.deal{padding:18px 16px 16px}#oracle{padding:16px}}

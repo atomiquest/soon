@@ -364,3 +364,23 @@ test("card text: letters the sheet lacks are dropped, long text ends with an ell
   const picture = readPng(marketCard({ ticker: "陶冶-2", handle: "x", text: "只有中文 👀", realIf: "ok" }));
   assert.equal(picture.width, 1200);
 });
+
+test("names that read as the game itself are refused, and the moderator can rename a player", async (t) => {
+  const game = await open();
+  t.after(() => game.stop());
+  for (const taken of ["SOON", "s0on", "s o o n", "Moderator", "admin", "the.house", "tradesoon"]) assert.match(((await game.signup(taken)) as any).error ?? "", /kept for the game/, taken);
+  assert.equal((await game.signup("sooner")).ok, true);
+  const bad = await game.signup("rude name");
+  assert.equal(bad.ok, true);
+  await game.signup("ada");
+  assert.match(((await game.rename("nobody", "x")) as any).error, /No player/);
+  assert.match(((await game.rename("rude name", "ada")) as any).error, /taken/);
+  assert.equal(((await game.rename("rude name", "")) as any).name, "player 1");
+  const v = (await game.view(10, 1)) as any;
+  assert.equal(v.leaderboard.some((r: any) => r.name === "rude name"), false);
+  assert.equal(v.me.name, "player 1");
+  assert.match(v.me.notices[0].text, /changed your name to player 1/);
+  // The same sign-in still works, and the name is free again.
+  assert.equal(game.playerOf((bad as any).token), 1);
+  assert.equal((await game.signup("rude name")).ok, true);
+});

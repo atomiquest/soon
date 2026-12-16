@@ -18,6 +18,8 @@ import type { Model } from "./judge.ts";
 export const RULES_VERSION = 100;
 
 export const MAX_LIVE_MARKETS = 20;
+/** Names a player cannot take: they would read as the game or its moderator speaking. Checked without spaces and dots. */
+const RESERVED = /^(s[o0👀]{1,2}n|tradesoon|moderator|mod|admin|house|thehouse|official|system|support)$/iu;
 /** Rows of the players table sent to a page. */
 export const BOARD_ROWS = 100;
 /** How long one reading of the engine's state serves every reader, in milliseconds. */
@@ -74,6 +76,7 @@ type Pending = { id: number; player: number; at: number; handle: string; postId:
 type Event =
   | { t: "signup"; name: string; token: string }
   | { t: "rekey"; player: number; token: string }
+  | { t: "rename"; player: number; name: string }
   // Left over from the removed "show who you are" feature. Old saved games may hold them; they do nothing.
   | { t: "claim"; now: number }
   | { t: "proof"; now: number }
@@ -194,6 +197,17 @@ export class PerpGame {
     return this.apply({ t: "rekey", player, token: randomBytes(24).toString("hex") });
   }
 
+  /** The moderator gives a player another name: for a name that should not be on a public table. Blank makes
+   *  it "player N". Their money, positions and sign-in stay as they are. */
+  rename(name: string, to: string): Promise<Result> {
+    const player = this.players.findIndex((p) => p.name.toLowerCase() === name.trim().toLowerCase());
+    if (player < 0 || player === this.house()) return Promise.resolve(refuse("No player has that name."));
+    const tidy = to.trim().slice(0, 24) || `player ${player}`;
+    if (!/^[\p{L}\p{N}_ .-]{2,24}$/u.test(tidy)) return Promise.resolve(refuse("Names are 2 to 24 letters, digits, spaces, dots, dashes or underscores."));
+    if (this.players.some((p, i) => i !== player && p.name.toLowerCase() === tidy.toLowerCase())) return Promise.resolve(refuse("That name is taken."));
+    return this.apply({ t: "rename", player, name: tidy });
+  }
+
   playerOf(token: string | undefined): number | undefined {
     return token === undefined ? undefined : this.byToken.get(token);
   }
@@ -208,6 +222,7 @@ export class PerpGame {
     const tidy = name.trim().slice(0, 24);
     if (!/^[\p{L}\p{N}_ .-]{2,24}$/u.test(tidy)) return Promise.resolve(refuse("Names are 2 to 24 letters, digits, spaces, dots, dashes or underscores."));
     if (this.players.some((p) => p.name.toLowerCase() === tidy.toLowerCase())) return Promise.resolve(refuse("That name is taken."));
+    if (RESERVED.test(tidy.replace(/[\s_.-]/g, ""))) return Promise.resolve(refuse("That name is kept for the game itself. Pick another."));
     return this.apply({ t: "signup", name: tidy, token: randomBytes(24).toString("hex") });
   }
 
@@ -531,6 +546,13 @@ export class PerpGame {
         this.players.push({ name: event.name, token: event.token });
         this.byToken.set(event.token, reply.player as number);
         return { ok: true, player: reply.player, name: event.name, token: event.token };
+      }
+      case "rename": {
+        const p = this.players[event.player];
+        if (!p) return refuse("No such player.");
+        p.name = event.name;
+        this.tell(event.player, this.lastNow, `The moderator changed your name to ${event.name}.`);
+        return { ok: true, name: event.name };
       }
       case "rekey": {
         const p = this.players[event.player];

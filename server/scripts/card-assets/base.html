@@ -1,0 +1,22 @@
+<!doctype html><meta charset="utf-8">
+<!-- The fixed part of a market's share card (1200x630). The words of the market are drawn over it by server/src/card.ts. -->
+<style>
+@font-face{font-family:IT;font-weight:800;src:url(FONTS/inter-tight/files/inter-tight-latin-800-normal.woff2)}
+@font-face{font-family:IT;font-weight:600;src:url(FONTS/inter-tight/files/inter-tight-latin-600-normal.woff2)}
+@font-face{font-family:JB;font-weight:500;src:url(FONTS/jetbrains-mono/files/jetbrains-mono-latin-500-normal.woff2)}
+*{margin:0;box-sizing:border-box}
+body{width:1200px;height:630px;background:#FDF9F6;color:#0A0A0A;font-family:IT,sans-serif;position:relative;overflow:hidden}
+.logo{position:absolute;left:60px;top:44px;display:flex;align-items:center;gap:2px;font:800 46px/1 IT;letter-spacing:-.04em}
+.tag{position:absolute;left:226px;top:52px;font:500 17px JB;letter-spacing:.14em;background:#0A0A0A;color:#FDF9F6;padding:7px 14px;border-radius:999px}
+.btns{position:absolute;left:60px;bottom:44px;display:flex;gap:12px;font:800 21px IT}
+.btns span{padding:12px 20px;border:3px solid #0A0A0A;border-radius:999px}
+.btns .a{background:#0A0A0A;color:#FDF9F6}
+.note{position:absolute;left:512px;bottom:60px;font:600 19px IT;color:#5E5A54}
+.ball{position:absolute;right:36px;top:150px;width:330px;height:330px}
+.ball img{width:100%;display:block;filter:drop-shadow(0 22px 22px rgba(10,10,10,.18))}
+</style>
+<div class="logo">S<svg width="35" height="44" viewBox="0 0 80 100"><ellipse cx="40" cy="50" rx="35" ry="45" fill="#fff" stroke="#0A0A0A" stroke-width="7"/><ellipse cx="22" cy="54" rx="14" ry="17" fill="#0A0A0A"/></svg><svg width="35" height="44" viewBox="0 0 80 100"><ellipse cx="40" cy="50" rx="35" ry="45" fill="#fff" stroke="#0A0A0A" stroke-width="7"/><ellipse cx="22" cy="54" rx="14" ry="17" fill="#0A0A0A"/></svg>N</div>
+<div class="tag">LIVE RUMOR</div>
+<div class="btns"><span class="a">I want to believe ↗</span><span>Nothing burger ↘</span></div>
+<div class="note">Play money. No real money yet 👀</div>
+<div class="ball"><img src="BALL"></div>

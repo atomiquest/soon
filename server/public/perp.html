@@ -35,7 +35,7 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
 .dark .go-short{background:transparent;color:var(--paper);border:1.5px solid var(--paper)}
 input{min-height:44px;border-radius:12px;border:1px solid var(--line2);background:var(--ink);padding:0 12px;width:100%}
 header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:18px 28px}
-header nav{display:flex;gap:6px}header nav a{color:var(--paper);text-decoration:none;font-weight:500;font-size:15px;padding:12px 10px}header nav a:hover{text-decoration:underline}
+header nav{display:flex;gap:8px;flex-wrap:wrap}header nav a{color:var(--paper);text-decoration:none;font-weight:600;font-size:14px;padding:0 14px;min-height:40px;display:inline-flex;align-items:center;background:var(--panel);border:1px solid var(--line2);border-radius:999px;transition:background .12s,color .12s,border-color .12s}header nav a:hover,header nav a:focus-visible{background:var(--paper);color:var(--ink);border-color:var(--paper)}header nav a:active{transform:translateY(1px)}
 .logo{display:flex;align-items:baseline;gap:2px;font:800 34px/1 'Inter Tight',sans-serif;letter-spacing:-.04em}
 .pill{font:500 12px 'JetBrains Mono',monospace;letter-spacing:.06em;background:var(--signal);color:var(--ink);padding:6px 10px;border-radius:999px}
 .bar{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
@@ -48,8 +48,9 @@ section.dark{background:var(--ink);border:0;border-radius:20px;padding:24px;over
 .row b{font:700 22px 'Inter Tight',sans-serif;letter-spacing:-.01em;min-width:0}
 .row[aria-current=true]{background:var(--well)}
 .row:hover{background:var(--well)}
+.rows-head button{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:6px;min-height:36px;color:var(--mute);font:inherit;white-space:nowrap}.rows-head button::after{content:"↕";opacity:.45;font-size:.85em}.rows-head button:hover,.rows-head button[aria-sort]{color:var(--paper)}.rows-head button[aria-sort=ascending]::after{content:"↑";opacity:1}.rows-head button[aria-sort=descending]::after{content:"↓";opacity:1}.rows-head button:focus-visible{outline:2px solid var(--paper);outline-offset:2px}
 .rows-head{display:grid;grid-template-columns:44px minmax(0,2.2fr) minmax(0,1fr) minmax(0,1fr) 28px;gap:12px;padding:8px 4px;border-bottom:1px solid var(--paper);color:var(--mute);font-size:15px}
-@media (max-width:560px){.row,.rows-head{grid-template-columns:30px minmax(0,1fr) 58px 50px 14px;gap:8px;font-size:15px}.row b{font-size:15px}.row .eyes{width:30px}.rows-head{font-size:13px}header{padding:14px 20px}header nav a{padding:12px 8px}.top,main{padding-left:20px;padding-right:20px}}
+@media (max-width:560px){.row,.rows-head{grid-template-columns:30px minmax(0,1fr) 58px 50px 14px;gap:8px;font-size:15px}.row b{font-size:15px}.row .eyes{width:30px}.rows-head{font-size:13px;align-items:end}.rows-head button{white-space:normal;display:inline;line-height:1.25}.rows-head button::after{margin-left:3px}header{padding:14px 20px}header nav a{padding:0 11px;font-size:13px}header nav{gap:6px}.top,main{padding-left:20px;padding-right:20px}}
 .go-long,.go-short{padding:6px 8px;line-height:1.15}
 @media (max-width:560px){.go-long,.go-short{font-size:15px!important}}
 .go-long small,.go-short small{display:block;font:500 12px Inter,sans-serif;opacity:.8}
@@ -151,7 +152,7 @@ section.deal .go-short{background:transparent;color:var(--paper);border:1.5px so
   <button id="keep-copy" type="button" class="primary">Copy my sign-in link</button>
   <button id="keep-done" type="button">I saved it</button>
 </div>
-<p id="podium" class="mono" style="margin:0;padding:10px 28px;background:var(--well);border-bottom:1px solid var(--line)" hidden></p>
+<p id="podium" class="mono" style="margin:0;padding:10px 28px;background:var(--well);border-bottom:1px solid var(--line);display:flex;gap:14px;align-items:center;flex-wrap:wrap" hidden><span id="podium-text"></span><button id="podium-x" type="button" style="background:var(--paper);color:var(--ink);border-color:var(--paper)">Share on X</button></p>
 <div id="pitch" style="padding:20px 28px 28px;display:flex;flex-wrap:wrap;align-items:center;gap:24px 40px;background:var(--ink);isolation:isolate" hidden>
   <div style="flex:1.5 1 480px;min-width:0;display:flex;flex-direction:column;gap:18px">
     <h1 class="big">Trade it before it's real.</h1>
@@ -164,14 +165,18 @@ section.deal .go-short{background:transparent;color:var(--paper);border:1.5px so
     <p style="margin:0;font-size:15px">10,000 in play money. No wallet or email. No real money yet 👀</p>
   </div>
   <div style="flex:1 1 380px;max-width:600px;min-width:0;position:relative;margin:0 auto">
-    <img class="hero-ball" src="/ball-hero.webp" width="706" height="594" alt="A glossy black ball with two eyes in its window, glancing sideways">
+    <img class="hero-ball" src="/ball-hero.webp?v=2" width="706" height="594" alt="A glossy black ball with two eyes in its window, glancing sideways">
     <a href="#oracle" class="ask-ball" style="position:absolute;right:0;bottom:0">Ask the ball ↗</a>
   </div>
 </div>
 <div class="top">
   <section aria-labelledby="h-live" style="gap:0">
     <h2 id="h-live" style="display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;font-size:32px;margin-bottom:10px"><span aria-hidden="true" style="width:16px;height:16px;border-radius:50%;background:#1DB954"></span>Live rumors<span id="counts" class="mono mute" style="margin-left:auto;font-size:13px;font-weight:400;letter-spacing:0;text-align:right"></span></h2>
-    <div class="rows-head" aria-hidden="true"><span></span><span>Market</span><span>Half-life</span><span>SOON index</span><span></span></div>
+    <div id="nudge" hidden style="display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin:0 0 14px;padding:14px 16px;background:var(--panel);border:2px solid var(--paper);border-radius:14px">
+      <span style="flex:1 1 280px"><b>You have 10,000 in play money. Now use it.</b> Pick a rumor, then decide: <b>I want to believe</b> if you think it comes true, <b>Nothing burger</b> if you don't.</span>
+      <button id="nudge-go" type="button" class="primary">Show me where ↓</button>
+    </div>
+    <div class="rows-head"><span></span><button type="button" data-sort="name" title="Sort by name">Market</button><button type="button" data-sort="half" title="Sort by how fast it bleeds: the shortest starve first">Half-life</button><button type="button" data-sort="price" title="Sort by the index">SOON index</button><span></span></div>
     <div id="markets"></div>
     <p class="note" id="no-markets" style="padding:12px 4px">Nothing is listed yet.</p>
   </section>
@@ -201,7 +206,7 @@ section.deal .go-short{background:transparent;color:var(--paper);border:1.5px so
           <div class="mono mute" style="font-size:12px;letter-spacing:.08em">REAL IF</div>
           <div id="m-realif" style="font:600 clamp(20px,2.2vw,28px)/1.2 'Inter Tight',sans-serif;letter-spacing:-.01em"></div>
           <div class="note" id="m-deadline" style="font-size:13px"></div>
-          <div class="bar"><a id="m-link" target="_blank" rel="noopener noreferrer" style="min-height:44px;display:inline-flex;align-items:center">Open the post on X</a><button id="m-share" type="button" hidden>Copy link</button><span class="mute" id="m-by"></span><a id="m-evidence" target="_blank" rel="noopener noreferrer" hidden>The evidence</a></div>
+          <div class="bar"><a id="m-link" target="_blank" rel="noopener noreferrer" style="min-height:44px;display:inline-flex;align-items:center">Open the post on X</a><button id="m-x" type="button" style="background:var(--paper);color:var(--ink);border-color:var(--paper)">Share on X</button><button id="m-card" type="button">Copy card image</button><span class="mute" id="m-by"></span><a id="m-evidence" target="_blank" rel="noopener noreferrer" hidden>The evidence</a></div>
         </div>
       </div>
     </section>
@@ -265,7 +270,7 @@ section.deal .go-short{background:transparent;color:var(--paper);border:1.5px so
       <div style="display:flex;flex-wrap:wrap;align-items:center;gap:20px">
         <div class="ball-seat">
           <button id="ball" type="button" aria-label="Ask the ball: long or short?">
-            <img src="/ball-cut.webp" width="466" height="466" alt=""><span id="ball-window"></span>
+            <img src="/ball-cut.webp?v=2" width="466" height="466" alt=""><span id="ball-window"></span>
           </button>
         </div>
         <div style="flex:1 1 200px;min-width:0;display:flex;flex-direction:column;gap:6px">
@@ -317,6 +322,9 @@ section.deal .go-short{background:transparent;color:var(--paper);border:1.5px so
     <p class="note">Per day, UTC. Opened = page loads by people. Visitors = different people that day (rough). Robots = link previews and crawlers. No cookies; no addresses are stored.</p>
     <h3 style="margin:12px 0 4px">A player lost their sign-in</h3>
     <div class="bar"><input id="rekey-name" aria-label="Player name" placeholder="player name" maxlength="24" autocomplete="off" style="max-width:220px"><button id="rekey-go" type="button">Copy a new sign-in link for them</button></div>
+    <h3 style="margin:12px 0 4px">A name that should not be on the table</h3>
+    <div class="bar"><input id="rename-name" aria-label="Player name now" placeholder="name now" maxlength="24" autocomplete="off" style="max-width:180px"><input id="rename-to" aria-label="New name" placeholder="new name (blank: player N)" maxlength="24" autocomplete="off" style="max-width:220px"><button id="rename-go" type="button">Rename</button></div>
+    <p class="note">Their money, positions and sign-in link stay as they are. They are told.</p>
     <p class="note">Their old sign-in stops working. Send the link only to that player.</p>
     <h3 style="margin:12px 0 4px">List a post</h3>
     <form id="mod-form" style="display:flex;flex-direction:column;gap:8px;max-width:680px">
@@ -440,7 +448,16 @@ function setMood(m) {
   n.addEventListener("animationend", () => n.classList.remove("fade"), { once: true });
 }
 
-function pick(m) { picked = m.k; if (location.hash !== "#admin") history.replaceState(null, "", "#m=" + m.ticker); render(); refreshPreview(); }
+let sortBy = "", sortDir = 1;
+try { const saved = JSON.parse(sessionStorage.getItem("soon-sort") ?? "null"); if (saved && ["name", "half", "price"].includes(saved[0])) { sortBy = saved[0]; sortDir = saved[1] < 0 ? -1 : 1; } } catch {}
+for (const b of document.querySelectorAll(".rows-head button")) b.onclick = () => {
+  if (sortBy !== b.dataset.sort) { sortBy = b.dataset.sort; sortDir = sortBy === "price" ? -1 : 1; } // the index starts from the highest
+  else if (sortDir === (sortBy === "price" ? -1 : 1)) sortDir = -sortDir;
+  else sortBy = "";
+  try { sessionStorage.setItem("soon-sort", JSON.stringify([sortBy, sortDir])); } catch {}
+  render();
+};
+function pick(m) { picked = m.k; if (location.hash !== "#admin") history.replaceState(null, "", "/m/" + m.ticker); render(); refreshPreview(); }
 function toast(text) { $("toast").textContent = text; clearTimeout(toast.t); toast.t = setTimeout(() => ($("toast").textContent = ""), 5000); }
 function el(tag, props = {}, ...kids) {
   const n = document.createElement(tag);
@@ -488,33 +505,51 @@ function render() {
   $("keep").hidden = !s.me || !keep;
   $("keep-copy").onclick = () => $("my-link").click();
   $("keep-done").onclick = () => { try { localStorage.removeItem("soon-keep"); } catch {} $("keep").hidden = true; };
-  $("my-link").hidden = !s.me;
+  $("my-link").hidden = !s.me || !$("keep").hidden; // not twice: the bar under the header already offers it
   $("my-link").onclick = async () => { const url = `${location.origin}/#key=${token}`; try { await navigator.clipboard.writeText(url); toast("Sign-in link copied. Keep it secret: whoever has it is you."); } catch { toast("Could not copy. Try again in this tab."); } };
   $("pitch").hidden = !!s.me;
   $("send-box").hidden = !s.me;
   $("send-hint").hidden = !!s.me;
   $("podium").hidden = !s.last_season;
-  if (s.last_season) $("podium").textContent = `Season ${s.last_season.season} is over. ` + s.last_season.podium.map((p, i) => `${i + 1}. ${p.name} ${usd(p.worth)}`).join("   ");
+  if (s.last_season) {
+    const L = s.last_season, whole = (w) => Math.round(Number(w) / 1e6).toLocaleString("en-US");
+    $("podium-text").textContent = `Season ${L.season} is over. ` + L.podium.map((p, i) => `${i + 1}. ${p.name} ${usd(p.worth)}`).join("   ");
+    $("podium-x").onclick = () => {
+      const place = s.me ? L.podium.findIndex((p) => p.name === s.me.name) : -1;
+      const head = place === 0 ? `I won season ${L.season} of S👀N.` : place > 0 ? `I finished #${place + 1} in season ${L.season} of S👀N.` : `Season ${L.season} of S👀N is over.`;
+      const text = `${head}\n\n${L.podium.map((p, i) => `${i + 1}. ${p.name} ${whole(p.worth)}`).join("\n")}\n\n${L.real ?? 0} of ${L.rumors ?? 0} rumors came true. the next season is open. something's coming. probably.`;
+      window.open(`https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(`${location.origin}/s/${L.season}`)}`, "_blank", "noopener,noreferrer");
+    };
+  }
 
   const row = (m) => el("button", { class: "row", "aria-current": String(picked === m.k), onclick: () => { pick(m); $("market").scrollIntoView({ block: "start", behavior: "smooth" }); } },
     Object.assign(el("span", { class: "eyes" }), { innerHTML: eyes(mood(m), 22) }),
-    el("b", {}, `$SOON-${m.ticker}`),
+    el("b", {}, `${m.ticker}-USDC`),
     el("span", {}, m.open ? halfName(m.half) : outcomeText[m.outcome]),
     el("span", {}, pts(m.price)),
     el("span", { "aria-hidden": "true" }, "→"));
   const live = s.markets.filter((m) => m.open), ended = s.markets.filter((m) => !m.open);
+  // A newcomer who has not traded yet gets one pointer to the trade box. Gone for good after the first trade.
+  let traded = false; try { traded = localStorage.getItem("soon-traded") === "1"; } catch {}
+  if (!traded && s.me && s.markets.some((m) => Number(m.seat?.pos ?? 0) !== 0)) { traded = true; try { localStorage.setItem("soon-traded", "1"); } catch {} }
+  $("nudge").hidden = !s.me || traded || live.length === 0;
+  $("nudge-go").onclick = () => { $("trade").scrollIntoView({ block: "center", behavior: calm() ? "auto" : "smooth" }); $("trade").animate?.([{ boxShadow: "0 0 0 0 rgba(10,10,10,.5)" }, { boxShadow: "0 0 0 14px rgba(10,10,10,0)" }], { duration: 900, iterations: calm() ? 0 : 2 }); };
   const record = s.record ?? { real: 0, faded: 0 };
   $("tape").hidden = live.length === 0;
   $("tape").replaceChildren(...live.map((m) => {
     const first = Number(m.history[0]?.price), now = Number(m.price);
-    return el("button", { style: "border:0;border-right:1px solid var(--line);border-radius:0;padding:0 20px;font:inherit", onclick: () => pick(m) }, `$SOON-${m.ticker} `, el("span", { class: now >= first ? "long" : "short" }, pts(m.price)));
+    return el("button", { style: "border:0;border-right:1px solid var(--line);border-radius:0;padding:0 20px;font:inherit", onclick: () => pick(m) }, `${m.ticker}-USDC `, el("span", { class: now >= first ? "long" : "short" }, pts(m.price)));
   }));
   $("counts").textContent = `${s.players} ${s.players === 1 ? "player" : "players"} · ${live.length} live · ${record.real} ruled real · ${record.faded} nothing burgers`;
-  $("markets").replaceChildren(...live.map(row));
+  // The table in the order the reader asked for: a click on a column title sorts by it, a second turns it round, a third puts the listing order back.
+  const by = { name: (m) => m.ticker, half: (m) => Number(m.half), price: (m) => Number(m.price) }[sortBy];
+  const shown = by ? [...live].sort((a, b) => (by(a) < by(b) ? -1 : by(a) > by(b) ? 1 : 0) * sortDir) : live;
+  for (const b of document.querySelectorAll(".rows-head button")) b.dataset.sort === sortBy ? b.setAttribute("aria-sort", sortDir > 0 ? "ascending" : "descending") : b.removeAttribute("aria-sort");
+  $("markets").replaceChildren(...shown.map(row));
   $("no-markets").hidden = live.length > 0;
   $("ended-box").hidden = ended.length === 0;
   $("ended").replaceChildren(...ended.map(row));
-  if (picked == null) { const want = /^#M=([A-Z0-9_-]{1,24})$/.exec(location.hash.toUpperCase()); const hit = want && s.markets.find((m) => m.ticker === want[1]); if (hit) picked = hit.k; }
+  if (picked == null) { const want = /^#M=([A-Z0-9_-]{1,24})$/.exec(location.hash.toUpperCase()) || /^\/M\/([A-Z0-9_-]{1,24})$/.exec(location.pathname.toUpperCase()); const hit = want && s.markets.find((m) => m.ticker === want[1]); if (hit) picked = hit.k; }
   if (picked == null && live.length) picked = live[0].k;
   $("send-waiting").replaceChildren(...(s.me?.waiting ?? []).map((w) => el("div", { class: "kv" }, el("span", {}, `@${w.handle}`), el("span", { class: "mute" }, "waiting for the moderator"))));
 
@@ -534,7 +569,7 @@ function render() {
   $("m-eyes").innerHTML = m ? eyes(mood(m), 30) : ""; setMood(m);
   if (!m) { $("m-post").hidden = true; $("m-post").dataset.post = ""; }
   if (!m) { $("m-call").hidden = true; callSeen = ""; caseWas = null; $("m-title").textContent = "Pick a rumor"; $("m-text").hidden = true; $("m-tag").hidden = true; renderAdmin(); return; }
-  $("m-title").textContent = `$SOON-${m.ticker}`;
+  $("m-title").textContent = `${m.ticker}-USDC`;
   $("m-tag").hidden = m.open;
   $("m-tag").textContent = outcomeText[m.outcome] ?? "";
   $("m-tag").className = "tag" + (m.outcome === "real" ? " real" : "");
@@ -551,7 +586,28 @@ function render() {
   $("m-realif").textContent = m.real_if;
   $("m-deadline").textContent = m.open ? `Proof has to land before the season ends${s.season_ends_at - s.now > 0 ? " (" + span(s.season_ends_at - s.now) + " left)" : ""}. If it doesn't, the market closes at its price and the rumor is listed again next season.` : "";
   $("m-link").href = m.link;
-  $("m-share").onclick = async () => { const url = `${location.origin}/#m=${m.ticker}`; try { await navigator.clipboard.writeText(url); toast("Link copied."); } catch { toast(url); } };
+  $("m-x").onclick = () => {
+    // A post of your own, written for you: X opens with the words and the market's link filled in. Nothing is sent until you press Post there.
+    const t = `${m.ticker}-USDC`, who = m.author, side = Number(m.seat?.pos ?? 0);
+    const lines = !m.open ? [`${t} is settled. the briefcase is open`]
+      : side > 0 ? [`${who} said something's coming.\n\nI want to believe. long ${t}`, `huge if true.\n\nlong ${t}. source: trust me`, `${who} is vaguing again and I am long.\n\nnot financial advice. it is play money. ${t}`]
+      : side < 0 ? [`${who} said something's coming.\n\nnothing burger. short ${t}`, `I'll believe it when I see it.\n\nshort ${t}. two more weeks`, `${who} is vaguing again and I am short.\n\n${t}`]
+      : [`${who} is vaguing again.\n\nreal, or a nothing burger? you can trade it now.\n\n${t}`, `something's coming. probably.\n\ntrade it before it's real. ${t}`, `what's in the briefcase?\n\n${t}`];
+    const text = lines[Math.floor(Math.random() * lines.length)];
+    window.open(`https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(`${location.origin}/m/${m.ticker}`)}`, "_blank", "noopener,noreferrer");
+  };
+  $("m-card").onclick = async () => {
+    const src = `/m/${m.ticker}.png`;
+    try {
+      // Handed over as a promise, so the copy still counts as part of the click (Safari insists).
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": fetch(src).then((r) => { if (!r.ok) throw new Error(); return r.blob(); }) })]);
+      toast("Card copied. Paste it into your post.");
+    } catch {
+      // No picture clipboard here (older browsers, some phones): save the file instead.
+      const a = el("a", { href: src, download: `SOON-${m.ticker}.png` }); document.body.append(a); a.click(); a.remove();
+      toast("Card saved as a picture.");
+    }
+  };
   $("m-by").textContent = `by @${m.author} · spotted by ${m.spotter} · opened ${ago(s.now - m.opened_at)}`;
   $("m-evidence").hidden = !m.evidence;
   if (m.evidence) $("m-evidence").href = m.evidence;
@@ -614,6 +670,7 @@ async function go(side) {
     await api("POST", "/api/fund", { market: m.k, amount: Math.round(amount * 1e6) });
     try {
       const r = await api("POST", "/api/trade", { market: m.k, size });
+      try { localStorage.setItem("soon-traded", "1"); } catch {}
       toast(side > 0 ? `Long ${units(size)} units. Index is now ${pts(r.price)}.` : `Short ${units(-size)} units. Index is now ${pts(r.price)}.`);
     } catch (e) {
       // The trade was refused: take the money back out if there is no position to keep it for.
@@ -716,6 +773,9 @@ async function adminDo(path, body, done) {
   try { await api("POST", path, body, key()); toast(done); queueSeen = ""; await refresh(); return true; } catch (e) { toast(e.message); return false; }
 }
 const halfSelect = () => { const sel = el("select", { "aria-label": "How fast it bleeds", style: "max-width:220px" }); for (const [v, t] of [[86400, "Halves every day"], [259200, "Halves every 3 days"], [604800, "Halves every week"]]) sel.append(el("option", { value: String(v) }, t)); return sel; };
+$("rename-go").onclick = async () => {
+  try { const r = await api("POST", "/api/admin/rename", { name: $("rename-name").value, to: $("rename-to").value }, key()); $("rename-name").value = $("rename-to").value = ""; toast(`Renamed to ${r.name}.`); refresh(); } catch (e) { toast(e.message); }
+};
 $("rekey-go").onclick = async () => {
   try { const r = await api("POST", "/api/admin/rekey", { name: $("rekey-name").value }, key()); await navigator.clipboard.writeText(`${location.origin}/#key=${r.token}`); $("rekey-name").value = ""; toast(`New sign-in link for ${r.name} copied.`); }
   catch (e) { toast(e.message); }
@@ -731,7 +791,7 @@ async function renderAdmin() {
     $("admin-rows").replaceChildren(...live.map((m) => {
       const ev = el("input", { placeholder: "https://... link to what makes it real", "aria-label": "Evidence link", style: "flex:1 1 260px" });
       return el("div", { class: "box" },
-        el("div", {}, el("a", { href: m.link, target: "_blank", rel: "noopener noreferrer" }, `$SOON-${m.ticker}`), ` · real if: ${m.real_if}`),
+        el("div", {}, el("a", { href: m.link, target: "_blank", rel: "noopener noreferrer" }, `${m.ticker}-USDC`), ` · real if: ${m.real_if}`),
         ...(m.call ? [el("div", { class: "quote" }, el("b", {}, m.call.by), " called it real: ", el("a", { href: m.call.evidence, target: "_blank", rel: "noopener noreferrer" }, "their proof"),
           ...(m.call.disputed_by ? [". ", el("b", {}, m.call.disputed_by), " disputes it", ...(m.call.counter ? [": ", el("a", { href: m.call.counter, target: "_blank", rel: "noopener noreferrer" }, "their link")] : []), ". Your call: whoever is right takes both bonds."] : [". Not disputed yet; it stands by itself when its 6 hours are up. You can also decide now."]),
           el("div", { class: "bar", style: "margin-top:8px" },
@@ -757,12 +817,14 @@ async function renderAdmin() {
   $("admin-queue").replaceChildren(...data.queue.map((q) => {
     const realIf = el("input", { maxlength: "200", placeholder: "It counts as real if...", "aria-label": "It counts as real if", style: "flex:1 1 260px" }), half = halfSelect();
     const opening = el("input", { inputmode: "numeric", placeholder: "opening (optional)", "aria-label": "Opening level", style: "max-width:160px" });
+    const words = el("input", { maxlength: "280", placeholder: "The post's words, for its share card (optional)", "aria-label": "The post's words", style: "flex:1 1 100%", value: q.text ?? "" });
     return el("div", { class: "box" },
       el("div", { class: "bar" }, el("a", { href: q.link, target: "_blank", rel: "noopener noreferrer" }, `Open @${q.handle}'s post on X`), el("span", { class: "mute" }, `sent by ${q.by} ${q.sent_minutes_ago} min ago; posted ${span(q.posted_minutes_ago * 60)} ago`)),
       el("div", { class: "quote" }, q.text ?? "(no text given)"),
       el("div", { class: "mute" }, q.advice ? `AI on the text: ${q.advice.qualifies ? "vague enough" : "not vague enough"}, ${q.advice.vagueness} / 100. ${q.advice.reason}` : "AI: not judged (no key connected, or no text given)."),
+      el("div", { class: "bar" }, words),
       el("div", { class: "bar" }, realIf, half, opening,
-        el("button", { class: "primary", onclick: () => adminDo("/api/admin/approve", { id: q.id, real_if: realIf.value, half: Number(half.value), opening: opening.value.trim() === "" ? null : Number(opening.value) }, "Listed.") }, "List it"),
+        el("button", { class: "primary", onclick: () => adminDo("/api/admin/approve", { id: q.id, text: words.value, real_if: realIf.value, half: Number(half.value), opening: opening.value.trim() === "" ? null : Number(opening.value) }, "Listed.") }, "List it"),
         el("button", { onclick: () => adminDo("/api/admin/reject", { id: q.id }, "Rejected.") }, "Reject")));
   }));
 }

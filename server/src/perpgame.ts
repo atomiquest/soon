@@ -18,6 +18,9 @@ import type { Model } from "./judge.ts";
 export const RULES_VERSION = 100;
 
 export const MAX_LIVE_MARKETS = 20;
+export type Finished = { season: number; podium: Array<{ name: string | undefined; worth: unknown }>; players: number; rumors: number; real: number; burgers: number };
+/** Names a player cannot take: they would read as the game or its moderator speaking. Checked without spaces and dots. */
+const RESERVED = /^(s[o0👀]{1,2}n|tradesoon|moderator|mod|admin|house|thehouse|official|system|support)$/iu;
 /** Rows of the players table sent to a page. */
 export const BOARD_ROWS = 100;
 /** How long one reading of the engine's state serves every reader, in milliseconds. */
@@ -74,6 +77,7 @@ type Pending = { id: number; player: number; at: number; handle: string; postId:
 type Event =
   | { t: "signup"; name: string; token: string }
   | { t: "rekey"; player: number; token: string }
+  | { t: "rename"; player: number; name: string }
   // Left over from the removed "show who you are" feature. Old saved games may hold them; they do nothing.
   | { t: "claim"; now: number }
   | { t: "proof"; now: number }
@@ -137,7 +141,9 @@ export class PerpGame {
   /** When this game began, in seconds since 1970. */
   epoch = 0;
   private seasonStart = 0;
-  private lastSeason: { season: number; podium: Array<{ name: string | undefined; worth: unknown }> } | null = null;
+  private lastSeason: Finished | null = null;
+  /** Every finished season, for its results card. */
+  private finished = new Map<number, Finished>();
 
   private constructor(engine: Engine, logPath: string, options: Options) {
     this.engine = engine;
@@ -194,6 +200,17 @@ export class PerpGame {
     return this.apply({ t: "rekey", player, token: randomBytes(24).toString("hex") });
   }
 
+  /** The moderator gives a player another name: for a name that should not be on a public table. Blank makes
+   *  it "player N". Their money, positions and sign-in stay as they are. */
+  rename(name: string, to: string): Promise<Result> {
+    const player = this.players.findIndex((p) => p.name.toLowerCase() === name.trim().toLowerCase());
+    if (player < 0 || player === this.house()) return Promise.resolve(refuse("No player has that name."));
+    const tidy = to.trim().slice(0, 24) || `player ${player}`;
+    if (!/^[\p{L}\p{N}_ .-]{2,24}$/u.test(tidy)) return Promise.resolve(refuse("Names are 2 to 24 letters, digits, spaces, dots, dashes or underscores."));
+    if (this.players.some((p, i) => i !== player && p.name.toLowerCase() === tidy.toLowerCase())) return Promise.resolve(refuse("That name is taken."));
+    return this.apply({ t: "rename", player, name: tidy });
+  }
+
   playerOf(token: string | undefined): number | undefined {
     return token === undefined ? undefined : this.byToken.get(token);
   }
@@ -208,6 +225,7 @@ export class PerpGame {
     const tidy = name.trim().slice(0, 24);
     if (!/^[\p{L}\p{N}_ .-]{2,24}$/u.test(tidy)) return Promise.resolve(refuse("Names are 2 to 24 letters, digits, spaces, dots, dashes or underscores."));
     if (this.players.some((p) => p.name.toLowerCase() === tidy.toLowerCase())) return Promise.resolve(refuse("That name is taken."));
+    if (RESERVED.test(tidy.replace(/[\s_.-]/g, ""))) return Promise.resolve(refuse("That name is kept for the game itself. Pick another."));
     return this.apply({ t: "signup", name: tidy, token: randomBytes(24).toString("hex") });
   }
 
@@ -279,6 +297,18 @@ export class PerpGame {
   }
 
   /** The moderator's queue. */
+  /** A finished season, for its results card and link preview. */
+  seasonResults(season: number): Finished | undefined {
+    return this.finished.get(season);
+  }
+
+  /** The words of a market for its share card and link preview: the live market with that ticker, else the latest. */
+  share(ticker: string): { ticker: string; handle: string; text?: string; realIf: string; live: boolean } | undefined {
+    const same = this.markets.filter((m) => m.ticker === ticker);
+    const m = same.find((x) => x.outcome === "live") ?? same[same.length - 1];
+    return m && { ticker: m.ticker, handle: m.handle, text: m.text, realIf: m.realIf, live: m.outcome === "live" };
+  }
+
   queue(now: number): Record<string, unknown> {
     return {
       ok: true,
@@ -289,14 +319,16 @@ export class PerpGame {
   }
 
   /** The moderator approves a waiting post and sets its terms. The player who sent it is the spotter. */
-  async approve(id: number, terms: { realIf: string; half: number; opening?: number }, now: number): Promise<Result> {
+  /** List a waiting post. `words` are the post's own words, typed by the moderator for the share card when the
+   *  player gave none (or to correct them). */
+  async approve(id: number, terms: { realIf: string; half: number; opening?: number }, now: number, words?: string): Promise<Result> {
     const p = this.waiting(now).find((q) => q.id === id);
     if (!p) return refuse("That post is not waiting any more.");
     const link = this.checkLink(`https://x.com/${p.handle}/status/${p.postId}`, now);
     if ("error" in link) return refuse(link.error);
     const t = this.terms(terms);
     if ("error" in t) return refuse(t.error);
-    return this.apply({ t: "list", now, player: p.player, pending: id, post: { handle: p.handle, postId: p.postId, text: p.text, ...t, vagueness: p.advice?.vagueness ?? null } });
+    return this.apply({ t: "list", now, player: p.player, pending: id, post: { handle: p.handle, postId: p.postId, text: clean(words, 600) || p.text, ...t, vagueness: p.advice?.vagueness ?? null } });
   }
 
   reject(id: number, now: number): Promise<Result> {
@@ -525,6 +557,13 @@ export class PerpGame {
         this.byToken.set(event.token, reply.player as number);
         return { ok: true, player: reply.player, name: event.name, token: event.token };
       }
+      case "rename": {
+        const p = this.players[event.player];
+        if (!p) return refuse("No such player.");
+        p.name = event.name;
+        this.tell(event.player, this.lastNow, `The moderator changed your name to ${event.name}.`);
+        return { ok: true, name: event.name };
+      }
       case "rekey": {
         const p = this.players[event.player];
         if (!p) return refuse("No such player.");
@@ -561,7 +600,7 @@ export class PerpGame {
         const ticker = event.post.handle.toUpperCase() + (same ? `-${same + 1}` : "");
         this.markets.push({ ...event.post, ticker, spotter: event.player, openedAt: now, outcome: "live", settledAt: null, history: [{ now, price: reply.price }] });
         if (event.pending !== undefined) this.pending = this.pending.filter((p) => p.id !== event.pending);
-        if (event.player !== this.house()) this.tell(event.player, now, `Your post is listed: $SOON-${ticker} is open. Spotter bonus paid.`);
+        if (event.player !== this.house()) this.tell(event.player, now, `Your post is listed: ${ticker}-USDC is open. Spotter bonus paid.`);
         return { ok: true, market: reply.market, price: reply.price };
       }
       case "fund":
@@ -591,7 +630,7 @@ export class PerpGame {
           if (!meta) continue;
           for (const p of row.liquidated) {
             quiet = false;
-            this.tell(p, now, `Liquidated in $SOON-${meta.ticker}: the index fell past your margin.`);
+            this.tell(p, now, `Liquidated in ${meta.ticker}-USDC: the index fell past your margin.`);
           }
           if (row.upheld && meta.call) {
             // Nobody disputed the call in time: it stands, and the engine has settled the market at 100.
@@ -602,14 +641,14 @@ export class PerpGame {
             meta.evidence = meta.call.evidence;
             this.record.real += 1;
             this.note(meta, now, meta.settledAt);
-            for (const p of players) this.tell(p, now, `$SOON-${meta.ticker} is REAL: nobody disputed ${this.players[meta.call.claimant]?.name}'s call. Everything there settled at 100.`);
-            this.tell(meta.call.claimant, now, `Your call on $SOON-${meta.ticker} stood. Bond back, plus the finder's reward.`);
+            for (const p of players) this.tell(p, now, `${meta.ticker}-USDC is REAL: nobody disputed ${this.players[meta.call.claimant]?.name}'s call. Everything there settled at 100.`);
+            this.tell(meta.call.claimant, now, `Your call on ${meta.ticker}-USDC stood. Bond back, plus the finder's reward.`);
             meta.call = undefined;
           }
           if (row.faded) {
             quiet = false;
             if (meta.call) {
-              for (const p of [meta.call.claimant, meta.call.disputer]) if (p !== undefined) this.tell(p, now, `$SOON-${meta.ticker} faded before the call was settled. Your bond is back.`);
+              for (const p of [meta.call.claimant, meta.call.disputer]) if (p !== undefined) this.tell(p, now, `${meta.ticker}-USDC faded before the call was settled. Your bond is back.`);
               meta.call = undefined;
             }
             meta.outcome = "faded";
@@ -635,8 +674,8 @@ export class PerpGame {
         if (!reply.ok) return refuse("That market cannot be ruled: it has already ended.");
         if (meta.call) {
           // The moderator ruled it real while a call was open: the call stands and the engine paid the caller.
-          this.tell(meta.call.claimant, now, `The moderator agreed with your call on $SOON-${meta.ticker}. Bond back, plus the finder's reward${meta.call.disputer === undefined ? "" : " and the disputer's bond"}.`);
-          if (meta.call.disputer !== undefined) this.tell(meta.call.disputer, now, `The moderator ruled $SOON-${meta.ticker} real. Your dispute bond went to the caller.`);
+          this.tell(meta.call.claimant, now, `The moderator agreed with your call on ${meta.ticker}-USDC. Bond back, plus the finder's reward${meta.call.disputer === undefined ? "" : " and the disputer's bond"}.`);
+          if (meta.call.disputer !== undefined) this.tell(meta.call.disputer, now, `The moderator ruled ${meta.ticker}-USDC real. Your dispute bond went to the caller.`);
           meta.call = undefined;
         }
         meta.outcome = "real"; this.cameTrue.add(meta.postId);
@@ -644,7 +683,7 @@ export class PerpGame {
         meta.evidence = event.evidence;
         this.record.real += 1;
         this.note(meta, now, reply.settled_at);
-        for (const p of players) this.tell(p, now, `$SOON-${meta.ticker} was ruled REAL. Everything there settled at 100.`);
+        for (const p of players) this.tell(p, now, `${meta.ticker}-USDC was ruled REAL. Everything there settled at 100.`);
         return { ok: true, market: event.market, settled_at: reply.settled_at };
       }
       case "remove": {
@@ -655,13 +694,13 @@ export class PerpGame {
         const reply = await this.engine.send({ cmd: "void_market", market: event.market, now });
         if (!reply.ok) return PerpGame.pass(reply);
         if (meta.call) {
-          for (const p of [meta.call.claimant, meta.call.disputer]) if (p !== undefined) this.tell(p, now, `$SOON-${meta.ticker} was removed before the call was settled. Your bond is back.`);
+          for (const p of [meta.call.claimant, meta.call.disputer]) if (p !== undefined) this.tell(p, now, `${meta.ticker}-USDC was removed before the call was settled. Your bond is back.`);
           meta.call = undefined;
         }
         meta.outcome = "removed";
         meta.settledAt = reply.settled_at;
         this.note(meta, now, reply.settled_at);
-        for (const p of players) this.tell(p, now, event.season ? `The season ended. $SOON-${meta.ticker} closed at its price; what you had there is in your wallet.` : `$SOON-${meta.ticker} was removed. What you had there is back in your wallet.`);
+        for (const p of players) this.tell(p, now, event.season ? `The season ended. ${meta.ticker}-USDC closed at its price; what you had there is in your wallet.` : `${meta.ticker}-USDC was removed. What you had there is back in your wallet.`);
         return { ok: true, market: event.market, settled_at: reply.settled_at };
       }
       case "call": {
@@ -672,7 +711,7 @@ export class PerpGame {
         const reply = await this.engine.send({ cmd: "claim", now, player: event.player, market: event.market });
         if (!reply.ok) return refuse("The engine refused: you need the bond in your wallet.");
         meta.call = { claimant: event.player, evidence: event.evidence };
-        for (const p of await this.seated(event.market, now)) if (p !== event.player) this.tell(p, now, `${this.players[event.player]?.name} called $SOON-${meta.ticker} real. If it is not, dispute it before the window closes, or it settles at 100.`);
+        for (const p of await this.seated(event.market, now)) if (p !== event.player) this.tell(p, now, `${this.players[event.player]?.name} called ${meta.ticker}-USDC real. If it is not, dispute it before the window closes, or it settles at 100.`);
         return { ok: true, wallet: reply.wallet, expires_at: (reply.claim as { expires_at: number }).expires_at };
       }
       case "dispute": {
@@ -685,7 +724,7 @@ export class PerpGame {
         if (!reply.ok) return refuse("The engine refused: the window has closed, or you do not have the bond in your wallet.");
         meta.call.disputer = event.player;
         meta.call.counter = event.counter;
-        this.tell(meta.call.claimant, now, `${this.players[event.player]?.name} disputed your call on $SOON-${meta.ticker}. The moderator decides.`);
+        this.tell(meta.call.claimant, now, `${this.players[event.player]?.name} disputed your call on ${meta.ticker}-USDC. The moderator decides.`);
         return { ok: true, wallet: reply.wallet };
       }
       case "notreal": {
@@ -694,8 +733,8 @@ export class PerpGame {
         const now = this.at(event.now);
         const reply = await this.engine.send({ cmd: "reject_claim", now, market: event.market });
         if (!reply.ok) return PerpGame.pass(reply);
-        this.tell(meta.call.claimant, now, `The moderator found your call on $SOON-${meta.ticker} wrong. Your bond is gone.`);
-        if (meta.call.disputer !== undefined) this.tell(meta.call.disputer, now, `The moderator agreed with your dispute on $SOON-${meta.ticker}. Both bonds are yours.`);
+        this.tell(meta.call.claimant, now, `The moderator found your call on ${meta.ticker}-USDC wrong. Your bond is gone.`);
+        if (meta.call.disputer !== undefined) this.tell(meta.call.disputer, now, `The moderator agreed with your dispute on ${meta.ticker}-USDC. Both bonds are yours.`);
         meta.call = undefined;
         return { ok: true };
       }
@@ -707,7 +746,16 @@ export class PerpGame {
         const standings = ((await this.engine.send({ cmd: "state", now })).leaderboard as Array<{ player: number; worth: unknown }>) ?? [];
         const reply = await this.engine.send({ cmd: "season_reset" });
         if (!reply.ok) return refuse("A season can only end when every market has ended.");
-        this.lastSeason = { season: this.season, podium: standings.filter((r) => r.player !== this.house()).slice(0, 3).map((r) => ({ name: this.players[r.player]?.name, worth: r.worth })) };
+        const table = standings.filter((r) => r.player !== this.house());
+        this.lastSeason = {
+          season: this.season,
+          podium: table.slice(0, 3).map((r) => ({ name: this.players[r.player]?.name, worth: r.worth })),
+          players: table.length,
+          rumors: this.markets.length,
+          real: this.markets.filter((m) => m.outcome === "real").length,
+          burgers: this.markets.filter((m) => m.outcome === "faded").length,
+        };
+        this.finished.set(this.season, this.lastSeason);
         this.seasonStart = now;
         this.markets = [];
         this.notices.clear();

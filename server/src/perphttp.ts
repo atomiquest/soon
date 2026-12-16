@@ -1,5 +1,6 @@
 // The HTTP API the SOON index web app talks to. JSON in, JSON out. Sign-in is a stub: a name gets a token.
 import type { Traffic } from "./traffic.ts";
+import { marketCard, seasonCard } from "./card.ts";
 import { gzipSync } from "node:zlib";
 import { createServer } from "node:http";
 import type { IncomingMessage, Server } from "node:http";
@@ -39,9 +40,26 @@ const text = (v: unknown): string => (typeof v === "string" ? v : "");
 /** Sign-up is a name and nothing else, so it is limited per address: 5 an hour. Behind a proxy the address is
  *  the first one in x-forwarded-for. */
 const SIGNUPS_PER_HOUR = 5;
+/** What one player may send in a minute. Every change is a line in the saved game, so a script in a loop would
+ *  bloat it without this; a person tapping buttons never comes near. Price previews are cheaper and get more. */
+export const CHANGES_PER_MINUTE = 40, PREVIEWS_PER_MINUTE = 300;
+/** Counts per key over the last minute. */
+function limiter() {
+  const seen = new Map<string, number[]>();
+  return (key: string, max: number, now = Date.now()): boolean => {
+    const recent = (seen.get(key) ?? []).filter((t) => t > now - 60_000);
+    if (recent.length >= max) { seen.set(key, recent); return false; }
+    recent.push(now);
+    seen.set(key, recent);
+    if (seen.size > 20_000) seen.clear();
+    return true;
+  };
+}
 
 export function serve(game: PerpGame, clock: () => number, adminKey?: string, traffic?: Traffic): Server {
   const signups = new Map<string, number[]>();
+  const allow = limiter();
+  const cards = new Map<string, { words: string; picture: Buffer }>();
   return createServer(async (req, res) => {
     const zipped = /\bgzip\b/.test(String(req.headers["accept-encoding"] ?? ""));
     const send = (status: number, body: unknown) => {
@@ -91,11 +109,52 @@ export function serve(game: PerpGame, clock: () => number, adminKey?: string, tr
         res.writeHead(200, { "content-type": "image/webp", "cache-control": "public, max-age=86400" });
         return res.end(picture);
       }
-      if (route === "GET /" || route === "GET /index.html") {
+      // A market's own address, /m/TICKER: the same page, with a link preview about that market, and its card.
+      const shared = req.method === "GET" ? /^\/M\/([A-Z0-9_-]{1,24})(\.PNG)?$/.exec(url.pathname.toUpperCase()) : null;
+      const sharedMarket = shared ? game.share(shared[1]) : undefined;
+      if (shared?.[2]) {
+        if (!sharedMarket) return send(404, { ok: false, error: "No such market." });
+        const words = JSON.stringify(sharedMarket);
+        let png = cards.get(sharedMarket.ticker);
+        if (!png || png.words !== words) { png = { words, picture: marketCard(sharedMarket) }; cards.set(sharedMarket.ticker, png); if (cards.size > 200) cards.delete(cards.keys().next().value!); }
+        res.writeHead(200, { "content-type": "image/png", "cache-control": "public, max-age=3600" });
+        return res.end(png.picture);
+      }
+      // A finished season's address, /s/N: the page, with the results as its preview, and the results card.
+      const ended = req.method === "GET" ? /^\/s\/(\d{1,6})(\.png)?$/.exec(url.pathname.toLowerCase()) : null;
+      const results = ended ? game.seasonResults(Number(ended[1])) : undefined;
+      if (ended?.[2]) {
+        if (!results) return send(404, { ok: false, error: "No such season, or it is not over." });
+        const words = JSON.stringify(results), slot = `season ${results.season}`;
+        let png = cards.get(slot);
+        if (!png || png.words !== words) { png = { words, picture: seasonCard(results) }; cards.set(slot, png); }
+        res.writeHead(200, { "content-type": "image/png", "cache-control": "public, max-age=3600" });
+        return res.end(png.picture);
+      }
+      if (route === "GET /" || route === "GET /index.html" || shared || ended) {
         // The link-preview card needs a full address; take it from the request, letters and dots only.
         const host = /^[A-Za-z0-9.:-]{1,100}$/.test(req.headers.host ?? "") ? req.headers.host : "";
         const origin = host ? `${req.headers["x-forwarded-proto"] === "http" || host.startsWith("localhost") ? "http" : "https"}://${host}` : "";
-        const html = page().toString("utf8").replaceAll("__ORIGIN__", origin);
+        let html = page().toString("utf8");
+        if (sharedMarket) {
+          const esc = (t: string) => t.replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]!);
+          const title = `${sharedMarket.ticker}-USDC: real, or a nothing burger?`, about = `${sharedMarket.text ? `\u201c${sharedMarket.text.replace(/^[\u2026.\s]+/, "")}\u201d ` : ""}Real if: ${sharedMarket.realIf} Long or short on it. Play money.`;
+          html = html
+            .replace(/<meta property="og:title" content="[^"]*">/, `<meta property="og:title" content="${esc(title)}">`)
+            .replace(/<meta property="og:description" content="[^"]*">/, `<meta property="og:description" content="${esc(about)}">`)
+            .replace(/<meta property="og:image" content="[^"]*">/, `<meta property="og:image" content="__ORIGIN__/m/${sharedMarket.ticker}.png">\n<meta property="og:url" content="__ORIGIN__/m/${sharedMarket.ticker}">`);
+        }
+        if (results) {
+          const esc = (t: string) => t.replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]!);
+          const amount = (w: unknown) => Math.round(Number(w) / 1_000_000).toLocaleString("en-US");
+          const title = results.podium[0] ? `Season ${results.season} of S\u{1F440}N: ${results.podium[0].name} won` : `Season ${results.season} of S\u{1F440}N is over`;
+          const about = `${results.podium.map((p, i) => `${i + 1}. ${p.name} ${amount(p.worth)}`).join("  ")}. ${results.rumors} rumors, ${results.real} came true. The next season is open. Play money.`;
+          html = html
+            .replace(/<meta property="og:title" content="[^"]*">/, `<meta property="og:title" content="${esc(title)}">`)
+            .replace(/<meta property="og:description" content="[^"]*">/, `<meta property="og:description" content="${esc(about)}">`)
+            .replace(/<meta property="og:image" content="[^"]*">/, `<meta property="og:image" content="__ORIGIN__/s/${results.season}.png">\n<meta property="og:url" content="__ORIGIN__/s/${results.season}">`);
+        }
+        html = html.replaceAll("__ORIGIN__", origin);
         traffic?.open(from, req.headers.referer, req.headers["user-agent"], host);
         res.writeHead(200, {
           "content-type": "text/html; charset=utf-8",
@@ -125,10 +184,11 @@ export function serve(game: PerpGame, clock: () => number, adminKey?: string, tr
         const terms = { realIf: text(b.real_if), half: Number(b.half), opening: b.opening === undefined || b.opening === null || b.opening === "" ? undefined : Number(b.opening) };
         if (route === "POST /api/admin/post") return done(await game.addByModerator({ link: text(b.link), text: text(b.text), ...terms }, clock()));
         if (route === "POST /api/admin/rekey") return done(await game.rekey(text(b.name)));
+        if (route === "POST /api/admin/rename") return done(await game.rename(text(b.name), text(b.to)));
         if (route === "POST /api/admin/reset") return done(await game.reset(clock()));
         if (route === "POST /api/admin/block") return done(await game.block(text(b.author)));
         const id = whole(b.id), market = whole(b.market);
-        if (route === "POST /api/admin/approve") return id === undefined ? send(400, { ok: false, error: "Which post?" }) : done(await game.approve(id, terms, clock()));
+        if (route === "POST /api/admin/approve") return id === undefined ? send(400, { ok: false, error: "Which post?" }) : done(await game.approve(id, terms, clock(), text(b.text)));
         if (route === "POST /api/admin/reject") return id === undefined ? send(400, { ok: false, error: "Which post?" }) : done(await game.reject(id, clock()));
         if (market === undefined) return send(400, { ok: false, error: "Which market?" });
         if (route === "POST /api/admin/rule") return done(await game.rule(market, text(b.evidence), clock()));
@@ -141,6 +201,8 @@ export function serve(game: PerpGame, clock: () => number, adminKey?: string, tr
       // What the page reports for the moderator's counts. Anyone may send it; it changes nothing in the game.
       if (route === "POST /api/tap") return send(200, { ok: traffic?.tap(from, text((await readJson(req)).what)) === true });
       if (player === undefined) return send(401, { ok: false, error: "Sign up first." });
+      const preview = route === "POST /api/quote";
+      if (!allow(`${preview ? "q" : "c"}${player}`, preview ? PREVIEWS_PER_MINUTE : CHANGES_PER_MINUTE)) return send(429, { ok: false, error: "Slow down: too many moves in a minute. Try again shortly." });
       const body = await readJson(req);
       if (route === "POST /api/post") return done(await game.submit(player, { link: text(body.link), text: text(body.text), bigAccount: body.big === true }, clock()));
       const market = whole(body.market);

@@ -69,7 +69,7 @@ test("a whole market: listed, traded, bled, liquidated, ruled real; then replaye
   const tick = (await game.tick(43200)) as any;
   assert.deepEqual(tick.markets[0].liquidated, [cy]);
   v = (await game.view(43200, cy)) as any;
-  assert.match(v.me.notices[0].text, /Liquidated in \$SOON-BIGACCOUNT/);
+  assert.match(v.me.notices[0].text, /Liquidated in BIGACCOUNT-USDC/);
   assert.equal(v.markets[0].seat.pos, 0);
   assert.ok(v.markets[0].price < 12 * U && v.markets[0].history.length >= 5);
 
@@ -195,7 +195,7 @@ test("players call a post real with a bond; an undisputed call stands, a dispute
   assert.deepEqual([called.ok, called.wallet, called.expires_at], [true, 9500 * U, 1000 + 6 * 3600]);
   assert.match((await game.call(ada, 0, ev, 1001) as any).error, /already called/);
   assert.match((await game.dispute(cy, 0, undefined, 1002) as any).error, /your own call/);
-  assert.match(((await game.view(1002, bob)) as any).me.notices[0].text, /cy called \$SOON-BIGACCOUNT real/);
+  assert.match(((await game.view(1002, bob)) as any).me.notices[0].text, /cy called BIGACCOUNT-USDC real/);
   let v = (await game.view(1002, bob)) as any;
   assert.deepEqual([v.markets[0].call.by, v.markets[0].call.evidence, v.markets[0].call.disputed_by, v.markets[0].call.expires_at, v.bond, v.finder], ["cy", ev, null, 22600, 500 * U, 250 * U]);
   assert.equal(((await game.dispute(bob, 0, "https://example.com/denial", 2000)) as any).wallet, 4500 * U);
@@ -219,7 +219,7 @@ test("players call a post real with a bond; an undisputed call stands, a dispute
   v = (await game.view(61600, ada)) as any;
   assert.deepEqual([v.markets[0].outcome, v.markets[0].settled_at, v.markets[0].evidence, v.markets[0].call], ["real", 100 * U, ev, null]);
   assert.equal(v.me.wallet, 14_486_200_000, "the bond back, the finder's 250, and 50 units at 100");
-  assert.match(v.me.notices[0].text, /Your call on \$SOON-BIGACCOUNT stood/);
+  assert.match(v.me.notices[0].text, /Your call on BIGACCOUNT-USDC stood/);
   assert.equal(((await game.view(61600, bob)) as any).me.wallet, 7_106_341_525);
   assert.deepEqual(v.record, { real: 1, faded: 0 });
   assert.match((await game.call(cy, 0, ev, 61700) as any).error, /not live/);
@@ -323,4 +323,129 @@ test("the page gets the top of the players table, plus the reader's own row when
   assert.equal(last.leaderboard.length, 101);
   assert.deepEqual([last.leaderboard[100].name, last.leaderboard[100].rank], ["p102", 103]);
   assert.equal(last.markets[0].seat.player, 102);
+});
+
+test("a market has its own address: the page with that market's preview, and a card picture", async (t) => {
+  const { serve } = await import("../src/perphttp.ts");
+  const { readPng } = await import("../src/card.ts");
+  const game = await open();
+  const server = serve(game, () => 100, "k").listen(0);
+  t.after(() => { server.close(); game.stop(); });
+  await new Promise((r) => server.once("listening", r));
+  const base = `http://localhost:${(server.address() as any).port}`;
+  assert.equal((await game.addByModerator({ link: link(600), realIf: 'The thing it hints at is announced. "Soon" does not count <ever>.', half: 86400, text: "something is coming 👀" }, 0)).ok, true);
+  const ticker = ((await game.view(10)) as any).markets[0].ticker;
+
+  const page = await (await fetch(`${base}/m/${ticker}`)).text();
+  assert.match(page, new RegExp(`<meta property="og:image" content="${base}/m/${ticker}\\.png">`));
+  assert.match(page, new RegExp(`<meta property="og:title" content="${ticker}-USDC: real, or a nothing burger\\?">`));
+  assert.match(page, /og:description" content="“something is coming 👀” Real if: The thing it hints at is announced\. &quot;Soon&quot; does not count &lt;ever&gt;\./);
+  // Lower case works too, and the plain page is unchanged.
+  assert.match(await (await fetch(`${base}/m/${ticker.toLowerCase()}`)).text(), new RegExp(`/m/${ticker}\\.png`));
+  assert.match(await (await fetch(`${base}/`)).text(), /og:image" content="[^"]*\/card\.jpg/);
+
+  const card = await fetch(`${base}/m/${ticker}.png`);
+  assert.equal(card.headers.get("content-type"), "image/png");
+  const picture = readPng(Buffer.from(await card.arrayBuffer()));
+  assert.deepEqual([picture.width, picture.height, picture.channels], [1200, 630, 3]);
+
+  // A ticker nobody has: the ordinary page, and no picture.
+  assert.match(await (await fetch(`${base}/m/NOBODY`)).text(), /og:image" content="[^"]*\/card\.jpg/);
+  assert.equal((await fetch(`${base}/m/NOBODY.png`)).status, 404);
+});
+
+test("card text: letters the sheet lacks are dropped, long text ends with an ellipsis", async () => {
+  const { wrap, marketCard, readPng } = await import("../src/card.ts");
+  const { readFileSync } = await import("node:fs");
+  const faces = JSON.parse(readFileSync(new URL("../public/card-glyphs.json", import.meta.url), "utf8"));
+  const lines = wrap(faces.rule, "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen", 300, 2);
+  assert.equal(lines.length, 2);
+  assert.equal(lines[1].endsWith("…"), true);
+  const picture = readPng(marketCard({ ticker: "陶冶-2", handle: "x", text: "只有中文 👀", realIf: "ok" }));
+  assert.equal(picture.width, 1200);
+});
+
+test("names that read as the game itself are refused, and the moderator can rename a player", async (t) => {
+  const game = await open();
+  t.after(() => game.stop());
+  for (const taken of ["SOON", "s0on", "s o o n", "Moderator", "admin", "the.house", "tradesoon"]) assert.match(((await game.signup(taken)) as any).error ?? "", /kept for the game/, taken);
+  assert.equal((await game.signup("sooner")).ok, true);
+  const bad = await game.signup("rude name");
+  assert.equal(bad.ok, true);
+  await game.signup("ada");
+  assert.match(((await game.rename("nobody", "x")) as any).error, /No player/);
+  assert.match(((await game.rename("rude name", "ada")) as any).error, /taken/);
+  assert.equal(((await game.rename("rude name", "")) as any).name, "player 1");
+  const v = (await game.view(10, 1)) as any;
+  assert.equal(v.leaderboard.some((r: any) => r.name === "rude name"), false);
+  assert.equal(v.me.name, "player 1");
+  assert.match(v.me.notices[0].text, /changed your name to player 1/);
+  // The same sign-in still works, and the name is free again.
+  assert.equal(game.playerOf((bad as any).token), 1);
+  assert.equal((await game.signup("rude name")).ok, true);
+});
+
+test("a finished season has its own address, preview and results card", async (t) => {
+  const { serve } = await import("../src/perphttp.ts");
+  const { readPng } = await import("../src/card.ts");
+  const game = await open();
+  let now = 0;
+  const server = serve(game, () => now, "k").listen(0);
+  t.after(() => { server.close(); game.stop(); });
+  await new Promise((r) => server.once("listening", r));
+  const base = `http://localhost:${(server.address() as any).port}`;
+  await game.signup("ada");
+  await game.signup("bob");
+  assert.equal((await game.addByModerator({ link: link(600), realIf: "the thing it hints at is announced", half: 86400 }, 0)).ok, true);
+  assert.equal((await game.fund(0, 0, 1000 * 1_000_000, 10)).ok, true);
+  assert.equal((await game.trade(0, 0, 5_000_000, 20)).ok, true);
+  // Not over yet: no card, and the address shows the ordinary page.
+  assert.equal((await fetch(`${base}/s/1.png`)).status, 404);
+  assert.match(await (await fetch(`${base}/s/1`)).text(), /og:image" content="[^"]*\/card\.jpg/);
+
+  now = 7 * 86400;
+  assert.equal(((await game.tick(now)) as any).season_ended, 1);
+  const last = ((await game.view(now)) as any).last_season;
+  assert.deepEqual([last.season, last.players, last.rumors, last.real, last.burgers, last.podium.length], [1, 2, 1, 0, 1, 2]); // a 1-day half-life: it starved long before the week was up
+  assert.equal(last.podium[0].name, "bob", "bob never traded, so he kept his 10,000; ada paid a fee and bled");
+
+  const page = await (await fetch(`${base}/s/1`)).text();
+  assert.match(page, /<meta property="og:title" content="Season 1 of S👀N: bob won">/);
+  assert.match(page, new RegExp(`<meta property="og:image" content="${base}/s/1\\.png">`));
+  assert.match(page, /og:description" content="1\. bob 10,000  2\. ada [\d,]+\. 1 rumors, 0 came true\./);
+  const picture = readPng(Buffer.from(await (await fetch(`${base}/s/1.png`)).arrayBuffer()));
+  assert.deepEqual([picture.width, picture.height], [1200, 630]);
+  assert.equal((await fetch(`${base}/s/2.png`)).status, 404);
+});
+
+test("the moderator can give a waiting post its words when listing it", async (t) => {
+  const game = await open();
+  t.after(() => game.stop());
+  await game.signup("ada");
+  const sent = (await game.submit(0, { link: link(600), bigAccount: true }, 10)) as any;
+  assert.equal(sent.ok, true, JSON.stringify(sent));
+  const id = (game.queue(20) as any).queue[0].id;
+  assert.equal((await game.approve(id, { realIf: "the thing it hints at is announced", half: 86400 }, 30, "  something is coming  ")).ok, true);
+  const ticker = ((await game.view(40)) as any).markets[0].ticker;
+  assert.equal(game.share(ticker)?.text, "something is coming");
+});
+
+test("one player cannot flood the game: changes are limited per minute, and another player is not held up", async (t) => {
+  const { serve, CHANGES_PER_MINUTE } = await import("../src/perphttp.ts");
+  const game = await open();
+  const server = serve(game, () => 100, "k").listen(0);
+  t.after(() => { server.close(); game.stop(); });
+  await new Promise((r) => server.once("listening", r));
+  const base = `http://localhost:${(server.address() as any).port}`;
+  const ada = (await game.signup("ada")) as any, bob = (await game.signup("bob")) as any;
+  assert.equal((await game.addByModerator({ link: link(600), realIf: "the thing it hints at is announced", half: 86400 }, 0)).ok, true);
+  const post = (token: string, path: string, body: unknown) => fetch(base + path, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, body: JSON.stringify(body) });
+  const statuses: number[] = [];
+  for (let i = 0; i < CHANGES_PER_MINUTE + 5; i++) statuses.push((await post(ada.token, "/api/fund", { market: 0, amount: 1_000_000 })).status);
+  assert.equal(statuses.filter((x) => x === 200).length, CHANGES_PER_MINUTE);
+  assert.equal(statuses.filter((x) => x === 429).length, 5);
+  assert.match(((await (await post(ada.token, "/api/fund", { market: 0, amount: 1_000_000 })).json()) as any).error, /Slow down/);
+  // A price preview is counted apart, and bob is not affected.
+  assert.equal((await post(ada.token, "/api/quote", { market: 0, size: 1_000_000 })).status, 200);
+  assert.equal((await post(bob.token, "/api/fund", { market: 0, amount: 1_000_000 })).status, 200);
 });

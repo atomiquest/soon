@@ -382,6 +382,8 @@ section.deal .go-short{background:transparent;color:var(--paper);border:1.5px so
 const $ = (id) => document.getElementById(id);
 /** Everyone starts a season with this much play money (millionths). Only for showing profit; the engine keeps the books. */
 const START = 10_000e6;
+// A bet's profit is what it is worth now less what was put in: the engine's `equity` minus `capital`. Not `pnl`
+// alone: that is only the part already settled, and leaves out what the position has gained or lost at the mark.
 /** "+521.02 (+5.2%)", coloured: a gain or loss in play USDC and as a share of `base`. */
 const gain = (amount, base) => { const a = Number(amount), pc = Number(base) > 0 ? (100 * a) / Number(base) : 0, sign = a > 0 ? "+" : a < 0 ? "\u2212" : ""; return el("span", { class: a > 0 ? "long" : a < 0 ? "short" : "mute", style: "white-space:nowrap" }, `${sign}${usd(Math.abs(a))} (${sign}${Math.abs(pc).toFixed(Math.abs(pc) < 10 ? 2 : 1)}%)`); };
 const usd = (v) => (v == null ? "" : (Number(v) / 1e6).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
@@ -558,7 +560,7 @@ function render() {
         Object.assign(el("span", { class: "eyes" }), { innerHTML: eyes(mood(m), 22) }),
         el("b", {}, `${m.ticker}-USDC`),
         el("span", { class: pos > 0 ? "long" : pos < 0 ? "short" : "mute" }, pos === 0 ? (m.open ? "no bet" : outcomeText[m.outcome]) : pos > 0 ? "Long" : "Short"),
-        el("span", {}, usd(m.seat.equity), el("div", { style: "font-size:12px;line-height:1.2" }, gain(m.seat.pnl, m.seat.capital))),
+        el("span", {}, usd(m.seat.equity), el("div", { style: "font-size:12px;line-height:1.2" }, gain(Number(m.seat.equity) - Number(m.seat.capital), m.seat.capital))),
         el("span", { "aria-hidden": "true" }, "→"));
     }));
     $("mine-total").replaceChildren(`In markets ${usd(inMarkets)} · wallet ${usd(s.me.wallet)} · worth ${usd(total)} · profit this season `, gain(total - START, START), mine ? ` · #${mine.rank ?? s.leaderboard.indexOf(mine) + 1} of ${s.players}` : "");
@@ -668,7 +670,7 @@ function render() {
   if (seat) {
     const worth = Number(seat.equity), rows = [];
     if (pos !== 0) {
-      rows.push(["Your bet", pos > 0 ? "Long: I want to believe" : "Short: nothing burger"], ["You put in", `${usd(seat.capital)} USDC`], ["Worth now", `${usd(worth)} USDC`], ["Profit so far", gain(seat.pnl, seat.capital)], ["If it is ruled real", `${usd(seat.equity_at_100)} USDC`]);
+      rows.push(["Your bet", pos > 0 ? "Long: I want to believe" : "Short: nothing burger"], ["You put in", `${usd(seat.capital)} USDC`], ["Worth now", `${usd(worth)} USDC`], ["Profit so far", gain(Number(seat.equity) - Number(seat.capital), seat.capital)], ["If it is ruled real", `${usd(seat.equity_at_100)} USDC`]);
       if (pos > 0) rows.push(["If it starves", "close to nothing"]);
     } else rows.push(["At this market", `${usd(worth)} USDC, no position`]);
     $("seat").replaceChildren(...rows.map(([k, v]) => el("div", { class: "kv" }, el("span", { class: "mute" }, k), el("b", { class: "mono" }, v))),

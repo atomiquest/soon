@@ -39,11 +39,16 @@ header nav{display:flex;gap:8px;flex-wrap:wrap}header nav a{color:var(--paper);t
 .logo{display:flex;align-items:baseline;gap:2px;font:800 34px/1 'Inter Tight',sans-serif;letter-spacing:-.04em}
 .pill{font:500 12px 'JetBrains Mono',monospace;letter-spacing:.06em;background:var(--signal);color:var(--ink);padding:6px 10px;border-radius:999px}
 .bar{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
-main{display:flex;flex-wrap:wrap;align-items:flex-start;gap:28px;padding:8px 28px 40px}
-.top{padding:0 28px}
+/* One grid for the whole page: a main column (the rumors, the market, the trade) and a side column (players,
+   what just happened, the ball, how it works, the send form). Every section starts on the same rule. */
+main{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,380px);align-items:start;gap:0 44px;padding:8px 28px 40px;max-width:1320px;margin:0 auto}
+main>#admin{grid-column:1/-1}
+@media (max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
+#pitch{max-width:1320px;margin:0 auto}
+
 section{background:transparent;border:0;border-top:1px solid var(--paper);border-radius:0;padding:20px 0 8px;display:flex;flex-direction:column;gap:12px;min-width:0}
 section.dark{background:var(--ink);border:0;border-radius:20px;padding:24px;overflow:hidden}
-.side{flex:1 1 300px}.mid{flex:999 1 480px;display:flex;flex-direction:column;gap:16px;min-width:0}
+.side{display:flex;flex-direction:column;gap:16px;min-width:0}.mid{display:flex;flex-direction:column;gap:16px;min-width:0}
 .row{display:grid;grid-template-columns:44px minmax(0,2.2fr) minmax(0,1fr) minmax(0,1fr) 28px;align-items:center;gap:12px;padding:6px 4px;border:0;border-bottom:1px solid var(--line);border-radius:0;width:100%;text-align:left;min-height:58px;font-size:20px}
 .row b{font:700 22px 'Inter Tight',sans-serif;letter-spacing:-.01em;min-width:0}
 .row[aria-current=true]{background:var(--well)}
@@ -66,6 +71,11 @@ section.dark{background:var(--ink);border:0;border-radius:20px;padding:24px;over
 .levs button{flex:1;min-width:56px;font-family:'JetBrains Mono',monospace}
 .levs button[aria-pressed=true]{background:var(--paper);color:var(--ink);border-color:var(--paper)}
 .two{display:flex;gap:8px}.two>*{flex:1}
+details.more>summary{cursor:pointer;list-style:none;display:inline-flex;align-items:center;gap:6px;min-height:36px;font-weight:600;font-size:13px;color:var(--mute);text-decoration:underline;text-underline-offset:3px}
+details.more>summary::-webkit-details-marker{display:none}
+details.more>summary::after{content:"+";font:500 15px 'JetBrains Mono',ui-monospace,monospace;text-decoration:none}
+details.more[open]>summary::after{content:"\2212"}
+details.more>summary:hover{color:var(--paper)}
 .kv{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}
 .kv:last-child{border-bottom:0}
 .note{font-size:12px;color:var(--mute)}
@@ -150,7 +160,7 @@ section.deal .go-short{background:transparent;color:var(--paper);border:1.5px so
 </header>
 <div id="tape" class="mono" style="display:flex;overflow-x:auto;scrollbar-width:none;white-space:nowrap;border-top:1px solid var(--line);border-bottom:1px solid var(--line);font-size:13px" hidden></div>
 <div id="keep" style="margin:0;padding:10px 20px;background:var(--well);border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:12px;align-items:center" hidden>
-  <span style="flex:1 1 260px"><b>Save your sign-in link.</b> This browser remembers you, but if you clear it or switch phones, the link is the only way back to your name and money.</span>
+  <span style="flex:1 1 260px"><b>Save your sign-in link.</b> It is the only way back to your name on another phone or browser.</span>
   <button id="keep-copy" type="button" class="primary">Copy my sign-in link</button>
   <button id="keep-done" type="button">I saved it</button>
 </div>
@@ -171,11 +181,13 @@ section.deal .go-short{background:transparent;color:var(--paper);border:1.5px so
     <a href="#oracle" class="ask-ball" style="position:absolute;right:0;bottom:0">Ask the ball ↗</a>
   </div>
 </div>
-<div class="top">
+
+<main>
+  <div class="mid">
   <section aria-labelledby="h-live" style="gap:0">
     <h2 id="h-live" style="display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;font-size:32px;margin-bottom:10px"><span aria-hidden="true" style="width:16px;height:16px;border-radius:50%;background:#1DB954"></span>Live rumors<span id="counts" class="mono mute" style="margin-left:auto;font-size:13px;font-weight:400;letter-spacing:0;text-align:right"></span></h2>
     <div id="nudge" hidden style="display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin:0 0 14px;padding:14px 16px;background:var(--panel);border:2px solid var(--paper);border-radius:14px">
-      <span style="flex:1 1 280px"><b>You have 10,000 in play money. Now use it.</b> Pick a rumor, then decide: <b>I want to believe</b> if you think it comes true, <b>Nothing burger</b> if you don't.</span>
+      <span style="flex:1 1 280px"><b>You have 10,000 play money.</b> Pick a rumor and a side.</span>
       <button id="nudge-go" type="button" class="primary">Show me where ↓</button>
     </div>
     <div class="rows-head"><span></span><button type="button" data-sort="name" title="Sort by name">Market</button><button type="button" data-sort="half" title="Sort by how fast it bleeds: the shortest starve first">Half-life</button><button type="button" data-sort="price" title="Sort by the index">SOON index</button><span></span></div>
@@ -191,9 +203,6 @@ section.deal .go-short{background:transparent;color:var(--paper);border:1.5px so
     <h2 id="h-ended" style="margin-bottom:10px">Ended this season</h2>
     <div id="ended"></div>
   </section>
-</div>
-<main>
-  <div class="mid">
     <section id="market" aria-live="polite">
       <div style="display:flex;align-items:center;gap:12px">
         <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px">
@@ -234,7 +243,7 @@ section.deal .go-short{background:transparent;color:var(--paper);border:1.5px so
         <button type="button" class="go-short" id="guest-short">Nothing burger ↘<small>short</small></button>
       </div>
       <p class="out-there">The truth is out there. Probably. <a href="#oracle" class="ask-ball">Can't decide? Ask the ball ↓</a></p>
-      <p class="note" style="margin:0">That is all it takes: you get 10,000 play money and your first 500 goes on the side you pick. No wallet, no email.</p>
+      <p class="note" style="margin:0">You get 10,000 play money. Your first 500 goes on the side you pick.</p>
     </section>
     <section id="trade" class="deal" aria-labelledby="h-trade" hidden>
       <div class="case-flood"></div>
@@ -249,16 +258,16 @@ section.deal .go-short{background:transparent;color:var(--paper);border:1.5px so
       <div id="ticket" style="display:flex;flex-direction:column;gap:10px">
         <label for="amount" class="mute">Put in (play USDC)</label>
         <input id="amount" inputmode="decimal" value="500">
-        <div>
-          <span class="mute">Leverage, for a long</span>
-          <div class="levs" id="levs" role="group" aria-label="Leverage"></div>
-        </div>
+        <details class="more" id="lev-box"><summary>Leverage: <span id="lev-now">1x</span></summary>
+          <div class="levs" id="levs" role="group" aria-label="Leverage" style="margin-top:6px"></div>
+          <p class="note" style="margin:6px 0 0">For longs. 2x or 3x wins more and loses more, and can be liquidated.</p>
+        </details>
         <div class="two">
-          <button class="go-long" id="btn-long">I want to believe ↗<small>long</small></button>
-          <button class="go-short" id="btn-short">Nothing burger ↘<small>short</small></button>
+          <button class="go-long" id="btn-long">I want to believe ↗<small id="pay-long">long</small></button>
+          <button class="go-short" id="btn-short">Nothing burger ↘<small id="pay-short">short</small></button>
         </div>
         <p class="out-there">The truth is out there. Probably. <a href="#oracle" class="ask-ball">Can't decide? Ask the ball ↓</a></p>
-        <p class="note" id="preview"></p>
+        <details class="more"><summary>What exactly happens</summary><p class="note" id="preview" style="margin:6px 0 0"></p></details>
       </div>
     </section>
     <section id="m-more" aria-label="The briefcase, numbers and chart" hidden>
@@ -267,13 +276,32 @@ section.deal .go-short{background:transparent;color:var(--paper);border:1.5px so
       </div>
       <div style="display:flex;flex-wrap:wrap;gap:16px 28px;align-items:stretch">
       <div class="stats" id="m-stats" style="flex:1 1 280px;max-width:420px;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start" hidden>
-        <div class="stat"><b id="m-price"></b><span>SOON index (0 to 100)</span></div>
-        <div class="stat"><b id="m-mark"></b><span>Mark (for liquidations)</span></div>
-        <div class="stat"><b id="m-bleed"></b><span>Bleed: halves every</span></div>
-        <div class="stat"><b id="m-net"></b><span>Who is ahead: longs or shorts</span></div>
+        <div class="stat"><b id="m-price"></b><span>Index, 0 to 100</span></div>
+        <div class="stat"><b id="m-net"></b><span>Who is ahead</span></div>
+        <details class="more" style="grid-column:1/-1"><summary>More numbers</summary>
+          <div class="stats" style="grid-template-columns:repeat(2,minmax(0,1fr));margin-top:6px">
+            <div class="stat"><b id="m-mark"></b><span>Mark (for liquidations)</span></div>
+            <div class="stat"><b id="m-bleed"></b><span>Bleed: halves every</span></div>
+          </div>
+        </details>
       </div>
       <div style="flex:2 1 320px;min-width:0"><svg class="chart" id="chart" role="img" aria-label="The index over time" hidden></svg></div>
       </div>
+    </section>
+  </div>
+
+  <div class="side">
+    <section aria-labelledby="h-board">
+      <h2 id="h-board">Players</h2>
+      <table><thead><tr><th>#</th><th>Player</th><th class="num">Worth</th></tr></thead><tbody id="board"></tbody></table>
+    </section>
+    <section aria-labelledby="h-feed" id="feed" hidden>
+      <h2 id="h-feed">Just happened</h2>
+      <div id="feed-rows"></div>
+    </section>
+    <section aria-labelledby="h-news" id="news" hidden>
+      <h2 id="h-news">What happened to you</h2>
+      <div id="news-rows"></div>
     </section>
     <section id="oracle" aria-labelledby="h-oracle" style="background:var(--ink);isolation:isolate" hidden>
       <div style="display:flex;flex-wrap:wrap;align-items:center;gap:20px">
@@ -288,26 +316,15 @@ section.deal .go-short{background:transparent;color:var(--paper);border:1.5px so
         </div>
       </div>
     </section>
-  </div>
-
-  <div class="side" style="display:flex;flex-direction:column;gap:16px">
-    <section aria-labelledby="h-board">
-      <h2 id="h-board">Players</h2>
-      <table><thead><tr><th>#</th><th>Player</th><th class="num">Worth</th></tr></thead><tbody id="board"></tbody></table>
-    </section>
-    <section aria-labelledby="h-feed" id="feed" hidden>
-      <h2 id="h-feed">Just happened</h2>
-      <div id="feed-rows"></div>
-    </section>
-    <section aria-labelledby="h-news" id="news" hidden>
-      <h2 id="h-news">What happened to you</h2>
-      <div id="news-rows"></div>
-    </section>
     <section aria-labelledby="h-how">
       <h2 id="h-how">How it works</h2>
       <ul style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:8px">
-        <li><b>One market is one vague post.</b> Its price, 0 to 100, is the crowd's odds that it comes true.</li>
-        <li><b>I want to believe</b> (long) if you think it's real. <b>Nothing burger</b> (short) if you don't.</li>
+        <li><b>One vague post, one market.</b> Its price, 0 to 100, is the crowd's odds that it comes true.</li>
+        <li><b>I want to believe</b> if you think it's real. <b>Nothing burger</b> if you don't.</li>
+        <li><b>Proven real, it pays 100.</b> Not proven, it bleeds away.</li>
+      </ul>
+      <details class="more"><summary>The rest of the rules</summary>
+      <ul style="margin:10px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:8px">
         <li><b>The price bleeds.</b> Left alone it halves every few days. Only buyers hold it up.</li>
         <li><b>Proven real this season?</b> The price jumps to 100. <b>Nobody proves it?</b> It keeps bleeding, and when the season ends it closes at whatever price it has.</li>
         <li><b>You can close any time.</b> Buy early, sell to the believers who come later.</li>
@@ -323,7 +340,28 @@ section.deal .go-short{background:transparent;color:var(--paper);border:1.5px so
       </div>
       <h3 style="margin:8px 0 0;font:700 16px 'Inter Tight',sans-serif">Under the hood</h3>
       <p style="margin:0">The prices, margins and payouts come from an engine written in <b>Lean 4</b>, with proofs checked by the computer: for example, no trade can create or destroy money. Its risk core is a port of <b>Percolator</b>, the Solana perp engine.</p>
+    </details>
     </section>
+<div id="hero" style="display:flex;flex-direction:column;align-items:center;gap:10px;border-top:1px solid var(--paper);padding-top:20px">
+  <div style="position:relative;width:100%">
+    <img src="/vagueboy.webp?v=3" width="640" height="913" alt="A goblin in a tavern holding a pint. The caption reads: What's the matter vagueboy, afraid you might say something?" style="display:block;width:100%;height:auto">
+    <div class="dark" style="position:absolute;left:6%;right:6%;bottom:6%;background:rgba(0,0,0,.9);border:1px solid var(--line2);border-radius:16px;padding:12px">
+      <p id="send-hint" style="margin:0;font-size:16px;text-align:center">Seen a vagueboy? Pick a name at the top, then send the post here.</p>
+      <section aria-labelledby="h-send" id="send-box" style="background:none;border:0;padding:0;gap:8px" hidden>
+        <h2 id="h-send" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)">Send a vague post</h2>
+        <form id="send-form" style="display:flex;flex-direction:column;gap:6px">
+          <input id="send-link" aria-label="Link to the post on X" autocomplete="off" inputmode="url" placeholder="Seen a vagueboy? Paste the x.com link" style="min-height:40px">
+          <input id="send-text" type="hidden" value="">
+          <input id="send-suggest" aria-label="What would prove it real? Optional" autocomplete="off" maxlength="200" placeholder="What would prove it real? (optional)" style="min-height:40px;font-size:14px">
+          <label style="display:flex;gap:10px;align-items:center;min-height:38px;font-size:13px"><input id="send-big" type="checkbox" style="width:22px;min-height:22px;flex:none"><span>From a big public account (100,000 followers or more).</span></label>
+          <button class="primary">Send to the moderator</button>
+        </form>
+      </section>
+    </div>
+  </div>
+  <p class="note" style="margin:0;text-align:center">Only rumors and vague hints. If the moderator lists it, you get a 250 spotter bonus.</p>
+  <div id="send-waiting" style="width:100%"></div>
+</div>
   </div>
 
   <section aria-labelledby="h-admin" id="admin" style="flex:1 1 100%" hidden>
@@ -360,26 +398,6 @@ section.deal .go-short{background:transparent;color:var(--paper);border:1.5px so
     <div><button id="admin-reset">End the season (only when every market has ended)</button></div>
   </section>
 </main>
-<div id="hero" style="padding:8px 20px 28px;display:flex;flex-direction:column;align-items:center;gap:10px">
-  <div style="position:relative;width:min(560px,100%)">
-    <img src="/vagueboy.webp?v=3" width="640" height="913" alt="A goblin in a tavern holding a pint. The caption reads: What's the matter vagueboy, afraid you might say something?" style="display:block;width:100%;height:auto">
-    <div class="dark" style="position:absolute;left:6%;right:6%;bottom:6%;background:rgba(0,0,0,.9);border:1px solid var(--line2);border-radius:16px;padding:12px">
-      <p id="send-hint" style="margin:0;font-size:16px;text-align:center">Seen a vagueboy? Pick a name at the top, then send the post here.</p>
-      <section aria-labelledby="h-send" id="send-box" style="background:none;border:0;padding:0;gap:8px" hidden>
-        <h2 id="h-send" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)">Send a vague post</h2>
-        <form id="send-form" style="display:flex;flex-direction:column;gap:6px">
-          <input id="send-link" aria-label="Link to the post on X" autocomplete="off" inputmode="url" placeholder="Seen a vagueboy? Paste the x.com link" style="min-height:40px">
-          <input id="send-text" type="hidden" value="">
-          <input id="send-suggest" aria-label="What would prove it real? Optional" autocomplete="off" maxlength="200" placeholder="What would prove it real? (optional)" style="min-height:40px;font-size:14px">
-          <label style="display:flex;gap:10px;align-items:center;min-height:38px;font-size:13px"><input id="send-big" type="checkbox" style="width:22px;min-height:22px;flex:none"><span>From a big public account (100,000 followers or more).</span></label>
-          <button class="primary">Send to the moderator</button>
-        </form>
-      </section>
-    </div>
-  </div>
-  <p class="note" style="margin:0;text-align:center">Only rumors and vague hints. If the moderator lists it, you get a 250 spotter bonus.</p>
-  <div id="send-waiting" style="width:min(560px,100%)"></div>
-</div>
 <div id="toast" role="status" aria-live="polite"></div>
 <script>
 const $ = (id) => document.getElementById(id);
@@ -633,7 +651,7 @@ function render() {
   $("m-text").hidden = !m.text || (!!id && frame.dataset.shown === id); // the short excerpt steps aside once X shows the post
   $("m-text").textContent = m.text ?? "";
   $("m-realif").textContent = m.real_if;
-  $("m-deadline").textContent = m.open ? `Proof has to land before the season ends${s.season_ends_at - s.now > 0 ? " (" + span(s.season_ends_at - s.now) + " left)" : ""}. If it doesn't, the market closes at its price and the rumor is listed again next season.` : "";
+  $("m-deadline").textContent = m.open ? (s.season_ends_at - s.now > 0 ? `Proof needed within ${span(s.season_ends_at - s.now)}, before the season ends.` : "Proof needed before the season ends.") : "";
   $("m-link").href = m.link;
   $("m-x").onclick = () => {
     // A post of your own, written for you: X opens with the words and the market's link filled in. Nothing is sent until you press Post there.
@@ -681,6 +699,7 @@ function render() {
         ...(pos !== 0 ? [el("button", { onclick: () => act(async () => { await api("POST", "/api/trade", { market: m.k, size: -pos }); await api("POST", "/api/cashout", { market: m.k }); toast("Position closed. The money is back in your wallet."); }) }, "Close and take the money")] : []),
         ...(pos === 0 && Number(seat.capital) + Number(seat.pnl) > 0 ? [el("button", { onclick: () => act(async () => { await api("POST", "/api/cashout", { market: m.k }); toast("Back in your wallet."); }) }, "Take the money back")] : []))] : []));
   }
+  $("lev-now").textContent = lev + "x";
   $("levs").replaceChildren(...[1, 2, 3].map((x) => el("button", { type: "button", "aria-pressed": String(lev === x), onclick: () => { lev = x; render(); refreshPreview(); } }, x + "x")));
   renderAdmin();
 }
@@ -702,12 +721,17 @@ function refreshPreview() {
   clearTimeout(previewTimer);
   previewTimer = setTimeout(async () => {
     const m = picked == null ? null : state?.markets[picked], amount = Number($("amount").value.replace(/[,\s]/g, ""));
-    if (!m || !m.open || !state.me || !(amount > 0)) return ($("preview").textContent = "");
+    const blank = () => { $("preview").textContent = ""; $("pay-long").textContent = "long"; $("pay-short").textContent = "short"; };
+    if (!m || !m.open || !state.me || !(amount > 0)) return blank();
     try {
       const long = await sizeFor(m, amount, 1), short = await sizeFor(m, amount, -1);
       const liq = lev > 1 ? " A leveraged long is liquidated when the index falls past its margin, and the bleed alone will get it there." : " Never liquidated at 1x.";
+      // On each button, the one number that matters: what the bet pays if you are right. The engine's figures.
+      const round = (v) => Math.round(Number(v) / 1e6).toLocaleString("en-US");
+      $("pay-long").textContent = `${round(amount * 1e6)} \u2192 ${round(long.size * 100)} if real`;
+      $("pay-short").textContent = `keep ${round(-Number(short.quote.paid))} if it starves`;
       $("preview").textContent = `Long: you put in ${usd(amount * 1e6)} and the index goes to ${pts(long.quote.price_after)}. Worth ${usd(long.size * 100)} if it comes true.${liq}  Short: you lock ${usd(amount * 1e6)} and receive ${usd(-Number(short.quote.paid))} now; you keep that if it starves, and lose what you locked if it comes true.`;
-    } catch (e) { $("preview").textContent = e.message; }
+    } catch (e) { blank(); $("preview").textContent = e.message; }
   }, 350);
 }
 async function go(side) {
@@ -786,12 +810,13 @@ function renderCall(m) {
   callSeen = sig;
   if (!m.open) return box.replaceChildren();
   const bond = usd(state.bond), proof = (href, label) => el("a", { href, target: "_blank", rel: "noopener noreferrer" }, label);
-  if (!c && !me) return box.replaceChildren(el("b", {}, "Did it come true? Open the briefcase."), el("div", { class: "note" }, "Nobody knows until someone opens it. Enter a name at the top, and if it turned out real, open it with the proof."));
+  if (!c && !me) return box.replaceChildren(el("b", {}, "Did it come true?"), el("div", { class: "note" }, "A player with proof can open the briefcase."));
   if (!c) {
     const ev = el("input", { placeholder: "https://... link to the proof", "aria-label": "Link to the proof that it is real", inputmode: "url", autocomplete: "off", style: "flex:1 1 220px" });
-    return box.replaceChildren(el("b", {}, "Did it come true? Open the briefcase."), el("div", { class: "note" }, "Nobody knows until someone opens it. If it turned out real, post the proof."),
-      el("div", { class: "bar" }, ev, el("button", { onclick: () => act(async () => { await api("POST", "/api/call", { market: m.k, evidence: ev.value }); toast(`Called. ${bond} bond posted.`); }) }, `Open the briefcase: call it real (${bond} bond)`)),
-      el("p", { class: "note" }, `If nobody disputes within 6 hours, it settles at 100 and you get the bond back plus ${usd(state.finder)}. If the moderator finds you wrong, the bond is gone.`));
+    // Folded to one line until someone has proof to post.
+    return box.replaceChildren(el("details", { class: "more" }, el("summary", { style: "font-size:15px;color:var(--paper);text-decoration:none" }, el("b", {}, "Did it come true? Open the briefcase")),
+      el("div", { class: "bar", style: "margin-top:8px" }, ev, el("button", { onclick: () => act(async () => { await api("POST", "/api/call", { market: m.k, evidence: ev.value }); toast(`Called. ${bond} bond posted.`); }) }, `Open the briefcase: call it real (${bond} bond)`)),
+      el("p", { class: "note", style: "margin:8px 0 0" }, `Undisputed for 6 hours, it settles at 100: bond back plus ${usd(state.finder)}. Wrong, and the bond is gone.`)));
   }
   const head = el("div", {}, el("b", {}, c.by), " says this is real: ", proof(c.evidence, "the proof"));
   if (c.disputed_by) return box.replaceChildren(head, el("div", {}, el("b", {}, c.disputed_by), " disputes it", ...(c.counter ? [": ", proof(c.counter, "their link")] : ["."])), el("div", { class: "mute" }, "The moderator decides. Whoever is right takes both bonds."));
@@ -888,7 +913,11 @@ async function refresh() {
   try { state = await api("GET", "/api/state"); } catch { return; }
   if (!state.me && token) { token = null; try { localStorage.removeItem("soon-token"); } catch {} }
   render();
+  // The payouts on the trade buttons follow the market shown, the player and its price.
+  const shown = picked == null ? null : state.markets[picked], key = shown ? `${shown.k}|${!!state.me}|${shown.price}` : "";
+  if (key !== previewFor) { previewFor = key; refreshPreview(); }
 }
+let previewFor = "";
 $("signup").addEventListener("submit", (e) => {
   e.preventDefault();
   act(async () => { const r = await api("POST", "/api/signup", { name: $("name").value }); token = r.token; try { localStorage.setItem("soon-token", token); localStorage.setItem("soon-keep", "1"); } catch {} toast(`You're in, ${r.name}. You have 10,000 play money: pick a rumor and go long or short.`); }).then(refreshPreview);

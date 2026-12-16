@@ -227,7 +227,8 @@ export function serve(game: PerpGame, clock: () => number, adminKey?: string, tr
       if (route === "POST /api/dispute") return done(await game.dispute(player, market, text(body.link), clock()));
       if (route === "POST /api/cashout") return done(await game.cashOut(player, market, clock()));
       if (route === "POST /api/trade" || route === "POST /api/quote") {
-        const size = whole(body.size, true);
+        // A size is in millionths of a contract and gets multiplied by a price, so it is capped lower than an amount.
+        const size = Math.abs(Number(body.size)) <= 1_000_000 * 1_000_000 ? whole(body.size, true) : undefined;
         if (size === undefined || size === 0) return send(400, { ok: false, error: "Size must be a nonzero whole number of millionths." });
         if (route.endsWith("/quote")) return done(await game.quote(market, size, clock(), player, whole(body.amount) ?? 0));
         const traded = await game.trade(player, market, size, clock());
@@ -238,6 +239,9 @@ export function serve(game: PerpGame, clock: () => number, adminKey?: string, tr
     } catch (e) {
       // What the caller sent wrong is theirs (400); anything else is ours (500), and its details stay in the log.
       const mine = e instanceof Error && (e.message === "bad json" || e.message === "too large");
+      // The engine answered an absurd size with numbers too long to read back: nothing happened, and it is a refusal.
+      const absurd = e instanceof Error && /too large to parse safely/.test(e.message) && /\/api\/(quote|trade|fund|defund)$/.test(req.url ?? "");
+      if (absurd) return send(400, { ok: false, error: "That is more than the game can hold. Try a smaller amount." });
       if (!mine) console.error("request failed:", req.method, req.url?.split("?")[0], e instanceof Error ? e.message : e);
       send(mine ? 400 : 500, { ok: false, error: mine ? "That request could not be read." : "Something went wrong on our side. Try again." });
     }

@@ -691,7 +691,7 @@ async function sizeFor(m, amount, side) {
   let size = Math.max(1, Math.floor(side > 0 ? ((A * lev) / p) * 1e6 : (A / (100e6 - p)) * 1e6 * 1.2));
   let q = await ask(size);
   for (let i = 0; i < 14 && !q.accepted; i++) { size = Math.floor(size * 0.93); if (size < 1) throw new Error("That is too little to trade."); q = await ask(size); }
-  if (!q.accepted) throw new Error("The engine would not take that trade.");
+  if (!q.accepted) throw new Error("The game will not take a bet that size on this market right now. Try a smaller amount.");
   return { size: side * size, quote: q };
 }
 let previewTimer = null;
@@ -710,6 +710,9 @@ function refreshPreview() {
 async function go(side) {
   const m = state.markets[picked], amount = Number($("amount").value.replace(/[,\s]/g, ""));
   if (!(amount > 0)) return toast("How much do you want to put in?");
+  // Asked before the engine is: more than the wallet holds can never go through, and the reason should be plain.
+  const wallet = Number(state.me?.wallet ?? 0) / 1e6;
+  if (amount > wallet) return toast(wallet >= 0.01 ? `You have ${usd(state.me.wallet)} in your wallet. Put in that or less.` : "Your wallet is empty: your money is in your bets. Close one to free some.");
   casePeek();
   await act(async () => {
     const { size } = await sizeFor(m, amount, side);
@@ -717,7 +720,9 @@ async function go(side) {
     try {
       const r = await api("POST", "/api/trade", { market: m.k, size });
       try { localStorage.setItem("soon-traded", "1"); } catch {}
-      toast(side > 0 ? `You're long. The index is now ${pts(r.price)}.` : `You're short. The index is now ${pts(r.price)}.`);
+      // Say where the player ends up, not which button was pressed: selling while long only trims the long.
+      const after = Number(r.seat?.pos ?? side), index = `The index is now ${pts(r.price)}.`;
+      toast(after === 0 ? `You're out of this one. ${index}` : Math.sign(after) === side ? `You're ${side > 0 ? "long" : "short"}. ${index}` : `That trimmed your ${after > 0 ? "long" : "short"}; you are still ${after > 0 ? "long" : "short"}. To get out, use "Close and take the money". ${index}`);
     } catch (e) {
       // The trade was refused: take the money back out if there is no position to keep it for.
       try { await api("POST", "/api/cashout", { market: m.k }); } catch { try { await api("POST", "/api/defund", { market: m.k, amount: Math.round(amount * 1e6) }); } catch {} }

@@ -8,6 +8,7 @@
     "start": "node src/main.ts",
     "test": "node --test --test-timeout=60000 test/*.test.ts",
     "judge:eval": "node scripts/judge-eval.ts",
-    "bots": "node scripts/perp-bots.ts"
+    "bots": "node scripts/perp-bots.ts",
+    "fuzz": "node scripts/fuzz-perp.ts"
   }
 }

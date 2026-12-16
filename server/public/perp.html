@@ -377,6 +377,9 @@ section.deal .go-short{background:transparent;color:var(--paper);border:1.5px so
     <p class="note">Per day, UTC. Opened = page loads by people. Visitors = different people that day (rough). Robots = link previews and crawlers. No cookies; no addresses are stored.</p>
     <h3 style="margin:12px 0 4px">A player lost their sign-in</h3>
     <div class="bar"><input id="rekey-name" aria-label="Player name" placeholder="player name" maxlength="24" autocomplete="off" style="max-width:220px"><button id="rekey-go" type="button">Copy a new sign-in link for them</button></div>
+    <h3 style="margin:12px 0 4px">Make a test player bet at random</h3>
+    <div class="bar"><input id="bot-name" aria-label="Player name" placeholder="player name" maxlength="24" autocomplete="off" style="max-width:200px"><select id="bot-count" aria-label="How many bets"><option value="1">1 bet</option><option value="3" selected>3 bets</option><option value="5">5 bets</option><option value="10">10 bets</option></select><button id="bot-go" type="button">Place random bets</button></div>
+    <p class="note" id="bot-out">Random market, random side, a random amount from their wallet. They are real bets with that player's play money.</p>
     <h3 style="margin:12px 0 4px">A name that should not be on the table</h3>
     <div class="bar"><input id="rename-name" aria-label="Player name now" placeholder="name now" maxlength="24" autocomplete="off" style="max-width:180px"><input id="rename-to" aria-label="New name" placeholder="new name (blank: player N)" maxlength="24" autocomplete="off" style="max-width:220px"><button id="rename-go" type="button">Rename</button></div>
     <p class="note">Their money, positions and sign-in link stay as they are. They are told.</p>
@@ -856,6 +859,11 @@ async function adminDo(path, body, done) {
   try { await api("POST", path, body, key()); toast(done); queueSeen = ""; await refresh(); return true; } catch (e) { toast(e.message); return false; }
 }
 const halfSelect = () => { const sel = el("select", { "aria-label": "How fast it bleeds", style: "max-width:220px" }); for (const [v, t] of [[86400, "Halves every day"], [259200, "Halves every 3 days"], [604800, "Halves every week"]]) sel.append(el("option", { value: String(v) }, t)); return sel; };
+$("bot-go").onclick = async () => {
+  $("bot-go").disabled = true;
+  try { const r = await api("POST", "/api/admin/random-bets", { name: $("bot-name").value, count: Number($("bot-count").value) }, key()); $("bot-out").textContent = `${$("bot-name").value}: ${r.placed.join("; ")}.`; toast(`${r.placed.length} placed.`); refresh(); }
+  catch (e) { toast(e.message); } finally { $("bot-go").disabled = false; }
+};
 $("rename-go").onclick = async () => {
   try { const r = await api("POST", "/api/admin/rename", { name: $("rename-name").value, to: $("rename-to").value }, key()); $("rename-name").value = $("rename-to").value = ""; toast(`Renamed to ${r.name}.`); refresh(); } catch (e) { toast(e.message); }
 };

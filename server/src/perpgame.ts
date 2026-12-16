@@ -482,6 +482,8 @@ export class PerpGame {
       bond: state.bond,
       finder: state.finder,
       record: this.record,
+      // Which build is answering (the commit Render deployed), so a deploy can be confirmed from outside.
+      build: (process.env.RENDER_GIT_COMMIT ?? "").slice(0, 7) || undefined,
       markets,
       activity: this.feed.slice(-12).reverse().map((f) => ({ ago: Math.max(0, at - f.now), name: this.players[f.player]?.name, ticker: f.ticker, what: f.what, paid: f.paid })),
       leaderboard,

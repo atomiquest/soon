@@ -13,4 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 4
     steps:
-      - run: curl -fsS --retry 2 --retry-delay 20 --max-time 100 -o /dev/null -w "%{http_code} in %{time_total}s\n" https://tradesoon.onrender.com/api/state
+      - run: |
+          curl -fsS --retry 2 --retry-delay 20 --max-time 100 -o /tmp/state.json -w "%{http_code} in %{time_total}s\n" https://tradesoon.onrender.com/api/state
+          # Which build answered, which season, how many players and live markets: enough to see a deploy landed.
+          python3 -c "import json; s=json.load(open('/tmp/state.json')); print('build', s.get('build'), '| season', s.get('season'), '| players', s.get('players'), '| live markets', sum(1 for m in s.get('markets', []) if m.get('outcome') == 'live'))"

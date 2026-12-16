@@ -461,5 +461,8 @@ test("the page gets what players just did, newest first, without the house", asy
   await game.fund(1, 0, 1000 * 1_000_000, 30);
   await game.trade(1, 0, -2_000_000, 40);
   const acts = ((await game.view(100)) as any).activity;
-  assert.deepEqual(acts.map((a: any) => [a.name, a.what, a.size, a.ticker, a.ago]), [["bob", "sold", 2_000_000, "BIGACCOUNT", 60], ["ada", "bought", 5_000_000, "BIGACCOUNT", 80]]);
+  assert.deepEqual(acts.map((a: any) => [a.name, a.what, a.ticker, a.ago]), [["bob", "sold", "BIGACCOUNT", 60], ["ada", "bought", "BIGACCOUNT", 80]]);
+  // The money that changed hands is the engine's figure: about 5 units at an index near 15, and never negative.
+  assert.ok(Number(acts[1].paid) > 70 * 1_000_000 && Number(acts[1].paid) < 90 * 1_000_000, String(acts[1].paid));
+  assert.ok(Number(acts[0].paid) > 0, String(acts[0].paid));
 });

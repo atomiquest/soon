@@ -142,10 +142,10 @@ export class PerpGame {
   epoch = 0;
   private seasonStart = 0;
   /** The last things players did, for the page's "Just happened" list: who, which market, what. */
-  private feed: Array<{ now: number; player: number; ticker: string; what: "bought" | "sold" | "liquidated" | "called"; size?: number }> = [];
-  private did(now: number, player: number, ticker: string, what: "bought" | "sold" | "liquidated" | "called", size?: number): void {
+  private feed: Array<{ now: number; player: number; ticker: string; what: "bought" | "sold" | "liquidated" | "called"; paid?: unknown }> = [];
+  private did(now: number, player: number, ticker: string, what: "bought" | "sold" | "liquidated" | "called", paid?: unknown): void {
     if (player === this.house()) return;
-    this.feed.push({ now, player, ticker, what, size });
+    this.feed.push({ now, player, ticker, what, paid });
     if (this.feed.length > 40) this.feed.shift();
   }
   private lastSeason: Finished | null = null;
@@ -483,7 +483,7 @@ export class PerpGame {
       finder: state.finder,
       record: this.record,
       markets,
-      activity: this.feed.slice(-12).reverse().map((f) => ({ ago: Math.max(0, at - f.now), name: this.players[f.player]?.name, ticker: f.ticker, what: f.what, size: f.size })),
+      activity: this.feed.slice(-12).reverse().map((f) => ({ ago: Math.max(0, at - f.now), name: this.players[f.player]?.name, ticker: f.ticker, what: f.what, paid: f.paid })),
       leaderboard,
       players: board.length,
       me: player === undefined ? null : { player, name: this.players[player]?.name, wallet: wallets[player], notices: (this.notices.get(player) ?? []).slice().reverse(), waiting: this.waiting(at).filter((p) => p.player === player).map((p) => ({ handle: p.handle, link: `https://x.com/${p.handle}/status/${p.postId}` })) },
@@ -626,7 +626,8 @@ export class PerpGame {
         const reply = await this.engine.send({ cmd: "trade", now, player: event.player, market: event.market, size: event.size });
         if (!reply.ok) return refuse("The engine refused that trade: the margin is short, or the index cannot go that far.");
         this.note(meta, now, reply.price);
-        this.did(now, event.player, meta.ticker, event.size > 0 ? "bought" : "sold", Math.abs(event.size));
+        // What changed hands, as the engine reported it: paid by a buyer, received by a seller. The page only shows it.
+        this.did(now, event.player, meta.ticker, event.size > 0 ? "bought" : "sold", String(reply.paid ?? "").replace(/^-/, ""));
         return { ...reply, ok: true };
       }
       case "tick": {

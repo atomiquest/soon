@@ -51,7 +51,7 @@ section.dark{background:var(--ink);border:0;border-radius:20px;padding:24px;over
 .feed-row{all:unset;box-sizing:border-box;cursor:pointer;display:flex;justify-content:space-between;gap:12px;width:100%;padding:9px 2px;border-bottom:1px solid var(--line);font-size:14px}.feed-row:hover{background:var(--well)}.feed-row:focus-visible{outline:2px solid var(--paper);outline-offset:-2px}.feed-row .mute{white-space:nowrap}
 .rows-head button{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:6px;min-height:36px;color:var(--mute);font:inherit;white-space:nowrap}.rows-head button::after{content:"↕";opacity:.45;font-size:.85em}.rows-head button:hover,.rows-head button[aria-sort]{color:var(--paper)}.rows-head button[aria-sort=ascending]::after{content:"↑";opacity:1}.rows-head button[aria-sort=descending]::after{content:"↓";opacity:1}.rows-head button:focus-visible{outline:2px solid var(--paper);outline-offset:2px}
 .rows-head{display:grid;grid-template-columns:44px minmax(0,2.2fr) minmax(0,1fr) minmax(0,1fr) 28px;gap:12px;padding:8px 4px;border-bottom:1px solid var(--paper);color:var(--mute);font-size:15px}
-@media (max-width:560px){.row,.rows-head{grid-template-columns:30px minmax(0,1fr) 58px 50px 14px;gap:8px;font-size:15px}.row b{font-size:15px}.row .eyes{width:30px}.rows-head{font-size:13px;align-items:end}.rows-head button{white-space:normal;display:inline;line-height:1.25}.rows-head button::after{margin-left:3px}header{padding:14px 20px}header nav a{padding:0 11px;font-size:13px}header nav{gap:6px}.top,main{padding-left:20px;padding-right:20px}}
+@media (max-width:560px){.row,.rows-head{grid-template-columns:30px minmax(0,1fr) 58px 50px 14px;gap:8px;font-size:15px}.row b{font-size:15px}.row .eyes{width:30px}.row.mine-row{grid-template-columns:30px minmax(0,1fr) 58px 108px 14px}.row.mine-row b{font-size:13px;overflow-wrap:anywhere;line-height:1.2}.row.mine-row>span{font-size:14px}.rows-head{font-size:13px;align-items:end}.rows-head button{white-space:normal;display:inline;line-height:1.25}.rows-head button::after{margin-left:3px}header{padding:14px 20px}header nav a{padding:0 11px;font-size:13px}header nav{gap:6px}.top,main{padding-left:20px;padding-right:20px}}
 .go-long,.go-short{padding:6px 8px;line-height:1.15}
 @media (max-width:560px){.go-long,.go-short{font-size:15px!important}}
 .go-long small,.go-short small{display:block;font:500 12px Inter,sans-serif;opacity:.8}
@@ -143,7 +143,7 @@ section.deal .go-short{background:transparent;color:var(--paper);border:1.5px so
   <div class="bar">
     <nav aria-label="Sections"><a href="#h-live">Markets</a><a href="#h-board">Players</a><a href="#h-how">How it works</a><a href="#oracle" class="nav-ball">8-Ball</a></nav>
     <span id="who" style="font-weight:600"></span>
-    <span class="pill" id="wallet" title="Play money. It resets every season." hidden></span>
+    <span class="pill" id="wallet" title="Play money. It resets every season." hidden></span><span id="profit" class="mono" title="Your profit this season: what you are worth now against the 10,000 you started with" style="font-size:13px" hidden></span>
     <button id="my-link" type="button" hidden title="A secret link that signs you in as this player on another browser or device">Copy my sign-in link</button>
   </div>
 </header>
@@ -267,7 +267,7 @@ section.deal .go-short{background:transparent;color:var(--paper);border:1.5px so
         <div class="stat"><b id="m-price"></b><span>SOON index (0 to 100)</span></div>
         <div class="stat"><b id="m-mark"></b><span>Mark (for liquidations)</span></div>
         <div class="stat"><b id="m-bleed"></b><span>Bleed: halves every</span></div>
-        <div class="stat"><b id="m-net"></b><span>Players' net position</span></div>
+        <div class="stat"><b id="m-net"></b><span>Who is ahead: longs or shorts</span></div>
       </div>
       <div style="flex:2 1 320px;min-width:0"><svg class="chart" id="chart" role="img" aria-label="The index over time" hidden></svg></div>
       </div>
@@ -379,6 +379,10 @@ section.deal .go-short{background:transparent;color:var(--paper);border:1.5px so
 <div id="toast" role="status" aria-live="polite"></div>
 <script>
 const $ = (id) => document.getElementById(id);
+/** Everyone starts a season with this much play money (millionths). Only for showing profit; the engine keeps the books. */
+const START = 10_000e6;
+/** "+521.02 (+5.2%)", coloured: a gain or loss in play USDC and as a share of `base`. */
+const gain = (amount, base) => { const a = Number(amount), pc = Number(base) > 0 ? (100 * a) / Number(base) : 0, sign = a > 0 ? "+" : a < 0 ? "\u2212" : ""; return el("span", { class: a > 0 ? "long" : a < 0 ? "short" : "mute", style: "white-space:nowrap" }, `${sign}${usd(Math.abs(a))} (${sign}${Math.abs(pc).toFixed(Math.abs(pc) < 10 ? 2 : 1)}%)`); };
 const usd = (v) => (v == null ? "" : (Number(v) / 1e6).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const pts = (v) => (v == null ? "" : (Number(v) / 1e6).toFixed(2));
 const units = (v) => (Number(v) / 1e6).toLocaleString("en-US", { maximumFractionDigits: 2 });
@@ -511,6 +515,9 @@ function render() {
   $("who").textContent = s.me ? s.me.name : "";
   $("wallet").hidden = !s.me;
   $("wallet").textContent = s.me ? `${usd(s.me.wallet)} play money` : "";
+  const myRow = s.me ? s.leaderboard.find((r) => r.name === s.me.name) : null;
+  $("profit").hidden = !myRow;
+  if (myRow) $("profit").replaceChildren(gain(Number(myRow.worth) - START, START));
   let keep = false; try { keep = localStorage.getItem("soon-keep") === "1"; } catch {}
   $("keep").hidden = !s.me || !keep;
   $("keep-copy").onclick = () => $("my-link").click();
@@ -549,20 +556,21 @@ function render() {
       return el("button", { type: "button", class: "row mine-row", "aria-current": String(picked === m.k), onclick: () => { pick(m); $("trade").scrollIntoView({ block: "center", behavior: "smooth" }); } },
         Object.assign(el("span", { class: "eyes" }), { innerHTML: eyes(mood(m), 22) }),
         el("b", {}, `${m.ticker}-USDC`),
-        el("span", { class: pos > 0 ? "long" : pos < 0 ? "short" : "mute" }, pos === 0 ? (m.open ? "no position" : outcomeText[m.outcome]) : `${pos > 0 ? "Long" : "Short"} ${units(Math.abs(pos))}`),
-        el("span", {}, usd(m.seat.equity)),
+        el("span", { class: pos > 0 ? "long" : pos < 0 ? "short" : "mute" }, pos === 0 ? (m.open ? "no bet" : outcomeText[m.outcome]) : pos > 0 ? "Long" : "Short"),
+        el("span", {}, usd(m.seat.equity), el("div", { style: "font-size:12px;line-height:1.2" }, gain(m.seat.pnl, m.seat.capital))),
         el("span", { "aria-hidden": "true" }, "→"));
     }));
-    $("mine-total").textContent = `In markets ${usd(inMarkets)} · wallet ${usd(s.me.wallet)} · worth ${usd(total)}${mine ? ` · #${mine.rank ?? s.leaderboard.indexOf(mine) + 1} of ${s.players}` : ""}`;
+    $("mine-total").replaceChildren(`In markets ${usd(inMarkets)} · wallet ${usd(s.me.wallet)} · worth ${usd(total)} · profit this season `, gain(total - START, START), mine ? ` · #${mine.rank ?? s.leaderboard.indexOf(mine) + 1} of ${s.players}` : "");
   }
   // What other players just did. A row opens its market.
   const acts = (s.activity ?? []).slice(0, 8);
   $("feed").hidden = acts.length === 0;
   $("feed-rows").replaceChildren(...acts.map((a) => {
     const m = s.markets.find((x) => x.ticker === a.ticker && x.open) ?? s.markets.find((x) => x.ticker === a.ticker);
-    const did = a.what === "bought" ? el("span", { class: "long" }, `bought ${units(a.size)}`) : a.what === "sold" ? el("span", { class: "short" }, `sold ${units(a.size)}`) : a.what === "liquidated" ? el("span", { class: "short" }, "was liquidated in") : el("span", {}, "called it real:");
+    const money = a.paid ? ` for ${usd(a.paid)}` : "";
+    const did = a.what === "bought" ? el("span", { class: "long" }, "bought") : a.what === "sold" ? el("span", { class: "short" }, "sold") : a.what === "liquidated" ? el("span", { class: "short" }, "was liquidated in") : el("span", {}, "called it real:");
     return el("button", { type: "button", class: "feed-row", onclick: () => { if (m) { pick(m); $("market").scrollIntoView({ block: "start", behavior: "smooth" }); } } },
-      el("span", {}, el("b", {}, a.name ?? "someone"), " ", did, " ", `${a.ticker}-USDC`), el("span", { class: "mute" }, ago(a.ago)));
+      el("span", {}, el("b", {}, a.name ?? "someone"), " ", did, " ", `${a.ticker}-USDC${money}`), el("span", { class: "mute" }, ago(a.ago)));
   }));
   // A newcomer who has not traded yet gets one pointer to the trade box. Gone for good after the first trade.
   let traded = false; try { traded = localStorage.getItem("soon-traded") === "1"; } catch {}
@@ -588,7 +596,7 @@ function render() {
   if (picked == null && live.length) picked = live[0].k;
   $("send-waiting").replaceChildren(...(s.me?.waiting ?? []).map((w) => el("div", { class: "kv" }, el("span", {}, `@${w.handle}`), el("span", { class: "mute" }, "waiting for the moderator"))));
 
-  $("board").replaceChildren(...s.leaderboard.map((r, i) => el("tr", r.rank ? { style: "border-top:2px solid var(--paper)" } : {}, el("td", {}, String(r.rank ?? i + 1)), el("td", {}, r.name ?? "?"), el("td", { class: "num" }, usd(r.worth)))));
+  $("board").replaceChildren(...s.leaderboard.map((r, i) => el("tr", r.rank ? { style: "border-top:2px solid var(--paper)" } : {}, el("td", {}, String(r.rank ?? i + 1)), el("td", {}, r.name ?? "?"), el("td", { class: "num" }, usd(r.worth), el("div", { style: "font-size:12px" }, gain(Number(r.worth) - START, START))))));
   const news = s.me?.notices ?? [];
   $("news").hidden = news.length === 0;
   $("news-rows").replaceChildren(...news.slice(0, 8).map((n) => el("div", { class: "kv" }, el("span", {}, n.text), el("span", { class: "mono mute" }, ago(s.now - n.now)))));
@@ -650,7 +658,7 @@ function render() {
   $("m-price").textContent = pts(m.price);
   $("m-mark").textContent = m.open ? pts(m.mark) : "settled";
   $("m-bleed").textContent = halfName(m.half);
-  $("m-net").textContent = m.open ? `${units(m.net)} units ${Number(m.net) >= 0 ? "long" : "short"}` : "closed";
+  $("m-net").textContent = !m.open ? "closed" : Number(m.net) > 0 ? "Believers" : Number(m.net) < 0 ? "Doubters" : "Even";
   drawChart(m);
 
   const seat = m.seat, pos = seat ? Number(seat.pos) : 0;
@@ -659,7 +667,7 @@ function render() {
   if (seat) {
     const worth = Number(seat.equity), rows = [];
     if (pos !== 0) {
-      rows.push(["Position", `${pos > 0 ? "Long" : "Short"} ${units(Math.abs(pos))} units`], ["Worth now, at the mark", `${usd(worth)} USDC`], ["If it is ruled real", `${usd(seat.equity_at_100)} USDC`]);
+      rows.push(["Your bet", pos > 0 ? "Long: I want to believe" : "Short: nothing burger"], ["You put in", `${usd(seat.capital)} USDC`], ["Worth now", `${usd(worth)} USDC`], ["Profit so far", gain(seat.pnl, seat.capital)], ["If it is ruled real", `${usd(seat.equity_at_100)} USDC`]);
       if (pos > 0) rows.push(["If it starves", "close to nothing"]);
     } else rows.push(["At this market", `${usd(worth)} USDC, no position`]);
     $("seat").replaceChildren(...rows.map(([k, v]) => el("div", { class: "kv" }, el("span", { class: "mute" }, k), el("b", { class: "mono" }, v))),
@@ -692,7 +700,7 @@ function refreshPreview() {
     try {
       const long = await sizeFor(m, amount, 1), short = await sizeFor(m, amount, -1);
       const liq = lev > 1 ? " A leveraged long is liquidated when the index falls past its margin, and the bleed alone will get it there." : " Never liquidated at 1x.";
-      $("preview").textContent = `Long: ${units(long.size)} units for ${usd(long.quote.paid)}, index goes to ${pts(long.quote.price_after)}. Worth ${usd(long.size * 100)} if real.${liq}  Short: ${units(-short.size)} units, you receive ${usd(-Number(short.quote.paid))} and lock ${usd(amount * 1e6)}; you keep what you receive if it starves and lose what you locked if it is real.`;
+      $("preview").textContent = `Long: you put in ${usd(amount * 1e6)} and the index goes to ${pts(long.quote.price_after)}. Worth ${usd(long.size * 100)} if it comes true.${liq}  Short: you lock ${usd(amount * 1e6)} and receive ${usd(-Number(short.quote.paid))} now; you keep that if it starves, and lose what you locked if it comes true.`;
     } catch (e) { $("preview").textContent = e.message; }
   }, 350);
 }
@@ -706,7 +714,7 @@ async function go(side) {
     try {
       const r = await api("POST", "/api/trade", { market: m.k, size });
       try { localStorage.setItem("soon-traded", "1"); } catch {}
-      toast(side > 0 ? `Long ${units(size)} units. Index is now ${pts(r.price)}.` : `Short ${units(-size)} units. Index is now ${pts(r.price)}.`);
+      toast(side > 0 ? `You're long. The index is now ${pts(r.price)}.` : `You're short. The index is now ${pts(r.price)}.`);
     } catch (e) {
       // The trade was refused: take the money back out if there is no position to keep it for.
       try { await api("POST", "/api/cashout", { market: m.k }); } catch { try { await api("POST", "/api/defund", { market: m.k, amount: Math.round(amount * 1e6) }); } catch {} }

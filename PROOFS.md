@@ -184,7 +184,7 @@ sh scripts/axioms.sh     # prints the axioms of every theorem in the tables abov
 
 **`lake build Soon`** compiles the library, and compiling a Lean file means checking every proof in it. If a
 proof were wrong or missing, the build would fail or warn `declaration uses 'sorry'`. From a clean clone on
-16 Dec 2026 (Windows 11, Lean already installed by elan) it took 22 seconds and printed, with the middle left
+16 Dec 2026 (Windows 11, Lean already installed by elan) it took 21 seconds and printed, with the middle left
 out here:
 
 ```
@@ -194,12 +194,12 @@ info: lean-solana-kit: checking out revision '490190a5da8e195a93a172203863c15a6e
 info: lean-svm: materializing new dependency
 info: lean-svm: fetching revision '0b534f9df7dbb53c39579a1c89f827b26ae20e42' from https://github.com/aeyakovenko/lean-svm
 info: lean-svm: checking out revision '0b534f9df7dbb53c39579a1c89f827b26ae20e42'
-✔ [2/26] Built Soon.Engine (5.9s)
-✔ [4/26] Built Soon.Limbs (6.0s)
+✔ [2/26] Built Soon.Engine (6.1s)
+✔ [4/26] Built Soon.Limbs (6.2s)
 ...
-✔ [20/26] Built Soon.EngineLimbs (2.2s)
-✔ [22/26] Built Soon.RumorGameProofs (2.7s)
-✔ [24/26] Built Soon (758ms)
+✔ [20/26] Built Soon.EngineLimbs (1.5s)
+✔ [22/26] Built Soon.RumorGameProofs (1.0s)
+✔ [24/26] Built Soon (793ms)
 Build completed successfully (26 jobs).
 ```
 
@@ -207,7 +207,7 @@ The `info:` lines fetch the on-chain toolkit the repository also uses; the game'
 it. On a machine without Lean, elan first downloads the toolchain (a few hundred megabytes), once.
 
 **`sh scripts/axioms.sh`** asks Lean, for each theorem named on this page, which axioms its proof rests on. It
-took 3 seconds and printed 96 lines and a verdict; some of them:
+took 3 seconds and printed 112 lines and a verdict; some of them:
 
 ```
 'Soon.Court.claim_balanced' depends on axioms: [propext, Quot.sound]
@@ -216,13 +216,14 @@ took 3 seconds and printed 96 lines and a verdict; some of them:
 ...
 'Soon.Rumor.covered_everywhere' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Soon.Rumor.no_extraction' depends on axioms: [propext, Quot.sound]
+'Soon.RumorGame.selling_cannot_fade' depends on axioms: [propext, Quot.sound]
 'Soon.RumorGame.tradeG_charges' depends on axioms: [propext]
 'Soon.RumorGame.tradeG_conserved' depends on axioms: [propext, Quot.sound]
 ...
 'Soon.withdraw_inv' depends on axioms: [propext, Quot.sound]
 'Soon.withdraw_le_capital' depends on axioms: [propext, Quot.sound]
 
-ok   96 theorems named in PROOFS.md; none rests on anything but propext, Classical.choice, Quot.sound
+ok   112 theorems named in PROOFS.md; none rests on anything but propext, Classical.choice, Quot.sound
 ```
 
 It fails if a name on this page does not exist, or if any theorem rests on anything else. `propext`,

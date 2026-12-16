@@ -13,7 +13,8 @@ same commands always give the same state: to restore a game, replay its accepted
 
 Before a command acts on a market it brings that market up to `now` (`syncG`: the mark follows the price, the
 market fades if the price is at or below 0.5). `tick` does that for every market, liquidates longs under
-maintenance margin and settles the markets that have faded.
+maintenance margin (selling only what the floor under the shorts lets through) and settles the markets that
+have faded.
 
 What is proven is the functions this file calls. This file itself (parsing, printing, the loops) is tested by
 `tests/perp/`, not proven. Every reply to a state-changing command reports `conserved`, computed from the
@@ -55,7 +56,7 @@ def tableJson (k : Nat) (t : Table) (now : Nat) : Json :=
     ("status", toJson (statusName t.market.status)), ("settled", toJson t.settled),
     ("price", toJson (priceNow t now)), ("mark", toJson o),
     ("opening", toJson c.opening), ("slope", toJson c.slope), ("half", toJson c.half),
-    ("bleed", toJson (Rumor.bleed c.half (now - t.market.openedAt))), ("net", toJson (net t)),
+    ("bleed", toJson (Rumor.bleed c.half (now - t.market.openedAt))), ("net", toJson (net t)), ("floored", toJson t.floored),
     ("vault", toJson t.engine.vault), ("loss_accum", toJson t.engine.lossAccum),
     ("drift", toJson (drift t.engine o)),
     ("house", (t.engine.accounts[0]?.map (accountJson · o)).getD Json.null), ("seats", Json.arr seats.toArray)]
@@ -94,13 +95,15 @@ def seatJson (g : Game) (p k : Nat) : Json :=
 /-- Bring table `k` up to `now` if it is not settled; otherwise leave the game as it is. -/
 def synced (g : Game) (now k : Nat) : Game := (syncG g now k).getD g
 
-/-- Liquidate every long seat of table `k` that is under maintenance margin. Returns the players liquidated. -/
+/-- Liquidate every long seat of table `k` that is under maintenance margin, with the floor
+(`liquidateFloorG`): the part of the position the floor lets through is sold along the line, the house takes
+over the rest for nothing. Returns the players liquidated. -/
 def sweep (g : Game) (now k : Nat) : Game × List Nat :=
   match g.tables[k]? with
   | none => (g, [])
   | some t =>
     (List.range t.seats.length).foldl (fun (g, done) j =>
-      match liquidateG g now k (j + 1) with
+      match liquidateFloorG g now k (j + 1) with
       | some g' => (g', done ++ [t.seats[j]?.getD 0])
       | none => (g, done)) (g, [])
 

@@ -86,6 +86,25 @@ def underFloor (c : Curve) (t : Nat) (net size : Int) : Prop :=
 instance (c : Curve) (t : Nat) (net size : Int) : Decidable (underFloor c t net size) := by
   unfold underFloor; exact inferInstance
 
+/-- How far a sale of `q` units can go before the floor stops it: the lowest the players' net position may be
+taken is zero when the price at net zero is already under `shortFloor`, and otherwise the net position at
+which the price is exactly at `shortFloor` (the level `shortFloor / bleed`, found by one division). Between 0
+and `q`. Only used when the whole sale is under the floor. -/
+def sellTo (c : Curve) (t : Nat) (net q : Int) : Int :=
+  let b : Int := bleed c.half t
+  let room := if price c t 0 < shortFloor then net
+    else net + (b * levelE c 0 - (shortFloor : Int) * unit * unit) / (b * c.slope)
+  max 0 (min q room)
+
+/-- **How much of a sale of `q` units the floor lets through.** All of it when the whole sale is not under the
+floor. Otherwise the part that can be sold before the floor stops it (`sellTo`), and that part is checked
+against `underFloor` itself: if the check failed it would be zero. So whatever this returns, a sale of that
+size is not under the floor (`sellable_ok`). A liquidation sells this much along the line. -/
+def sellable (c : Curve) (t : Nat) (net q : Int) : Int :=
+  if ¬ underFloor c t net (-q) then q
+  else if ¬ underFloor c t net (-(sellTo c t net q)) then sellTo c t net q
+  else 0
+
 /-- Twice the area under the line from `net` to `net + size`, times `unit`. Exact, and it adds up:
 `area2 c n a + area2 c (n + a) b = area2 c n (a + b)`. Negative for a sale. -/
 def area2 (c : Curve) (net size : Int) : Int :=
@@ -201,6 +220,21 @@ example : price example15 0 (-1625000000) = 2000000 ∧ ¬ underFloor example15 
     ∧ underFloor example15 0 (-1625000000) (-1000000) ∧ underFloor example15 0 0 (-1626000000)
     ∧ ¬ underFloor example15 0 100000000 (-100000000) ∧ ¬ underFloor example15 0 (-1625000000) 1000000
     ∧ price example15 86400 (-1375000000) = 2000000 ∧ underFloor example15 86400 (-1375000000) (-1000000) := by
+  decide +kernel
+
+/-- What the floor lets a liquidation sell, on the example curve. At its opening the floor is at a net
+position of −1,625 units. With the players already there, nothing of a 250-unit long can be sold. From −1,000
+a 1,000-unit long sells 625 units, and one millionth of a unit more would be under the floor. A long whose
+sale leaves the players net long sells all of it. From +100 a 2,000-unit long sells 1,725. Three days later
+the price at net zero is 1.875, under the floor: a long sells down to a flat book and no further. -/
+example : sellable example15 0 (-1625000000) 250000000 = 0
+    ∧ sellable example15 0 (-1000000000) 1000000000 = 625000000
+    ∧ underFloor example15 0 (-1000000000) (-625000001)
+    ∧ sellable example15 0 250000000 250000000 = 250000000
+    ∧ sellable example15 0 100000000 2000000000 = 1725000000
+    ∧ price example15 259200 0 = 1875000
+    ∧ sellable example15 259200 100000000 300000000 = 100000000
+    ∧ sellable example15 259200 (-5) 300 = 0 := by
   decide +kernel
 
 /-- The mark moves at most one point a minute toward the price, and stops there. -/

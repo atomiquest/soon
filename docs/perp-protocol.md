@@ -46,14 +46,16 @@ that only reduces a position is always accepted.
 **The floor under the shorts.** A `trade` that sells, leaves the players net short and leaves the price under
 2.0 is refused, whoever makes it, with `"error":"Too many shorts already: the index cannot be pushed lower."`
 (every other refusal of a trade says `"refused"`). A purchase, and a sale that leaves the players flat or net
-long, are never refused by it. `tick`'s liquidations are not subject to it.
+long, are never refused by it. A liquidation by `tick` sells along the line only the part of the position
+that rule lets through; the house takes over the rest for nothing, and the market's `floored` counts those
+units. `net` is the position the price is read from: what the players hold plus `floored`.
 
 **A trade's accounting.** The seat is settled to the mark, its position changes by `size`, and its `pnl`
 changes by (mark × size) − `paid`. The house takes the other side of both.
 
 A `seat` is `{capital, pnl, pos, entry, equity, equity_at_100}`. A market in `state` has `market`,
 `opened_at`, `status` (`live`, `real`, `faded`), `settled`, `price`, `mark`, `opening`, `slope`, `half`,
-`bleed` (millionths left), `net` (the players' net position), `vault`, `loss_accum`, `drift`, `house` and
+`bleed` (millionths left), `net` (the net position the price is read from), `floored` (units taken over at the floor, counted in `net`), `vault`, `loss_accum`, `drift`, `house` and
 `seats`. `drift` is how far the market's engine is from its balance sheet at the mark; each account's value
 is rounded by itself, so a few millionths per account are normal.
 

@@ -814,4 +814,31 @@ theorem floor_keeps_above {c : Curve} {t : Nat} {net size : Int} (h0 : fadedAt <
       have := shortFloor_above_faded
       omega
 
+/-! ### What a liquidation may sell (issue #152) -/
+
+/-- **Whatever `sellable` returns, a sale of that size is not under the floor.** -/
+theorem sellable_ok (c : Curve) (t : Nat) (net q : Int) : ¬ underFloor c t net (-(sellable c t net q)) := by
+  unfold sellable
+  split
+  · assumption
+  · split
+    · assumption
+    · exact fun hu => absurd hu.1 (by omega)
+
+/-- A sale that is not under the floor is let through whole. -/
+theorem sellable_of_not_under {c : Curve} {t : Nat} {net q : Int} (h : ¬ underFloor c t net (-q)) :
+    sellable c t net q = q := by
+  simp [sellable, h]
+
+/-- `sellable` is between nothing and the whole position. -/
+theorem sellable_bounds (c : Curve) (t : Nat) (net : Int) {q : Int} (hq : 0 ≤ q) :
+    0 ≤ sellable c t net q ∧ sellable c t net q ≤ q := by
+  have hs : 0 ≤ sellTo c t net q ∧ sellTo c t net q ≤ q := by
+    unfold sellTo; simp only; omega
+  unfold sellable
+  split
+  · omega
+  · split <;> omega
+
+
 end Soon.Rumor

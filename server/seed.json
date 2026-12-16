@@ -34,5 +34,11 @@
     "text": "i might actually buy some coins soon",
     "real_if": "Chase posts on X that he bought coins, or names one he bought. Only his own post counts. \"Still thinking about it\" does not.",
     "half": 259200
+  },
+  {
+    "link": "https://x.com/MustStopMurad/status/2123110858276618599",
+    "text": "Something biblical is coming. Mark my words.",
+    "real_if": "Murad posts on X what the biblical thing was, pointing back to this post. Only his own post counts. \"It is still coming\" does not.",
+    "half": 259200
   }
 ]

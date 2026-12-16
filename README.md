@@ -23,6 +23,7 @@ are liquidated at a slow-moving mark; shorts lock up the whole jump to 100.
 | `Soon/Court.lean` | Who says a post turned out real: a player's claim with a bond, a dispute with the same bond inside a six-hour window, an unchallenged claim standing by itself, the moderator deciding a disputed one, bonds returned if the market ends another way. | 28 theorems: every operation keeps the game's `Conserved` and keeps `Balanced` (the court holds exactly the bonds of the open claims) |
 | `SoonPerp.lean` | The `soon-perp` binary ([docs/perp-protocol.md](docs/perp-protocol.md)). | `scripts/perp-test.sh`: two scripted games (46 replies of trading, 39 of claims and disputes), key numbers recomputed by hand |
 | `server/src/perpgame.ts`, `perphttp.ts`, `main.ts`, `public/perp.html` | The server and web app: sign-up, the moderator's queue and rulings, the event log, the page. They compute no price, balance or margin. | `npm test` (5 tests through the real binary) and a headless-browser walk-through |
+| `server/src/traffic.ts` | Daily visitor counts for the moderator's page (opens, rough unique visitors, sign-ups, traders, where they came from). No cookies, no outside tracker; a salted hash of the address is kept for the current day only, never the address. | `npm test` (3 tests) |
 
 **Checked by running, not proven:** lazy strategies earn nothing at the true hit rate (`npm run bots` in
 `server/`: bots through the real binary over 1,600 markets a row; see the design document for the table and

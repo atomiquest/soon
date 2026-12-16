@@ -450,7 +450,7 @@ test("one player cannot flood the game: changes are limited per minute, and anot
   assert.equal((await post(bob.token, "/api/fund", { market: 0, amount: 1_000_000 })).status, 200);
 });
 
-test("the page gets what players just did, newest first, without the house", async (t) => {
+test("the game keeps what players just did, newest first, without the house, and does not send it to the page", async (t) => {
   const game = await open();
   t.after(() => game.stop());
   await game.signup("ada");
@@ -460,7 +460,8 @@ test("the page gets what players just did, newest first, without the house", asy
   await game.trade(0, 0, 5_000_000, 20);
   await game.fund(1, 0, 1000 * 1_000_000, 30);
   await game.trade(1, 0, -2_000_000, 40);
-  const acts = ((await game.view(100)) as any).activity;
+  const acts = game.recent(100) as any;
+  assert.equal("activity" in ((await game.view(100)) as any), false);
   assert.deepEqual(acts.map((a: any) => [a.name, a.what, a.ticker, a.ago]), [["bob", "sold", "BIGACCOUNT", 60], ["ada", "bought", "BIGACCOUNT", 80]]);
   // The money that changed hands is the engine's figure: about 5 units at an index near 15, and never negative.
   assert.ok(Number(acts[1].paid) > 70 * 1_000_000 && Number(acts[1].paid) < 90 * 1_000_000, String(acts[1].paid));
@@ -524,7 +525,7 @@ test("the moderator can make a test player place random bets: ordinary deposits 
   const v = (await game.view(30, 0)) as any;
   assert.ok(Number(v.me.wallet) >= 0 && Number(v.me.wallet) < 10000 * U);
   assert.equal(v.markets.filter((m: any) => m.seat && Number(m.seat.pos) !== 0).length >= 1, true);
-  assert.equal(v.activity.filter((a: any) => a.name === "solana").length, r.placed.length);
+  assert.equal(game.recent(30).filter((a: any) => a.name === "solana").length, r.placed.length);
   // Nobody else was touched.
   assert.equal(Number(((await game.view(30, 1)) as any).me.wallet), 10000 * U);
 });

@@ -49,13 +49,13 @@ main>#admin{grid-column:1/-1}
 section{background:transparent;border:0;border-top:1px solid var(--paper);border-radius:0;padding:20px 0 8px;display:flex;flex-direction:column;gap:12px;min-width:0}
 section.dark{background:var(--ink);border:0;border-radius:20px;padding:24px;overflow:hidden}
 .side{display:flex;flex-direction:column;gap:16px;min-width:0}.mid{display:flex;flex-direction:column;gap:16px;min-width:0}
-.row{display:grid;grid-template-columns:44px minmax(0,2.2fr) minmax(0,1fr) minmax(0,1fr) 28px;align-items:center;gap:12px;padding:6px 4px;border:0;border-bottom:1px solid var(--line);border-radius:0;width:100%;text-align:left;min-height:58px;font-size:20px}
-.row b{font:700 22px 'Inter Tight',sans-serif;letter-spacing:-.01em;min-width:0}
+.row{display:grid;grid-template-columns:36px minmax(0,2.2fr) minmax(0,1fr) minmax(0,1fr) 28px;align-items:center;gap:12px;padding:4px 4px;border:0;border-bottom:1px solid var(--line);border-radius:0;width:100%;text-align:left;min-height:44px;font-size:15px}
+.row b{font:700 16px 'Inter Tight',sans-serif;letter-spacing:-.01em;min-width:0}
 .row[aria-current=true]{background:var(--well)}
 .row:hover{background:var(--well)}
 .feed-row{all:unset;box-sizing:border-box;cursor:pointer;display:flex;justify-content:space-between;gap:12px;width:100%;padding:9px 2px;border-bottom:1px solid var(--line);font-size:14px}.feed-row:hover{background:var(--well)}.feed-row:focus-visible{outline:2px solid var(--paper);outline-offset:-2px}.feed-row .mute{white-space:nowrap}
 .rows-head button{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:6px;min-height:36px;color:var(--mute);font:inherit;white-space:nowrap}.rows-head button::after{content:"↕";opacity:.45;font-size:.85em}.rows-head button:hover,.rows-head button[aria-sort]{color:var(--paper)}.rows-head button[aria-sort=ascending]::after{content:"↑";opacity:1}.rows-head button[aria-sort=descending]::after{content:"↓";opacity:1}.rows-head button:focus-visible{outline:2px solid var(--paper);outline-offset:2px}
-.rows-head{display:grid;grid-template-columns:44px minmax(0,2.2fr) minmax(0,1fr) minmax(0,1fr) 28px;gap:12px;padding:8px 4px;border-bottom:1px solid var(--paper);color:var(--mute);font-size:15px}
+.rows-head{display:grid;grid-template-columns:36px minmax(0,2.2fr) minmax(0,1fr) minmax(0,1fr) 28px;gap:12px;padding:2px 4px;border-bottom:1px solid var(--paper);color:var(--mute);font-size:13px}
 @media (max-width:560px){.row,.rows-head{grid-template-columns:30px minmax(0,1fr) 58px 50px 14px;gap:8px;font-size:15px}.row b{font-size:15px}.row .eyes{width:30px}.row.mine-row{grid-template-columns:30px minmax(0,1fr) 58px 108px 14px}.row.mine-row b{font-size:13px;overflow-wrap:anywhere;line-height:1.2}.row.mine-row>span{font-size:14px}.rows-head{font-size:13px;align-items:end}.rows-head button{white-space:normal;display:inline;line-height:1.25}.rows-head button::after{margin-left:3px}header{padding:14px 20px}header nav a{padding:0 11px;font-size:13px}header nav{gap:6px}.top,main{padding-left:20px;padding-right:20px}}
 .go-long,.go-short{padding:6px 8px;line-height:1.15}
 @media (max-width:560px){.go-long,.go-short{font-size:15px!important}}
@@ -135,8 +135,9 @@ section.deal{background:var(--ink);border:2px solid var(--paper);border-radius:2
 section.deal h2,section.deal::before{transition:opacity .25s ease}
 section.deal:has(.case[data-lid=open]) h2,section.deal:has(.case[data-lid=open])::before{opacity:0}
 section.deal::before{content:"TRADE";align-self:center;font:500 12px 'JetBrains Mono',ui-monospace,monospace;letter-spacing:.14em;background:var(--paper);color:var(--ink);padding:5px 12px;border-radius:999px}
-#oracle{background:var(--well)!important;border:0;border-radius:22px;padding:20px 24px}
-@media (max-width:560px){section.deal{padding:18px 16px 16px}#oracle{padding:16px}}
+/* The ball sits on the page itself, under a rule like every other section: no box of its own. */
+#oracle{background:var(--ink)!important}
+@media (max-width:560px){section.deal{padding:18px 16px 16px}}
 section.deal h2{font-size:clamp(24px,3.4vw,34px);text-align:center;font-weight:600}
 section.deal .go-long{background:var(--paper);color:var(--ink);border-color:var(--paper)}
 section.deal .go-short{background:transparent;color:var(--paper);border:1.5px solid var(--paper)}
@@ -188,17 +189,17 @@ section.deal .go-short{background:transparent;color:var(--paper);border:1.5px so
 <main>
   <div class="mid">
   <section aria-labelledby="h-live" style="gap:0">
-    <h2 id="h-live" style="display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;font-size:32px;margin-bottom:10px"><span aria-hidden="true" style="width:16px;height:16px;border-radius:50%;background:#1DB954"></span>Live rumors<span id="counts" class="mono mute" style="margin-left:auto;font-size:13px;font-weight:400;letter-spacing:0;text-align:right"></span></h2>
+    <h2 id="h-live" style="display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;font-size:24px;margin-bottom:4px"><span aria-hidden="true" style="width:12px;height:12px;border-radius:50%;background:#1DB954"></span>Live rumors<span id="counts" class="mono mute" style="margin-left:auto;font-size:13px;font-weight:400;letter-spacing:0;text-align:right"></span></h2>
     <div id="nudge" hidden style="display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin:0 0 14px;padding:14px 16px;background:var(--panel);border:2px solid var(--paper);border-radius:14px">
       <span style="flex:1 1 280px"><b>You have 10,000 play money.</b> Pick a rumor and a side.</span>
       <button id="nudge-go" type="button" class="primary">Show me where ↓</button>
     </div>
     <div class="rows-head"><span></span><button type="button" data-sort="name" title="Sort by name">Market</button><button type="button" data-sort="half" title="Sort by how fast it bleeds: the shortest starve first">Half-life</button><button type="button" data-sort="price" title="Sort by the index">SOON index</button><span></span></div>
     <div id="markets"></div>
-    <section id="mine" aria-labelledby="h-mine" hidden style="margin-top:22px">
-      <h2 id="h-mine" style="font-size:22px;margin-bottom:6px">Your positions</h2>
+    <section id="mine" aria-labelledby="h-mine" hidden style="margin-top:14px;padding-top:14px;gap:6px">
+      <h2 id="h-mine" style="font-size:18px;margin-bottom:2px">Your positions</h2>
       <div id="mine-rows"></div>
-      <p id="mine-total" class="mono" style="margin:10px 2px 0;font-size:13px"></p>
+      <p id="mine-total" class="mono" style="margin:6px 2px 0;font-size:12px"></p>
     </section>
     <p class="note" id="no-markets" style="padding:12px 4px">Nothing is listed yet.</p>
   </section>
@@ -567,7 +568,7 @@ function render() {
   }
 
   const row = (m) => el("button", { class: "row", "aria-current": String(picked === m.k), onclick: () => { pick(m); $("market").scrollIntoView({ block: "start", behavior: "smooth" }); } },
-    Object.assign(el("span", { class: "eyes" }), { innerHTML: eyes(mood(m), 22) }),
+    Object.assign(el("span", { class: "eyes" }), { innerHTML: eyes(mood(m), 17) }),
     el("b", {}, `${m.ticker}-USDC`),
     el("span", {}, m.open ? halfName(m.half) : outcomeText[m.outcome]),
     el("span", {}, pts(m.price)),
@@ -581,7 +582,7 @@ function render() {
     $("mine-rows").replaceChildren(...held.map((m) => {
       const pos = Number(m.seat.pos);
       return el("button", { type: "button", class: "row mine-row", "aria-current": String(picked === m.k), onclick: () => { pick(m); $("trade").scrollIntoView({ block: "center", behavior: "smooth" }); } },
-        Object.assign(el("span", { class: "eyes" }), { innerHTML: eyes(mood(m), 22) }),
+        Object.assign(el("span", { class: "eyes" }), { innerHTML: eyes(mood(m), 17) }),
         el("b", {}, `${m.ticker}-USDC`),
         el("span", { class: pos > 0 ? "long" : pos < 0 ? "short" : "mute" }, pos === 0 ? (m.open ? "no bet" : outcomeText[m.outcome]) : pos > 0 ? "Long" : "Short"),
         el("span", {}, usd(m.seat.equity), el("div", { style: "font-size:12px;line-height:1.2" }, gain(Number(m.seat.equity) - Number(m.seat.capital), m.seat.capital))),

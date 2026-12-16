@@ -478,3 +478,33 @@ test("a player can suggest what would prove a post real; the moderator sees it a
   assert.equal((await game.approve(q.id, { realIf: "the company announces the product", half: 86400 }, 30)).ok, true);
   assert.equal(((await game.view(40)) as any).markets[0].real_if, "the company announces the product");
 });
+
+test("a look-alike of a taken name is taken; requests that cannot be read are the caller's fault, not a crash", async (t) => {
+  const { serve } = await import("../src/perphttp.ts");
+  const { skeleton } = await import("../src/perpgame.ts");
+  const game = await open();
+  const server = serve(game, () => 100, "k").listen(0);
+  t.after(() => { server.close(); game.stop(); });
+  await new Promise((r) => server.once("listening", r));
+  const base = `http://localhost:${(server.address() as any).port}`;
+  const ada = (await game.signup("atomique")) as any;
+  // Cyrillic а and о, full-width letters, a zero for an o, dots and spaces: all read as the same name.
+  for (const fake of ["аtomique", "atоmique", "ａｔｏｍｉｑｕｅ", "at0mique", "a.t.o.m.i.q.u.e", "Atomique", "ato mique"]) {
+    assert.equal(skeleton(fake), skeleton("atomique"), fake);
+    assert.match(((await game.signup(fake)) as any).error ?? "", /taken/, fake);
+  }
+  assert.equal((await game.signup("atomic")).ok, true);
+  assert.match(((await game.signup("аdmin")) as any).error ?? "", /kept for the game/); // Cyrillic а
+
+  assert.equal((await game.addByModerator({ link: link(600), realIf: "the thing it hints at is announced", half: 86400 }, 0)).ok, true);
+  const post = (path: string, body: string) => fetch(base + path, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${ada.token}` }, body });
+  assert.equal((await post("/api/trade", "{nope")).status, 400);
+  assert.equal((await post("/api/quote", JSON.stringify({ market: 0, size: 1e15 }))).status, 400);
+  const tooMuch = await post("/api/fund", JSON.stringify({ market: 0, amount: 20_000 * 1_000_000 }));
+  assert.match(((await tooMuch.json()) as any).error, /do not have that much/);
+  // A link checker's HEAD gets the page's headers, not "not found", and is not counted as a visit.
+  const head = await fetch(`${base}/`, { method: "HEAD" });
+  assert.deepEqual([head.status, head.headers.get("content-type")], [200, "text/html; charset=utf-8"]);
+  // The game still answers after all that.
+  assert.equal((await fetch(`${base}/api/state`)).status, 200);
+});

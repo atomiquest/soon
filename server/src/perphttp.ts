@@ -40,9 +40,25 @@ const text = (v: unknown): string => (typeof v === "string" ? v : "");
 /** Sign-up is a name and nothing else, so it is limited per address: 5 an hour. Behind a proxy the address is
  *  the first one in x-forwarded-for. */
 const SIGNUPS_PER_HOUR = 5;
+/** What one player may send in a minute. Every change is a line in the saved game, so a script in a loop would
+ *  bloat it without this; a person tapping buttons never comes near. Price previews are cheaper and get more. */
+export const CHANGES_PER_MINUTE = 40, PREVIEWS_PER_MINUTE = 300;
+/** Counts per key over the last minute. */
+function limiter() {
+  const seen = new Map<string, number[]>();
+  return (key: string, max: number, now = Date.now()): boolean => {
+    const recent = (seen.get(key) ?? []).filter((t) => t > now - 60_000);
+    if (recent.length >= max) { seen.set(key, recent); return false; }
+    recent.push(now);
+    seen.set(key, recent);
+    if (seen.size > 20_000) seen.clear();
+    return true;
+  };
+}
 
 export function serve(game: PerpGame, clock: () => number, adminKey?: string, traffic?: Traffic): Server {
   const signups = new Map<string, number[]>();
+  const allow = limiter();
   const cards = new Map<string, { words: string; picture: Buffer }>();
   return createServer(async (req, res) => {
     const zipped = /\bgzip\b/.test(String(req.headers["accept-encoding"] ?? ""));
@@ -185,6 +201,8 @@ export function serve(game: PerpGame, clock: () => number, adminKey?: string, tr
       // What the page reports for the moderator's counts. Anyone may send it; it changes nothing in the game.
       if (route === "POST /api/tap") return send(200, { ok: traffic?.tap(from, text((await readJson(req)).what)) === true });
       if (player === undefined) return send(401, { ok: false, error: "Sign up first." });
+      const preview = route === "POST /api/quote";
+      if (!allow(`${preview ? "q" : "c"}${player}`, preview ? PREVIEWS_PER_MINUTE : CHANGES_PER_MINUTE)) return send(429, { ok: false, error: "Slow down: too many moves in a minute. Try again shortly." });
       const body = await readJson(req);
       if (route === "POST /api/post") return done(await game.submit(player, { link: text(body.link), text: text(body.text), bigAccount: body.big === true }, clock()));
       const market = whole(body.market);

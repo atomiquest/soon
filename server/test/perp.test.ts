@@ -449,3 +449,17 @@ test("one player cannot flood the game: changes are limited per minute, and anot
   assert.equal((await post(ada.token, "/api/quote", { market: 0, size: 1_000_000 })).status, 200);
   assert.equal((await post(bob.token, "/api/fund", { market: 0, amount: 1_000_000 })).status, 200);
 });
+
+test("the page gets what players just did, newest first, without the house", async (t) => {
+  const game = await open();
+  t.after(() => game.stop());
+  await game.signup("ada");
+  await game.signup("bob");
+  assert.equal((await game.addByModerator({ link: link(600), realIf: "the thing it hints at is announced", half: 86400 }, 0)).ok, true);
+  await game.fund(0, 0, 1000 * 1_000_000, 10);
+  await game.trade(0, 0, 5_000_000, 20);
+  await game.fund(1, 0, 1000 * 1_000_000, 30);
+  await game.trade(1, 0, -2_000_000, 40);
+  const acts = ((await game.view(100)) as any).activity;
+  assert.deepEqual(acts.map((a: any) => [a.name, a.what, a.size, a.ticker, a.ago]), [["bob", "sold", 2_000_000, "BIGACCOUNT", 60], ["ada", "bought", 5_000_000, "BIGACCOUNT", 80]]);
+});

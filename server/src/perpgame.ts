@@ -141,6 +141,13 @@ export class PerpGame {
   /** When this game began, in seconds since 1970. */
   epoch = 0;
   private seasonStart = 0;
+  /** The last things players did, for the page's "Just happened" list: who, which market, what. */
+  private feed: Array<{ now: number; player: number; ticker: string; what: "bought" | "sold" | "liquidated" | "called"; size?: number }> = [];
+  private did(now: number, player: number, ticker: string, what: "bought" | "sold" | "liquidated" | "called", size?: number): void {
+    if (player === this.house()) return;
+    this.feed.push({ now, player, ticker, what, size });
+    if (this.feed.length > 40) this.feed.shift();
+  }
   private lastSeason: Finished | null = null;
   /** Every finished season, for its results card. */
   private finished = new Map<number, Finished>();
@@ -476,6 +483,7 @@ export class PerpGame {
       finder: state.finder,
       record: this.record,
       markets,
+      activity: this.feed.slice(-12).reverse().map((f) => ({ ago: Math.max(0, at - f.now), name: this.players[f.player]?.name, ticker: f.ticker, what: f.what, size: f.size })),
       leaderboard,
       players: board.length,
       me: player === undefined ? null : { player, name: this.players[player]?.name, wallet: wallets[player], notices: (this.notices.get(player) ?? []).slice().reverse(), waiting: this.waiting(at).filter((p) => p.player === player).map((p) => ({ handle: p.handle, link: `https://x.com/${p.handle}/status/${p.postId}` })) },
@@ -618,6 +626,7 @@ export class PerpGame {
         const reply = await this.engine.send({ cmd: "trade", now, player: event.player, market: event.market, size: event.size });
         if (!reply.ok) return refuse("The engine refused that trade: the margin is short, or the index cannot go that far.");
         this.note(meta, now, reply.price);
+        this.did(now, event.player, meta.ticker, event.size > 0 ? "bought" : "sold", Math.abs(event.size));
         return { ...reply, ok: true };
       }
       case "tick": {
@@ -629,6 +638,7 @@ export class PerpGame {
           const meta = this.markets[row.market];
           if (!meta) continue;
           for (const p of row.liquidated) {
+            this.did(now, p, meta.ticker, "liquidated");
             quiet = false;
             this.tell(p, now, `Liquidated in ${meta.ticker}-USDC: the index fell past your margin.`);
           }
@@ -711,6 +721,7 @@ export class PerpGame {
         const reply = await this.engine.send({ cmd: "claim", now, player: event.player, market: event.market });
         if (!reply.ok) return refuse("The engine refused: you need the bond in your wallet.");
         meta.call = { claimant: event.player, evidence: event.evidence };
+        this.did(now, event.player, meta.ticker, "called");
         for (const p of await this.seated(event.market, now)) if (p !== event.player) this.tell(p, now, `${this.players[event.player]?.name} called ${meta.ticker}-USDC real. If it is not, dispute it before the window closes, or it settles at 100.`);
         return { ok: true, wallet: reply.wallet, expires_at: (reply.claim as { expires_at: number }).expires_at };
       }
@@ -759,6 +770,7 @@ export class PerpGame {
         this.seasonStart = now;
         this.markets = [];
         this.notices.clear();
+        this.feed = [];
         this.season += 1;
         return { ok: true, season: this.season };
       }

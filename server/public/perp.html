@@ -48,8 +48,9 @@ section.dark{background:var(--ink);border:0;border-radius:20px;padding:24px;over
 .row b{font:700 22px 'Inter Tight',sans-serif;letter-spacing:-.01em;min-width:0}
 .row[aria-current=true]{background:var(--well)}
 .row:hover{background:var(--well)}
+.rows-head button{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:6px;min-height:36px;color:var(--mute);font:inherit;white-space:nowrap}.rows-head button::after{content:"↕";opacity:.45;font-size:.85em}.rows-head button:hover,.rows-head button[aria-sort]{color:var(--paper)}.rows-head button[aria-sort=ascending]::after{content:"↑";opacity:1}.rows-head button[aria-sort=descending]::after{content:"↓";opacity:1}.rows-head button:focus-visible{outline:2px solid var(--paper);outline-offset:2px}
 .rows-head{display:grid;grid-template-columns:44px minmax(0,2.2fr) minmax(0,1fr) minmax(0,1fr) 28px;gap:12px;padding:8px 4px;border-bottom:1px solid var(--paper);color:var(--mute);font-size:15px}
-@media (max-width:560px){.row,.rows-head{grid-template-columns:30px minmax(0,1fr) 58px 50px 14px;gap:8px;font-size:15px}.row b{font-size:15px}.row .eyes{width:30px}.rows-head{font-size:13px}header{padding:14px 20px}header nav a{padding:0 11px;font-size:13px}header nav{gap:6px}.top,main{padding-left:20px;padding-right:20px}}
+@media (max-width:560px){.row,.rows-head{grid-template-columns:30px minmax(0,1fr) 58px 50px 14px;gap:8px;font-size:15px}.row b{font-size:15px}.row .eyes{width:30px}.rows-head{font-size:13px;align-items:end}.rows-head button{white-space:normal;display:inline;line-height:1.25}.rows-head button::after{margin-left:3px}header{padding:14px 20px}header nav a{padding:0 11px;font-size:13px}header nav{gap:6px}.top,main{padding-left:20px;padding-right:20px}}
 .go-long,.go-short{padding:6px 8px;line-height:1.15}
 @media (max-width:560px){.go-long,.go-short{font-size:15px!important}}
 .go-long small,.go-short small{display:block;font:500 12px Inter,sans-serif;opacity:.8}
@@ -171,7 +172,7 @@ section.deal .go-short{background:transparent;color:var(--paper);border:1.5px so
 <div class="top">
   <section aria-labelledby="h-live" style="gap:0">
     <h2 id="h-live" style="display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;font-size:32px;margin-bottom:10px"><span aria-hidden="true" style="width:16px;height:16px;border-radius:50%;background:#1DB954"></span>Live rumors<span id="counts" class="mono mute" style="margin-left:auto;font-size:13px;font-weight:400;letter-spacing:0;text-align:right"></span></h2>
-    <div class="rows-head" aria-hidden="true"><span></span><span>Market</span><span>Half-life</span><span>SOON index</span><span></span></div>
+    <div class="rows-head"><span></span><button type="button" data-sort="name" title="Sort by name">Market</button><button type="button" data-sort="half" title="Sort by how fast it bleeds: the shortest starve first">Half-life</button><button type="button" data-sort="price" title="Sort by the index">SOON index</button><span></span></div>
     <div id="markets"></div>
     <p class="note" id="no-markets" style="padding:12px 4px">Nothing is listed yet.</p>
   </section>
@@ -443,6 +444,15 @@ function setMood(m) {
   n.addEventListener("animationend", () => n.classList.remove("fade"), { once: true });
 }
 
+let sortBy = "", sortDir = 1;
+try { const saved = JSON.parse(sessionStorage.getItem("soon-sort") ?? "null"); if (saved && ["name", "half", "price"].includes(saved[0])) { sortBy = saved[0]; sortDir = saved[1] < 0 ? -1 : 1; } } catch {}
+for (const b of document.querySelectorAll(".rows-head button")) b.onclick = () => {
+  if (sortBy !== b.dataset.sort) { sortBy = b.dataset.sort; sortDir = sortBy === "price" ? -1 : 1; } // the index starts from the highest
+  else if (sortDir === (sortBy === "price" ? -1 : 1)) sortDir = -sortDir;
+  else sortBy = "";
+  try { sessionStorage.setItem("soon-sort", JSON.stringify([sortBy, sortDir])); } catch {}
+  render();
+};
 function pick(m) { picked = m.k; if (location.hash !== "#admin") history.replaceState(null, "", "/m/" + m.ticker); render(); refreshPreview(); }
 function toast(text) { $("toast").textContent = text; clearTimeout(toast.t); toast.t = setTimeout(() => ($("toast").textContent = ""), 5000); }
 function el(tag, props = {}, ...kids) {
@@ -522,7 +532,11 @@ function render() {
     return el("button", { style: "border:0;border-right:1px solid var(--line);border-radius:0;padding:0 20px;font:inherit", onclick: () => pick(m) }, `${m.ticker}-USDC `, el("span", { class: now >= first ? "long" : "short" }, pts(m.price)));
   }));
   $("counts").textContent = `${s.players} ${s.players === 1 ? "player" : "players"} · ${live.length} live · ${record.real} ruled real · ${record.faded} nothing burgers`;
-  $("markets").replaceChildren(...live.map(row));
+  // The table in the order the reader asked for: a click on a column title sorts by it, a second turns it round, a third puts the listing order back.
+  const by = { name: (m) => m.ticker, half: (m) => Number(m.half), price: (m) => Number(m.price) }[sortBy];
+  const shown = by ? [...live].sort((a, b) => (by(a) < by(b) ? -1 : by(a) > by(b) ? 1 : 0) * sortDir) : live;
+  for (const b of document.querySelectorAll(".rows-head button")) b.dataset.sort === sortBy ? b.setAttribute("aria-sort", sortDir > 0 ? "ascending" : "descending") : b.removeAttribute("aria-sort");
+  $("markets").replaceChildren(...shown.map(row));
   $("no-markets").hidden = live.length > 0;
   $("ended-box").hidden = ended.length === 0;
   $("ended").replaceChildren(...ended.map(row));

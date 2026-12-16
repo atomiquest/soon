@@ -151,7 +151,7 @@ export function marketCard(words: CardWords): Buffer {
   const room = Math.max(1, Math.min(quote ? 3 : 6, Math.floor((498 - y) / faces.rule.line)));
   for (const l of wrap(faces.rule, known(faces.rule, words.realIf), width, room, -0.5)) { draw(card, sheet, faces.rule, l, left, y, ink, -0.5); y += faces.rule.line; }
   // The ticker, top right, shrunk to the small letters when it is long.
-  const name = known(faces.ticker, `SOON-${words.ticker}`), big = widthOf(faces.ticker, name, -1.5);
+  const name = known(faces.ticker, `${words.ticker}-USDC`), big = widthOf(faces.ticker, name, -1.5);
   if (big <= 560) draw(card, sheet, faces.ticker, name, 1140 - big, 40, ink, -1.5);
   else { const small = known(faces.rule, name); draw(card, sheet, faces.rule, small, 1140 - widthOf(faces.rule, small, 0), 50, ink); }
   return writePng(card);

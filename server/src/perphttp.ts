@@ -111,7 +111,7 @@ export function serve(game: PerpGame, clock: () => number, adminKey?: string, tr
         let html = page().toString("utf8");
         if (sharedMarket) {
           const esc = (t: string) => t.replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]!);
-          const title = `SOON-${sharedMarket.ticker}: real, or a nothing burger?`, about = `${sharedMarket.text ? `\u201c${sharedMarket.text.replace(/^[\u2026.\s]+/, "")}\u201d ` : ""}Real if: ${sharedMarket.realIf} Long or short on it. Play money.`;
+          const title = `${sharedMarket.ticker}-USDC: real, or a nothing burger?`, about = `${sharedMarket.text ? `\u201c${sharedMarket.text.replace(/^[\u2026.\s]+/, "")}\u201d ` : ""}Real if: ${sharedMarket.realIf} Long or short on it. Play money.`;
           html = html
             .replace(/<meta property="og:title" content="[^"]*">/, `<meta property="og:title" content="${esc(title)}">`)
             .replace(/<meta property="og:description" content="[^"]*">/, `<meta property="og:description" content="${esc(about)}">`)

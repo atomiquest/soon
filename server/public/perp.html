@@ -317,6 +317,9 @@ section.deal .go-short{background:transparent;color:var(--paper);border:1.5px so
     <p class="note">Per day, UTC. Opened = page loads by people. Visitors = different people that day (rough). Robots = link previews and crawlers. No cookies; no addresses are stored.</p>
     <h3 style="margin:12px 0 4px">A player lost their sign-in</h3>
     <div class="bar"><input id="rekey-name" aria-label="Player name" placeholder="player name" maxlength="24" autocomplete="off" style="max-width:220px"><button id="rekey-go" type="button">Copy a new sign-in link for them</button></div>
+    <h3 style="margin:12px 0 4px">A name that should not be on the table</h3>
+    <div class="bar"><input id="rename-name" aria-label="Player name now" placeholder="name now" maxlength="24" autocomplete="off" style="max-width:180px"><input id="rename-to" aria-label="New name" placeholder="new name (blank: player N)" maxlength="24" autocomplete="off" style="max-width:220px"><button id="rename-go" type="button">Rename</button></div>
+    <p class="note">Their money, positions and sign-in link stay as they are. They are told.</p>
     <p class="note">Their old sign-in stops working. Send the link only to that player.</p>
     <h3 style="margin:12px 0 4px">List a post</h3>
     <form id="mod-form" style="display:flex;flex-direction:column;gap:8px;max-width:680px">
@@ -737,6 +740,9 @@ async function adminDo(path, body, done) {
   try { await api("POST", path, body, key()); toast(done); queueSeen = ""; await refresh(); return true; } catch (e) { toast(e.message); return false; }
 }
 const halfSelect = () => { const sel = el("select", { "aria-label": "How fast it bleeds", style: "max-width:220px" }); for (const [v, t] of [[86400, "Halves every day"], [259200, "Halves every 3 days"], [604800, "Halves every week"]]) sel.append(el("option", { value: String(v) }, t)); return sel; };
+$("rename-go").onclick = async () => {
+  try { const r = await api("POST", "/api/admin/rename", { name: $("rename-name").value, to: $("rename-to").value }, key()); $("rename-name").value = $("rename-to").value = ""; toast(`Renamed to ${r.name}.`); refresh(); } catch (e) { toast(e.message); }
+};
 $("rekey-go").onclick = async () => {
   try { const r = await api("POST", "/api/admin/rekey", { name: $("rekey-name").value }, key()); await navigator.clipboard.writeText(`${location.origin}/#key=${r.token}`); $("rekey-name").value = ""; toast(`New sign-in link for ${r.name} copied.`); }
   catch (e) { toast(e.message); }

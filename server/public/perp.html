@@ -498,7 +498,7 @@ function render() {
 
   const row = (m) => el("button", { class: "row", "aria-current": String(picked === m.k), onclick: () => { pick(m); $("market").scrollIntoView({ block: "start", behavior: "smooth" }); } },
     Object.assign(el("span", { class: "eyes" }), { innerHTML: eyes(mood(m), 22) }),
-    el("b", {}, `SOON-${m.ticker}`),
+    el("b", {}, `${m.ticker}-USDC`),
     el("span", {}, m.open ? halfName(m.half) : outcomeText[m.outcome]),
     el("span", {}, pts(m.price)),
     el("span", { "aria-hidden": "true" }, "→"));
@@ -507,7 +507,7 @@ function render() {
   $("tape").hidden = live.length === 0;
   $("tape").replaceChildren(...live.map((m) => {
     const first = Number(m.history[0]?.price), now = Number(m.price);
-    return el("button", { style: "border:0;border-right:1px solid var(--line);border-radius:0;padding:0 20px;font:inherit", onclick: () => pick(m) }, `SOON-${m.ticker} `, el("span", { class: now >= first ? "long" : "short" }, pts(m.price)));
+    return el("button", { style: "border:0;border-right:1px solid var(--line);border-radius:0;padding:0 20px;font:inherit", onclick: () => pick(m) }, `${m.ticker}-USDC `, el("span", { class: now >= first ? "long" : "short" }, pts(m.price)));
   }));
   $("counts").textContent = `${s.players} ${s.players === 1 ? "player" : "players"} · ${live.length} live · ${record.real} ruled real · ${record.faded} nothing burgers`;
   $("markets").replaceChildren(...live.map(row));
@@ -534,7 +534,7 @@ function render() {
   $("m-eyes").innerHTML = m ? eyes(mood(m), 30) : ""; setMood(m);
   if (!m) { $("m-post").hidden = true; $("m-post").dataset.post = ""; }
   if (!m) { $("m-call").hidden = true; callSeen = ""; caseWas = null; $("m-title").textContent = "Pick a rumor"; $("m-text").hidden = true; $("m-tag").hidden = true; renderAdmin(); return; }
-  $("m-title").textContent = `SOON-${m.ticker}`;
+  $("m-title").textContent = `${m.ticker}-USDC`;
   $("m-tag").hidden = m.open;
   $("m-tag").textContent = outcomeText[m.outcome] ?? "";
   $("m-tag").className = "tag" + (m.outcome === "real" ? " real" : "");
@@ -553,7 +553,7 @@ function render() {
   $("m-link").href = m.link;
   $("m-x").onclick = () => {
     // A post of your own, written for you: X opens with the words and the market's link filled in. Nothing is sent until you press Post there.
-    const t = `S👀N-${m.ticker}`, who = m.author, side = Number(m.seat?.pos ?? 0);
+    const t = `${m.ticker}-USDC`, who = m.author, side = Number(m.seat?.pos ?? 0);
     const lines = !m.open ? [`${t} is settled. the briefcase is open`]
       : side > 0 ? [`${who} said something's coming.\n\nI want to believe. long ${t}`, `huge if true.\n\nlong ${t}. source: trust me`, `${who} is vaguing again and I am long.\n\nnot financial advice. it is play money. ${t}`]
       : side < 0 ? [`${who} said something's coming.\n\nnothing burger. short ${t}`, `I'll believe it when I see it.\n\nshort ${t}. two more weeks`, `${who} is vaguing again and I am short.\n\n${t}`]
@@ -752,7 +752,7 @@ async function renderAdmin() {
     $("admin-rows").replaceChildren(...live.map((m) => {
       const ev = el("input", { placeholder: "https://... link to what makes it real", "aria-label": "Evidence link", style: "flex:1 1 260px" });
       return el("div", { class: "box" },
-        el("div", {}, el("a", { href: m.link, target: "_blank", rel: "noopener noreferrer" }, `SOON-${m.ticker}`), ` · real if: ${m.real_if}`),
+        el("div", {}, el("a", { href: m.link, target: "_blank", rel: "noopener noreferrer" }, `${m.ticker}-USDC`), ` · real if: ${m.real_if}`),
         ...(m.call ? [el("div", { class: "quote" }, el("b", {}, m.call.by), " called it real: ", el("a", { href: m.call.evidence, target: "_blank", rel: "noopener noreferrer" }, "their proof"),
           ...(m.call.disputed_by ? [". ", el("b", {}, m.call.disputed_by), " disputes it", ...(m.call.counter ? [": ", el("a", { href: m.call.counter, target: "_blank", rel: "noopener noreferrer" }, "their link")] : []), ". Your call: whoever is right takes both bonds."] : [". Not disputed yet; it stands by itself when its 6 hours are up. You can also decide now."]),
           el("div", { class: "bar", style: "margin-top:8px" },

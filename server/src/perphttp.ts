@@ -172,7 +172,7 @@ export function serve(game: PerpGame, clock: () => number, adminKey?: string, tr
         if (route === "POST /api/admin/reset") return done(await game.reset(clock()));
         if (route === "POST /api/admin/block") return done(await game.block(text(b.author)));
         const id = whole(b.id), market = whole(b.market);
-        if (route === "POST /api/admin/approve") return id === undefined ? send(400, { ok: false, error: "Which post?" }) : done(await game.approve(id, terms, clock()));
+        if (route === "POST /api/admin/approve") return id === undefined ? send(400, { ok: false, error: "Which post?" }) : done(await game.approve(id, terms, clock(), text(b.text)));
         if (route === "POST /api/admin/reject") return id === undefined ? send(400, { ok: false, error: "Which post?" }) : done(await game.reject(id, clock()));
         if (market === undefined) return send(400, { ok: false, error: "Which market?" });
         if (route === "POST /api/admin/rule") return done(await game.rule(market, text(b.evidence), clock()));

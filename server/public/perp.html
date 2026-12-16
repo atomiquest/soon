@@ -491,7 +491,7 @@ function render() {
   $("keep").hidden = !s.me || !keep;
   $("keep-copy").onclick = () => $("my-link").click();
   $("keep-done").onclick = () => { try { localStorage.removeItem("soon-keep"); } catch {} $("keep").hidden = true; };
-  $("my-link").hidden = !s.me;
+  $("my-link").hidden = !s.me || !$("keep").hidden; // not twice: the bar under the header already offers it
   $("my-link").onclick = async () => { const url = `${location.origin}/#key=${token}`; try { await navigator.clipboard.writeText(url); toast("Sign-in link copied. Keep it secret: whoever has it is you."); } catch { toast("Could not copy. Try again in this tab."); } };
   $("pitch").hidden = !!s.me;
   $("send-box").hidden = !s.me;
@@ -793,12 +793,14 @@ async function renderAdmin() {
   $("admin-queue").replaceChildren(...data.queue.map((q) => {
     const realIf = el("input", { maxlength: "200", placeholder: "It counts as real if...", "aria-label": "It counts as real if", style: "flex:1 1 260px" }), half = halfSelect();
     const opening = el("input", { inputmode: "numeric", placeholder: "opening (optional)", "aria-label": "Opening level", style: "max-width:160px" });
+    const words = el("input", { maxlength: "280", placeholder: "The post's words, for its share card (optional)", "aria-label": "The post's words", style: "flex:1 1 100%", value: q.text ?? "" });
     return el("div", { class: "box" },
       el("div", { class: "bar" }, el("a", { href: q.link, target: "_blank", rel: "noopener noreferrer" }, `Open @${q.handle}'s post on X`), el("span", { class: "mute" }, `sent by ${q.by} ${q.sent_minutes_ago} min ago; posted ${span(q.posted_minutes_ago * 60)} ago`)),
       el("div", { class: "quote" }, q.text ?? "(no text given)"),
       el("div", { class: "mute" }, q.advice ? `AI on the text: ${q.advice.qualifies ? "vague enough" : "not vague enough"}, ${q.advice.vagueness} / 100. ${q.advice.reason}` : "AI: not judged (no key connected, or no text given)."),
+      el("div", { class: "bar" }, words),
       el("div", { class: "bar" }, realIf, half, opening,
-        el("button", { class: "primary", onclick: () => adminDo("/api/admin/approve", { id: q.id, real_if: realIf.value, half: Number(half.value), opening: opening.value.trim() === "" ? null : Number(opening.value) }, "Listed.") }, "List it"),
+        el("button", { class: "primary", onclick: () => adminDo("/api/admin/approve", { id: q.id, text: words.value, real_if: realIf.value, half: Number(half.value), opening: opening.value.trim() === "" ? null : Number(opening.value) }, "Listed.") }, "List it"),
         el("button", { onclick: () => adminDo("/api/admin/reject", { id: q.id }, "Rejected.") }, "Reject")));
   }));
 }

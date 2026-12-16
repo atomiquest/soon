@@ -57,6 +57,9 @@ the post hints at turns out real, soon.
   margin. Bleed alone does that to a 3x long in 14 hours and to a 2x long in 24.
 - **Shorts post the whole jump.** A short at 15 receives 15 and locks up 85. It can never be liquidated and
   never owes more than it locked. If the post starves it keeps the 15; if the post is real it loses the 85.
+- **A floor under the shorts** (16 Dec, issues 133 and 152). A sale that would leave the players net short
+  with the index under 2.0 is refused, and a liquidation sells only what that rule lets through. Neither can
+  take a market to 0.5; see the last section.
 - **Opening level.** A market opens at the share of past markets that turned out real, starting from 15.
 - **Mark price.** Liquidations use a mark that follows the price but can only move so many points a minute,
   so one large trade cannot liquidate anyone by itself.
@@ -201,3 +204,124 @@ weeks to fade, so "6 days left" was not true. Consequences:
 - A long on something due far in the future can only win inside a season by selling to later buyers.
 
 No Lean change: both engine operations existed, with their `Conserved` and `Balanced` theorems.
+
+## A floor under the shorts (16 Dec 2026, issues 133 and 152)
+
+**What happened.** In a load test, 363 shorts of 5 units each sold a market from 15 down to 0.5 in a minute,
+and the next sync marked it faded. About 18 players shorting with their whole 10,000 could do the same.
+
+**The rule for trades.** A trade is refused when all three hold after it: it sells, the players are net
+short, and the price is under `shortFloor` (2.0). The refusal is in `Soon.RumorGame.tradeG`; the test is
+`Rumor.underFloor`.
+
+**The rule for liquidations** (issue 152). A liquidation is also a sale along the line, and the first version
+of the floor did not stop it: a mob that brought one leveraged long of its own held the market at the floor,
+waited five minutes for the mark to follow, and the long's liquidation took the price to 0. Now
+(`liquidateFloorG`):
+
+- the liquidated long's whole position still goes to the house at the mark, and the seat is closed;
+- the seat is paid the line's price only for the part of the position a sale could move before the floor
+  stops it (`Rumor.sellable`);
+- the house takes over the rest **for nothing**, and the market counts those units (`floored`) so that the net
+  position the price is read from falls by the part sold and no further.
+
+Away from the floor nothing changes: the liquidation is the one it replaces, to the last field
+(`liquidateFloorG_plain`).
+
+**Who pays when a long is liquidated at the floor: the long, and nobody else.** It loses what its units under
+the floor would have fetched on the line. Every one of those units is priced under 2.0 there, so that is
+under 2 play USDC a unit. The house pays nothing for the units it takes over (`liquidateFloorG_equity`). In
+the walk-through below the long loses the 2,000 it put in under the old rule and under the new one: the mark
+was at 10 and the price at 2 when it was liquidated.
+
+**Why not at the floor price, as issue 152 proposed, and why not the engine's `takeOver`.** `takeOver` moves
+the position to the house, and the net position the price is read from is the opposite of the house's
+position: taken over that way, the price falls exactly as in a sale. So the units taken over are counted
+separately. And they are paid nothing because any payment for units that leave without moving the price can
+be collected again and again. One account buys just above the floor, another sells the price back down to it,
+the first is liquidated and paid, and the price has not moved, so the round can be repeated. Each round the
+house would pay about 2.0 a unit and be left facing one more short opened at about 2.0, which it pays again as
+the index bleeds to 0.5. Paid nothing, a round costs the two accounts their fees and gains them nothing.
+
+**The long that cannot sell stays refused.** While the players are net short at the floor a long's sale is
+refused until somebody buys. Letting it out through the same take-over at the floor price, or at the line's
+price, is the loop above without the wait for a liquidation: one long and one short could run it as fast as
+they can click. Letting it out for nothing is safe and useless to the long. So the refusal stays. What a
+stuck long can do: sell as soon as anybody buys, sell whatever part leaves the price at or above 2.0, or wait;
+if it is liquidated there, it is paid for the part the floor lets through and nothing for the rest.
+
+**What is proven** (`Soon/RumorProofs.lean`, `Soon/RumorGameProofs.lean`):
+
+- `selling_cannot_fade`: take a live market at one moment whose price at net zero is above 0.5 and whose
+  price is above 0.5. After any sequence of accepted trades and liquidations at that moment, by any players,
+  with syncs anywhere in between, the market is still live and a sync does not mark it faded. When the net
+  position is zero or above, the first condition is enough (`selling_cannot_fade_of_net_nonneg`).
+- `close_not_underFloor`, `floor_never_stops_a_close`: a sale that leaves the net position at or above zero
+  is never refused by the floor. `buy_not_underFloor`: neither is a purchase.
+- `sellable_ok`: whatever part of a position a liquidation sells, that sale is not under the floor.
+- `liquidateFloorG_equity`: the seat is paid exactly the line's price for the part sold; the house's account
+  gains the mark value of the whole position less that payment. `liquidateFloorG_net`: the net position falls
+  by the part sold. `liquidateFloorG_conserved`, `liquidateFloorG_inv`: the ledger and the market's books.
+- Every earlier theorem holds with the statement it had (`no_extraction`, `covered_everywhere`,
+  `tradeG_charges`, `Conserved` for every operation, the court's `Balanced`, and the theorems about
+  `liquidateG`, which now describe a liquidation away from the floor).
+
+**The walk-through, through the binary** (`tests/perp/floor.in`, the last 65 commands): one 3x long of 250
+units on 2,000, then 17 accounts short with their whole 10,000 each, to a net position of −1,625 and a price
+of 2.0. Five minutes later the mark is at 10 and the long is liquidated. Before: its sale took the net
+position to −1,875 and the price to 0, and the next tick faded the market. Now: nothing of it can be sold, the
+house takes over 250 units, the net position stays at −1,625, the price stays at 1.997 (the bleed has taken a
+little in five minutes), the market is live after that tick and the next two, and one more short of a
+millionth of a unit is still refused.
+
+**What the bots show** (`npm run bots`, 400 markets a row, 15% ruled real). The four lazy rows are the same
+to the last digit under all three sets of rules. The mob is 20 accounts that each short a new market at its
+opening with their whole 10,000. "No floor" is `main`; "trades only" is the floor as first built.
+
+| Opens at | No floor: per account | gone in two hours | Trades only: per account | gone in two hours | Now: per account | gone in two hours | a market lasts |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 8 | +176.1 | 100% | −298.6 | 0% | −298.6 | 0% | 44 hours |
+| 15 | +674.1 | 100% | −364.0 | 0% | −364.0 | 0% | 44 hours |
+| 30 | +467.4 | 0% | +467.4 | 0% | +467.4 | 0% | 94 hours |
+
+The same mob with one more account of its own that first opens a 3x long of up to 250 units on 2,000, to be
+liquidated. "The house pays" is what all 21 accounts took out of a market together; a negative number is what
+they lost to it.
+
+| Opens at | Trades only: per short account | the house pays | gone in two hours | Now: per short account | the house pays | gone in two hours |
+|---:|---:|---:|---:|---:|---:|---:|
+| 8 | +286.0 | 3,782 | 100% | −348.4 | −8,906 | 0% |
+| 15 | +862.7 | 15,312 | 100% | −326.7 | −8,477 | 0% |
+| 30 | +630.3 | 10,640 | 0% | +630.3 | 10,640 | 0% |
+
+With the floor on trades only, the long reopened everything the floor had closed. Now the market lives on and
+the 15% that are ruled real cost the mob more than the rest pays. At an opening of 30 nothing changes under
+any rule: 20 accounts run out of collateral at an index of about 10, far above the floor, and a short there
+is paid by the bleed as before. In every row the long itself loses almost all of its 2,000.
+
+**What a mob can still do.**
+
+- Sell any market down to 2.0, and hold it there for as long as nobody buys.
+- Be paid by the bleed: receive the price now, and buy back lower, or be paid at the mark when the market
+  fades or the season closes it. At an opening of 30 that still pays a short about 19% (the lazy short row).
+- Bring the fade forward. A market held at the floor fades when the bleed has taken 2.0 to 0.5: about two
+  half-lives (44 hours in the runs above), where a market opened at 15 and left alone takes about five.
+- Lock the longs in, as above, and have a leveraged long among them liquidated for less than a sale away from
+  the floor would have fetched.
+
+**Not proven.**
+
+- Anything over time. The theorem is about one moment; the bleed takes every market under 0.5 in the end, as
+  designed, and sooner when shorts hold it at the floor.
+- That the part a liquidation sells is the most the floor allows. `sellable` checks its own answer against
+  the floor, so it can never sell too much (`sellable_ok`); that it never sells too little is shown by
+  evaluated examples in `Soon/Rumor.lean`, exact to the millionth of a unit, not by a theorem.
+- That the forfeited units are worth under 2.0 each on the line. It follows from the price falling with
+  selling, and is not stated as a theorem.
+- What the units the house has taken over do to the rest of a market's life. The price goes on being read as
+  if players held them, so with everyone flat the price sits above the bled opening level by the slope times
+  those units, and players can sell that many units before they count as net short. Each of those units was
+  bought on the line by a long who was paid nothing for it, and the house holds it; no theorem says what that
+  is worth to anybody. `no_extraction` is about the line and is unchanged, but "never net short" in it now
+  means the net position the price is read from, not what the players actually hold.
+- What the house pays the shorts when a market fades or is closed by the season, and nothing about the server.

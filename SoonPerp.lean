@@ -13,7 +13,8 @@ same commands always give the same state: to restore a game, replay its accepted
 
 Before a command acts on a market it brings that market up to `now` (`syncG`: the mark follows the price, the
 market fades if the price is at or below 0.5). `tick` does that for every market, liquidates longs under
-maintenance margin and settles the markets that have faded.
+maintenance margin (selling only what the floor under the shorts lets through) and settles the markets that
+have faded.
 
 What is proven is the functions this file calls. This file itself (parsing, printing, the loops) is tested by
 `tests/perp/`, not proven. Every reply to a state-changing command reports `conserved`, computed from the
@@ -55,7 +56,7 @@ def tableJson (k : Nat) (t : Table) (now : Nat) : Json :=
     ("status", toJson (statusName t.market.status)), ("settled", toJson t.settled),
     ("price", toJson (priceNow t now)), ("mark", toJson o),
     ("opening", toJson c.opening), ("slope", toJson c.slope), ("half", toJson c.half),
-    ("bleed", toJson (Rumor.bleed c.half (now - t.market.openedAt))), ("net", toJson (net t)),
+    ("bleed", toJson (Rumor.bleed c.half (now - t.market.openedAt))), ("net", toJson (net t)), ("floored", toJson t.floored),
     ("vault", toJson t.engine.vault), ("loss_accum", toJson t.engine.lossAccum),
     ("drift", toJson (drift t.engine o)),
     ("house", (t.engine.accounts[0]?.map (accountJson · o)).getD Json.null), ("seats", Json.arr seats.toArray)]
@@ -73,6 +74,16 @@ def ok (g : Game) (extra : List (String × Json)) : Json :=
 
 def refused (why : String) : Json := Json.mkObj [("ok", toJson false), ("error", toJson why)]
 
+/-- The reason given when the floor under the shorts refuses a trade. -/
+def floorReason : String := "Too many shorts already: the index cannot be pushed lower."
+
+/-- Is a trade of `size` at table `k` one the floor refuses (`Rumor.underFloor`) on a live table? Only this
+question is asked here; the refusal itself is `tradeG`'s. -/
+def underFloorNow (g : Game) (now k : Nat) (size : Int) : Bool :=
+  match g.tables[k]? with
+  | none => false
+  | some t => decide (Live t ∧ Rumor.underFloor t.market.curve (now - t.market.openedAt) (net t) size)
+
 def seatJson (g : Game) (p k : Nat) : Json :=
   match g.tables[k]? with
   | none => Json.null
@@ -84,13 +95,15 @@ def seatJson (g : Game) (p k : Nat) : Json :=
 /-- Bring table `k` up to `now` if it is not settled; otherwise leave the game as it is. -/
 def synced (g : Game) (now k : Nat) : Game := (syncG g now k).getD g
 
-/-- Liquidate every long seat of table `k` that is under maintenance margin. Returns the players liquidated. -/
+/-- Liquidate every long seat of table `k` that is under maintenance margin, with the floor
+(`liquidateFloorG`): the part of the position the floor lets through is sold along the line, the house takes
+over the rest for nothing. Returns the players liquidated. -/
 def sweep (g : Game) (now k : Nat) : Game × List Nat :=
   match g.tables[k]? with
   | none => (g, [])
   | some t =>
     (List.range t.seats.length).foldl (fun (g, done) j =>
-      match liquidateG g now k (j + 1) with
+      match liquidateFloorG g now k (j + 1) with
       | some g' => (g', done ++ [t.seats[j]?.getD 0])
       | none => (g, done)) (g, [])
 
@@ -150,7 +163,8 @@ def step (g : Game) (j : Json) : Except String (Game × Json) := do
       return (g, Json.mkObj ([("ok", toJson true), ("cost", toJson cost), ("fee", toJson (Rumor.fee cost)),
         ("paid", toJson (cost + Rumor.fee cost)), ("price_before", toJson (priceNow t now)),
         ("price_after", toJson (Rumor.priceAt t.market now (n + size))),
-        ("allowed", toJson (decide (Rumor.allowed t.market.curve (n + size)))), ("mark", toJson t.market.mark)]
+        ("allowed", toJson (decide (Rumor.allowed t.market.curve (n + size)))),
+        ("under_floor", toJson (underFloorNow (synced g now k) now k size)), ("mark", toJson t.market.mark)]
         ++ accepted))
   | "fund" =>
     let now ← nat j "now"; let p ← nat j "player"; let k ← nat j "market"
@@ -169,7 +183,9 @@ def step (g : Game) (j : Json) : Except String (Game × Json) := do
     let g1 := synced g now k
     let paid := (g1.tables[k]?.map (fun t =>
       Rumor.pay t.market.curve (now - t.market.openedAt) (net t) size)).getD 0
-    return step1 (tradeG g1 now p k size)
+    let r := tradeG g1 now p k size
+    if r.isNone ∧ underFloorNow g1 now k size then return (g, refused floorReason) else
+    return step1 r
       (fun g' => [("paid", toJson paid), ("price", toJson (priceOf g' k now)), ("mark", toJson (markOf g' k)),
         ("seat", seatJson g' p k)])
   | "rule_real" =>

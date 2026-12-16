@@ -25,7 +25,7 @@ names from these tables and checks each one.
 
 | Theorem | File | What it means for a player |
 |---|---|---|
-| `empty_conserved`, `addPlayer_conserved`, `openTable_conserved`, `syncG_conserved`, `fund_conserved`, `defund_conserved`, `cashOut_conserved`, `tradeG_conserved`, `liquidateG_conserved`, `settleTable_conserved`, `ruleG_conserved`, `fadeG_conserved`, `voidTable_conserved`, `seasonReset_conserved` | `Soon/RumorGame.lean` | The game keeps one ledger: all wallets, plus the money held in every market, plus everything destroyed, equals everything created. It holds for the empty game, and every operation that goes through keeps it: a new player, a new market, bringing a market up to date, moving money into or out of a market, a trade, a liquidation, a ruling, a fade, a removal, a new season. Play money **is** created and destroyed: 10,000 for a new player, 250 for the spotter and a million for the house at each new market, and, when a market is settled, the difference between what it pays out and what it held. The theorems say every such amount is counted. They do not say there is none. |
+| `empty_conserved`, `addPlayer_conserved`, `openTable_conserved`, `syncG_conserved`, `fund_conserved`, `defund_conserved`, `cashOut_conserved`, `tradeG_conserved`, `liquidateG_conserved`, `liquidateFloorG_conserved`, `settleTable_conserved`, `ruleG_conserved`, `fadeG_conserved`, `voidTable_conserved`, `seasonReset_conserved` | `Soon/RumorGame.lean` | The game keeps one ledger: all wallets, plus the money held in every market, plus everything destroyed, equals everything created. It holds for the empty game, and every operation that goes through keeps it: a new player, a new market, bringing a market up to date, moving money into or out of a market, a trade, a liquidation, a ruling, a fade, a removal, a new season. Play money **is** created and destroyed: 10,000 for a new player, 250 for the spotter and a million for the house at each new market, and, when a market is settled, the difference between what it pays out and what it held. The theorems say every such amount is counted. They do not say there is none. |
 | `withdraw_le_capital` | `Soon/Engine.lean` | Money taken out of a market comes out of that player's own capital there and is never more than it, and the market's holdings fall by exactly that amount. |
 | `closeAt_flat`, `payout_eq_equity`, `payAll_sum` | `Soon/Table.lean` | When a position is closed the account is left with no position and no debt, so what it is worth no longer depends on the price. Such an account is paid exactly what it is worth. Paying a list of amounts raises the wallets by exactly their total. |
 | `settle_once` | `Soon/RumorGame.lean` | A market that has been settled refuses every further settlement: it cannot be ruled, faded, removed or paid out a second time. |
@@ -39,18 +39,19 @@ accounts, the house's included, are worth at one given index.
 | Theorem | File | What it means for a player |
 |---|---|---|
 | `tradeCost_inv` | `Soon/RumorGame.lean` | If a market's books balance at its mark before a trade, they balance at its mark after it, whatever was paid: what the player gains against the mark is exactly what the house loses. |
-| `tradeG_inv`, `liquidateG_inv` | `Soon/RumorGameProofs.lean` | The same for a whole trade and for a whole liquidation as the game does them, and neither changes the market's line, mark or status. |
+| `tradeG_inv`, `liquidateG_inv`, `liquidateFloorG_inv` | `Soon/RumorGameProofs.lean` | The same for a whole trade and for a whole liquidation as the game does them, at the floor or away from it, and neither changes the market's line, mark or status. |
 | `freshEngine_inv`, `addAccount_inv`, `closeAt_inv`, `closeAll_inv`, `realize_inv` | `Soon/Table.lean` | A new market's books balance at every index. Seating a new player keeps them balanced. Closing one position, or every position, at an index keeps them balanced at that index: a loss an account cannot pay is written off and recorded, not taken from another account. Turning a closed position's profit into capital keeps them balanced. |
 | `fundTable_inv` | `Soon/RumorGame.lean` | Putting money into a market keeps its books balanced. |
 | `deposit_inv`, `withdraw_inv` | `Soon/Engine.lean` | The engine's deposit and withdrawal, which the two rows above and taking money out are built on, keep the books balanced. |
-| `tradeG_net`, `liquidateG_net` | `Soon/RumorGameProofs.lean` | A trade changes the players' net position in a market by exactly its size. A liquidation lowers it by exactly the liquidated position and leaves that seat with no position. |
+| `tradeG_net`, `liquidateG_net`, `liquidateFloorG_net` | `Soon/RumorGameProofs.lean` | A trade changes the net position the price is read from by exactly its size. A liquidation leaves the seat with no position and lowers that net position by exactly the part of the position that was sold: all of it away from the floor, and at the floor only what the floor lets through. |
 
 ### 3. What a trade and a liquidation cost
 
 | Theorem | File | What it means for a player |
 |---|---|---|
 | `tradeG_charges`, `tradeG_equity` | `Soon/RumorGameProofs.lean` | When a trade goes through, the player's account changes by the size traded and by exactly this much value: what the new units are worth at the mark, less the line's charge (the area under the price line, rounded up, plus the 0.5% fee). The house's account changes by the exact opposite. No other account changes, and neither does the market's line, mark or status. |
-| `liquidateG_charges`, `liquidateG_equity` | `Soon/RumorGameProofs.lean` | A liquidation is that same sale and nothing more: the whole position is sold to the house along the line for exactly what the player would have got by selling it at that moment, fee included, and then the seat is closed. Only a seat that is long is ever liquidated, never the house's account. |
+| `liquidateG_charges`, `liquidateG_equity`, `liquidateFloorG_plain` | `Soon/RumorGameProofs.lean` | Away from the floor (section 10), a liquidation is that same sale and nothing more: the whole position is sold to the house along the line for exactly what the player would have got by selling it at that moment, fee included, and then the seat is closed. Only a seat that is long is ever liquidated, never the house's account. |
+| `liquidateFloorG_equity` | `Soon/RumorGameProofs.lean` | At the floor, a liquidated long is paid exactly what a player would get for selling the part of its position the floor lets through, and nothing for the rest. The whole position goes to the house, whose account gains its mark value less that payment: the units taken over without a sale cost the house nothing. It is the liquidated long that pays. |
 | `tradeG_allowed` | `Soon/RumorGameProofs.lean` | After a trade the players' net position is still on the line: the level it gives is between 0 and 99. |
 | `cost_split` | `Soon/RumorProofs.lean` | Splitting a trade into two pieces at the same moment never costs less, before the fee, than doing it in one. |
 | `round_trip` | `Soon/RumorProofs.lean` | Buy, and sell the same amount back at once or later, with nobody else trading in between: you get back no more than you paid, even before the fee. (Bought where the line is not below zero.) |
@@ -109,6 +110,19 @@ accounts, the house's included, are worth at one given index.
 | `lift_balanced`, `openMarket_balanced`, `claim_balanced`, `dispute_balanced`, `uphold_balanced`, `expire_balanced`, `reject_balanced`, `refund_balanced`, `owed_le_held` | `Soon/Court.lean` | What the court records as owed back is, after every step, exactly the bonds of the claims still open: 500 for a claim, 1,000 once it is disputed. |
 | `uphold_pays` | `Soon/Court.lean` | When a claim stands, the market is ruled real and the claimant is paid exactly the bonds held for that claim plus the finder's 250. |
 
+### 10. The floor under the shorts
+
+The floor is at an index of 2.0. A sale is "under the floor" when it leaves the net position the price is read
+from below zero and the price under 2.0. The game refuses such a trade.
+
+| Theorem | File | What it means for a player |
+|---|---|---|
+| `selling_cannot_fade` | `Soon/RumorGameProofs.lean` | Take a live market at one moment whose price is above 0.5 and whose price at a net position of zero is above 0.5. Then no sequence of accepted trades and liquidations at that moment, by any players, in any order, makes the market fade: it is still live when it is next brought up to date at that moment. **It is about one moment.** Over time the bleed lowers every price, and a market the shorts hold at the floor fades about two half-lives later. |
+| `selling_cannot_fade_of_net_nonneg` | `Soon/RumorGameProofs.lean` | The same when the net position is zero or above: then the price at a net position of zero being above 0.5 is the only condition. |
+| `tradeG_floor`, `floor_never_stops_a_close` | `Soon/RumorGameProofs.lean` | No trade that goes through is under the floor. And the floor never refuses a sale that leaves the net position at zero or above. That is about the book as a whole: while the net position is below zero at the floor, a long's sale is refused like any other until somebody buys. |
+| `floor_keeps_above`, `close_not_underFloor`, `buy_not_underFloor`, `shortFloor_above_faded` | `Soon/RumorProofs.lean` | The same facts on the price line alone: a sale that is not under the floor cannot take a price above 0.5 down to 0.5 when the price at a net position of zero is above 0.5; a sale that leaves the net position at zero or above, and any purchase, are never under the floor; the floor (2.0) is above the level a market fades at (0.5). |
+| `sellable_ok`, `sellable_of_not_under`, `sellable_bounds` | `Soon/RumorProofs.lean` | The part of a position that a liquidation sells is never under the floor, is all of the position when selling all of it would not be under the floor, and is never less than nothing or more than the position. **Not proven:** that it is the most the floor allows (evaluated examples show it exact to a millionth of a unit). |
+
 ## What is not proven
 
 - **That anyone is right.** Whether a post "turned out real" is decided by people: a player's claim, a
@@ -139,11 +153,15 @@ accounts, the house's included, are worth at one given index.
   passes the test and would end 10.97 in debt if sold. The house absorbs that.
 - **A faded market settles at the mark, not at the price.** The mark can still be far above the price that
   faded the market: an evaluated example in `Soon/RumorProofs.lean` fades a market at 0.5 and settles it at 15.
-- **The mob of shorts.** As the rules stand on `main`, a crowd of players selling together can take a market's
-  price to 0.5 in a minute, and the market then closes (seen in a load test on 16 Dec 2026, issue 133).
-  `no_extraction` does not cover it: it is about players who are never net short. Pull request 134 proposes a
-  floor under the shorts, with its own theorem; it is not merged, and its description shows a way around it
-  through a liquidation.
+- **What a crowd of shorts can still do.** With the floor (section 10) they cannot close a market at one
+  moment, by trades or through a liquidation. They can still sell any market down to 2.0 and hold it there,
+  be paid by the bleed, bring the fade forward to about two half-lives, and keep longs from selling while the
+  net position is below zero at the floor. None of that is ruled out by a theorem. `no_extraction` does not
+  cover a crowd that is net short.
+- **The units the house takes over at the floor.** The price goes on being read as if players held them, so
+  "the net position the price is read from" can be above what the players actually hold. `no_extraction`'s
+  "never net short" is about that net position. Nothing is proven about what those units do to the rest of a
+  market's life.
 - **Fixed-width arithmetic.** The game's engine computes with whole numbers of any size. The versions with
   64-bit and 128-bit numbers (`Soon/EngineFixed.lean`, `Soon/Limbs*.lean`, `Soon/EngineLimbs.lean`) have their
   own theorems, listed in `README.md`; the live game does not run them.
@@ -166,7 +184,7 @@ sh scripts/axioms.sh     # prints the axioms of every theorem in the tables abov
 
 **`lake build Soon`** compiles the library, and compiling a Lean file means checking every proof in it. If a
 proof were wrong or missing, the build would fail or warn `declaration uses 'sorry'`. From a clean clone on
-16 Dec 2026 (Windows 11, Lean already installed by elan) it took 22 seconds and printed, with the middle left
+16 Dec 2026 (Windows 11, Lean already installed by elan) it took 21 seconds and printed, with the middle left
 out here:
 
 ```
@@ -176,12 +194,12 @@ info: lean-solana-kit: checking out revision '490190a5da8e195a93a172203863c15a6e
 info: lean-svm: materializing new dependency
 info: lean-svm: fetching revision '0b534f9df7dbb53c39579a1c89f827b26ae20e42' from https://github.com/aeyakovenko/lean-svm
 info: lean-svm: checking out revision '0b534f9df7dbb53c39579a1c89f827b26ae20e42'
-✔ [2/26] Built Soon.Engine (5.9s)
-✔ [4/26] Built Soon.Limbs (6.0s)
+✔ [2/26] Built Soon.Engine (6.1s)
+✔ [4/26] Built Soon.Limbs (6.2s)
 ...
-✔ [20/26] Built Soon.EngineLimbs (2.2s)
-✔ [22/26] Built Soon.RumorGameProofs (2.7s)
-✔ [24/26] Built Soon (758ms)
+✔ [20/26] Built Soon.EngineLimbs (1.5s)
+✔ [22/26] Built Soon.RumorGameProofs (1.0s)
+✔ [24/26] Built Soon (793ms)
 Build completed successfully (26 jobs).
 ```
 
@@ -189,7 +207,7 @@ The `info:` lines fetch the on-chain toolkit the repository also uses; the game'
 it. On a machine without Lean, elan first downloads the toolchain (a few hundred megabytes), once.
 
 **`sh scripts/axioms.sh`** asks Lean, for each theorem named on this page, which axioms its proof rests on. It
-took 3 seconds and printed 96 lines and a verdict; some of them:
+took 3 seconds and printed 112 lines and a verdict; some of them:
 
 ```
 'Soon.Court.claim_balanced' depends on axioms: [propext, Quot.sound]
@@ -198,13 +216,14 @@ took 3 seconds and printed 96 lines and a verdict; some of them:
 ...
 'Soon.Rumor.covered_everywhere' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Soon.Rumor.no_extraction' depends on axioms: [propext, Quot.sound]
+'Soon.RumorGame.selling_cannot_fade' depends on axioms: [propext, Quot.sound]
 'Soon.RumorGame.tradeG_charges' depends on axioms: [propext]
 'Soon.RumorGame.tradeG_conserved' depends on axioms: [propext, Quot.sound]
 ...
 'Soon.withdraw_inv' depends on axioms: [propext, Quot.sound]
 'Soon.withdraw_le_capital' depends on axioms: [propext, Quot.sound]
 
-ok   96 theorems named in PROOFS.md; none rests on anything but propext, Classical.choice, Quot.sound
+ok   112 theorems named in PROOFS.md; none rests on anything but propext, Classical.choice, Quot.sound
 ```
 
 It fails if a name on this page does not exist, or if any theorem rests on anything else. `propext`,

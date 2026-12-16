@@ -201,7 +201,7 @@ section.deal .go-short{background:transparent;color:var(--paper);border:1.5px so
           <div class="mono mute" style="font-size:12px;letter-spacing:.08em">REAL IF</div>
           <div id="m-realif" style="font:600 clamp(20px,2.2vw,28px)/1.2 'Inter Tight',sans-serif;letter-spacing:-.01em"></div>
           <div class="note" id="m-deadline" style="font-size:13px"></div>
-          <div class="bar"><a id="m-link" target="_blank" rel="noopener noreferrer" style="min-height:44px;display:inline-flex;align-items:center">Open the post on X</a><button id="m-share" type="button">Copy this market’s link</button><span class="mute" id="m-by"></span><a id="m-evidence" target="_blank" rel="noopener noreferrer" hidden>The evidence</a></div>
+          <div class="bar"><a id="m-link" target="_blank" rel="noopener noreferrer" style="min-height:44px;display:inline-flex;align-items:center">Open the post on X</a><button id="m-share" type="button">Copy link</button><button id="m-card" type="button">Copy card image</button><span class="mute" id="m-by"></span><a id="m-evidence" target="_blank" rel="noopener noreferrer" hidden>The evidence</a></div>
         </div>
       </div>
     </section>
@@ -552,6 +552,18 @@ function render() {
   $("m-deadline").textContent = m.open ? `Proof has to land before the season ends${s.season_ends_at - s.now > 0 ? " (" + span(s.season_ends_at - s.now) + " left)" : ""}. If it doesn't, the market closes at its price and the rumor is listed again next season.` : "";
   $("m-link").href = m.link;
   $("m-share").onclick = async () => { const url = `${location.origin}/m/${m.ticker}`; try { await navigator.clipboard.writeText(url); toast("Link copied."); } catch { toast(url); } };
+  $("m-card").onclick = async () => {
+    const src = `/m/${m.ticker}.png`;
+    try {
+      // Handed over as a promise, so the copy still counts as part of the click (Safari insists).
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": fetch(src).then((r) => { if (!r.ok) throw new Error(); return r.blob(); }) })]);
+      toast("Card copied. Paste it into your post.");
+    } catch {
+      // No picture clipboard here (older browsers, some phones): save the file instead.
+      const a = el("a", { href: src, download: `SOON-${m.ticker}.png` }); document.body.append(a); a.click(); a.remove();
+      toast("Card saved as a picture.");
+    }
+  };
   $("m-by").textContent = `by @${m.author} · spotted by ${m.spotter} · opened ${ago(s.now - m.opened_at)}`;
   $("m-evidence").hidden = !m.evidence;
   if (m.evidence) $("m-evidence").href = m.evidence;

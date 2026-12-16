@@ -466,3 +466,15 @@ test("the page gets what players just did, newest first, without the house", asy
   assert.ok(Number(acts[1].paid) > 70 * 1_000_000 && Number(acts[1].paid) < 90 * 1_000_000, String(acts[1].paid));
   assert.ok(Number(acts[0].paid) > 0, String(acts[0].paid));
 });
+
+test("a player can suggest what would prove a post real; the moderator sees it and still sets the terms", async (t) => {
+  const game = await open();
+  t.after(() => game.stop());
+  await game.signup("ada");
+  assert.equal((await game.submit(0, { link: link(600), bigAccount: true, suggest: "  they announce it on their own account  " }, 10)).ok, true);
+  const q = (game.queue(20) as any).queue[0];
+  assert.equal(q.suggest, "they announce it on their own account");
+  // The suggestion is not the terms: the moderator's own words are what the market gets.
+  assert.equal((await game.approve(q.id, { realIf: "the company announces the product", half: 86400 }, 30)).ok, true);
+  assert.equal(((await game.view(40)) as any).markets[0].real_if, "the company announces the product");
+});

@@ -1,0 +1,27 @@
+# Checks every proof in Soon/ and the axioms of every theorem named in PROOFS.md.
+name: proofs
+on:
+  push:
+    branches: [main]
+    paths: ["Soon/**", Soon.lean, lakefile.toml, lake-manifest.json, lean-toolchain, PROOFS.md, scripts/axioms.sh, .github/workflows/proofs.yml]
+  pull_request:
+    paths: ["Soon/**", Soon.lean, lakefile.toml, lake-manifest.json, lean-toolchain, PROOFS.md, scripts/axioms.sh, .github/workflows/proofs.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  axioms:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install elan (it reads the Lean version from lean-toolchain)
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Build the Soon library (this checks every proof in it)
+        run: lake build Soon
+      - name: No sorry, no added axiom, no native_decide in the sources
+        run: "! grep -rnE '\\bsorry\\b|native_decide|^axiom ' Soon/"
+      - name: The axioms of every theorem named in PROOFS.md
+        run: sh scripts/axioms.sh

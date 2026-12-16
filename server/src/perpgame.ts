@@ -318,6 +318,12 @@ export class PerpGame {
     return this.finished.get(season);
   }
 
+  /** The last things players did, newest first. Kept, but no longer sent to the page: with few players it mostly
+   *  showed who was a test account. */
+  recent(now: number): Array<{ ago: number; name?: string; ticker: string; what: string; paid?: unknown }> {
+    return this.feed.slice(-12).reverse().map((f) => ({ ago: Math.max(0, now - f.now), name: this.players[f.player]?.name, ticker: f.ticker, what: f.what, paid: f.paid }));
+  }
+
   /** The words of a market for its share card and link preview: the live market with that ticker, else the latest. */
   share(ticker: string): { ticker: string; handle: string; text?: string; realIf: string; live: boolean } | undefined {
     const same = this.markets.filter((m) => m.ticker === ticker);
@@ -525,7 +531,6 @@ export class PerpGame {
       // Which build is answering (the commit Render deployed), so a deploy can be confirmed from outside.
       build: (process.env.RENDER_GIT_COMMIT ?? "").slice(0, 7) || undefined,
       markets,
-      activity: this.feed.slice(-12).reverse().map((f) => ({ ago: Math.max(0, at - f.now), name: this.players[f.player]?.name, ticker: f.ticker, what: f.what, paid: f.paid })),
       leaderboard,
       players: board.length,
       me: player === undefined ? null : { player, name: this.players[player]?.name, wallet: wallets[player], notices: (this.notices.get(player) ?? []).slice().reverse(), waiting: this.waiting(at).filter((p) => p.player === player).map((p) => ({ handle: p.handle, link: `https://x.com/${p.handle}/status/${p.postId}` })) },

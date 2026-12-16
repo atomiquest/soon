@@ -53,7 +53,6 @@ section.dark{background:var(--ink);border:0;border-radius:20px;padding:24px;over
 .row b{font:700 16px 'Inter Tight',sans-serif;letter-spacing:-.01em;min-width:0}
 .row[aria-current=true]{background:var(--well)}
 .row:hover{background:var(--well)}
-.feed-row{all:unset;box-sizing:border-box;cursor:pointer;display:flex;justify-content:space-between;gap:12px;width:100%;padding:9px 2px;border-bottom:1px solid var(--line);font-size:14px}.feed-row:hover{background:var(--well)}.feed-row:focus-visible{outline:2px solid var(--paper);outline-offset:-2px}.feed-row .mute{white-space:nowrap}
 .rows-head button{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:6px;min-height:36px;color:var(--mute);font:inherit;white-space:nowrap}.rows-head button::after{content:"↕";opacity:.45;font-size:.85em}.rows-head button:hover,.rows-head button[aria-sort]{color:var(--paper)}.rows-head button[aria-sort=ascending]::after{content:"↑";opacity:1}.rows-head button[aria-sort=descending]::after{content:"↓";opacity:1}.rows-head button:focus-visible{outline:2px solid var(--paper);outline-offset:2px}
 .rows-head{display:grid;grid-template-columns:36px minmax(0,2.2fr) minmax(0,1fr) minmax(0,1fr) 28px;gap:12px;padding:2px 4px;border-bottom:1px solid var(--paper);color:var(--mute);font-size:13px}
 @media (max-width:560px){.row,.rows-head{grid-template-columns:30px minmax(0,1fr) 58px 50px 14px;gap:8px;font-size:15px}.row b{font-size:15px}.row .eyes{width:30px}.row.mine-row{grid-template-columns:30px minmax(0,1fr) 58px 108px 14px}.row.mine-row b{font-size:13px;overflow-wrap:anywhere;line-height:1.2}.row.mine-row>span{font-size:14px}.rows-head{font-size:13px;align-items:end}.rows-head button{white-space:normal;display:inline;line-height:1.25}.rows-head button::after{margin-left:3px}header{padding:14px 20px}header nav a{padding:0 11px;font-size:13px}header nav{gap:6px}.top,main{padding-left:20px;padding-right:20px}}
@@ -298,10 +297,6 @@ section.deal .go-short{background:transparent;color:var(--paper);border:1.5px so
     <section aria-labelledby="h-board">
       <h2 id="h-board">Players</h2>
       <table><thead><tr><th>#</th><th>Player</th><th class="num">Worth</th></tr></thead><tbody id="board"></tbody></table>
-    </section>
-    <section aria-labelledby="h-feed" id="feed" hidden>
-      <h2 id="h-feed">Just happened</h2>
-      <div id="feed-rows"></div>
     </section>
     <section aria-labelledby="h-news" id="news" hidden>
       <h2 id="h-news">What happened to you</h2>
@@ -596,16 +591,6 @@ function render() {
     }));
     $("mine-total").replaceChildren(`In markets ${usd(inMarkets)} · wallet ${usd(s.me.wallet)} · worth ${usd(total)} · profit this season `, gain(total - START, START), mine ? ` · #${mine.rank ?? s.leaderboard.indexOf(mine) + 1} of ${s.players}` : "");
   }
-  // What other players just did. A row opens its market.
-  const acts = (s.activity ?? []).slice(0, 8);
-  $("feed").hidden = acts.length === 0;
-  $("feed-rows").replaceChildren(...acts.map((a) => {
-    const m = s.markets.find((x) => x.ticker === a.ticker && x.open) ?? s.markets.find((x) => x.ticker === a.ticker);
-    const money = a.paid ? ` for ${usd(a.paid)}` : "";
-    const did = a.what === "bought" ? el("span", { class: "long" }, "bought") : a.what === "sold" ? el("span", { class: "short" }, "sold") : a.what === "liquidated" ? el("span", { class: "short" }, "was liquidated in") : el("span", {}, "called it real:");
-    return el("button", { type: "button", class: "feed-row", onclick: () => { if (m) { pick(m); $("market").scrollIntoView({ block: "start", behavior: "smooth" }); } } },
-      el("span", {}, el("b", {}, a.name ?? "someone"), " ", did, " ", `${a.ticker}-USDC${money}`), el("span", { class: "mute" }, ago(a.ago)));
-  }));
   // A newcomer who has not traded yet gets one pointer to the trade box. Gone for good after the first trade.
   let traded = false; try { traded = localStorage.getItem("soon-traded") === "1"; } catch {}
   if (!traded && s.me && s.markets.some((m) => Number(m.seat?.pos ?? 0) !== 0)) { traded = true; try { localStorage.setItem("soon-traded", "1"); } catch {} }

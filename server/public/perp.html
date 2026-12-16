@@ -372,6 +372,8 @@ section.deal .go-short{background:transparent;color:var(--paper);border:1.5px so
     <h2 id="h-admin">Moderator</h2>
     <label for="admin-key" class="mute">Moderator key</label>
     <input id="admin-key" type="password" autocomplete="off" style="max-width:320px">
+    <p class="note" id="admin-locked">Nothing here works without the key. The server checks it on every request.</p>
+    <div id="admin-tools" hidden style="display:flex;flex-direction:column;gap:12px">
     <h3 style="margin:12px 0 4px">Traffic</h3>
     <div id="admin-traffic" style="overflow-x:auto"><span class="mute">Enter the moderator key to see it.</span></div>
     <p class="note">Per day, UTC. Opened = page loads by people. Visitors = different people that day (rough). Robots = link previews and crawlers. No cookies; no addresses are stored.</p>
@@ -403,6 +405,7 @@ section.deal .go-short{background:transparent;color:var(--paper);border:1.5px so
     <h3 style="margin:12px 0 4px">Live markets</h3>
     <div id="admin-rows" style="display:flex;flex-direction:column;gap:10px"></div>
     <div><button id="admin-reset">End the season (only when every market has ended)</button></div>
+    </div>
   </section>
 </main>
 <div id="toast" role="status" aria-live="polite"></div>
@@ -895,11 +898,13 @@ async function renderAdmin() {
     }));
     if (!live.length) $("admin-rows").replaceChildren(el("span", { class: "mute" }, "None."));
   }
-  if (!key()) return $("admin-queue").replaceChildren(el("span", { class: "mute" }, "Enter the moderator key to see them."));
-  loadTraffic();
+  // The tools stay out of sight until the server has accepted the key. That is tidiness, not the lock: the lock
+  // is the server refusing every moderator request without the key.
+  const unlock = (yes) => { $("admin-tools").hidden = !yes; $("admin-locked").hidden = yes; };
+  if (!key()) { unlock(false); return $("admin-queue").replaceChildren(el("span", { class: "mute" }, "Enter the moderator key to see them.")); }
   const call = ++queueCall;
   let data;
-  try { data = await api("GET", "/api/admin/queue", undefined, key()); } catch (e) { if (call === queueCall) { queueSeen = ""; $("admin-queue").replaceChildren(el("span", { class: "mute" }, e.message)); } return; }
+  try { data = await api("GET", "/api/admin/queue", undefined, key()); unlock(true); loadTraffic(); } catch (e) { unlock(false); if (call === queueCall) { queueSeen = ""; $("admin-queue").replaceChildren(el("span", { class: "mute" }, e.message)); } return; }
   if (call !== queueCall) return;
   const qsig = JSON.stringify(data.queue.map((q) => q.id));
   if (qsig === queueSeen) return;

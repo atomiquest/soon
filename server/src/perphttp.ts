@@ -1,6 +1,6 @@
 // The HTTP API the SOON index web app talks to. JSON in, JSON out. Sign-in is a stub: a name gets a token.
 import type { Traffic } from "./traffic.ts";
-import { marketCard } from "./card.ts";
+import { marketCard, seasonCard } from "./card.ts";
 import { gzipSync } from "node:zlib";
 import { createServer } from "node:http";
 import type { IncomingMessage, Server } from "node:http";
@@ -104,7 +104,18 @@ export function serve(game: PerpGame, clock: () => number, adminKey?: string, tr
         res.writeHead(200, { "content-type": "image/png", "cache-control": "public, max-age=3600" });
         return res.end(png.picture);
       }
-      if (route === "GET /" || route === "GET /index.html" || shared) {
+      // A finished season's address, /s/N: the page, with the results as its preview, and the results card.
+      const ended = req.method === "GET" ? /^\/s\/(\d{1,6})(\.png)?$/.exec(url.pathname.toLowerCase()) : null;
+      const results = ended ? game.seasonResults(Number(ended[1])) : undefined;
+      if (ended?.[2]) {
+        if (!results) return send(404, { ok: false, error: "No such season, or it is not over." });
+        const words = JSON.stringify(results), slot = `season ${results.season}`;
+        let png = cards.get(slot);
+        if (!png || png.words !== words) { png = { words, picture: seasonCard(results) }; cards.set(slot, png); }
+        res.writeHead(200, { "content-type": "image/png", "cache-control": "public, max-age=3600" });
+        return res.end(png.picture);
+      }
+      if (route === "GET /" || route === "GET /index.html" || shared || ended) {
         // The link-preview card needs a full address; take it from the request, letters and dots only.
         const host = /^[A-Za-z0-9.:-]{1,100}$/.test(req.headers.host ?? "") ? req.headers.host : "";
         const origin = host ? `${req.headers["x-forwarded-proto"] === "http" || host.startsWith("localhost") ? "http" : "https"}://${host}` : "";
@@ -116,6 +127,16 @@ export function serve(game: PerpGame, clock: () => number, adminKey?: string, tr
             .replace(/<meta property="og:title" content="[^"]*">/, `<meta property="og:title" content="${esc(title)}">`)
             .replace(/<meta property="og:description" content="[^"]*">/, `<meta property="og:description" content="${esc(about)}">`)
             .replace(/<meta property="og:image" content="[^"]*">/, `<meta property="og:image" content="__ORIGIN__/m/${sharedMarket.ticker}.png">\n<meta property="og:url" content="__ORIGIN__/m/${sharedMarket.ticker}">`);
+        }
+        if (results) {
+          const esc = (t: string) => t.replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]!);
+          const amount = (w: unknown) => Math.round(Number(w) / 1_000_000).toLocaleString("en-US");
+          const title = results.podium[0] ? `Season ${results.season} of S\u{1F440}N: ${results.podium[0].name} won` : `Season ${results.season} of S\u{1F440}N is over`;
+          const about = `${results.podium.map((p, i) => `${i + 1}. ${p.name} ${amount(p.worth)}`).join("  ")}. ${results.rumors} rumors, ${results.real} came true. The next season is open. Play money.`;
+          html = html
+            .replace(/<meta property="og:title" content="[^"]*">/, `<meta property="og:title" content="${esc(title)}">`)
+            .replace(/<meta property="og:description" content="[^"]*">/, `<meta property="og:description" content="${esc(about)}">`)
+            .replace(/<meta property="og:image" content="[^"]*">/, `<meta property="og:image" content="__ORIGIN__/s/${results.season}.png">\n<meta property="og:url" content="__ORIGIN__/s/${results.season}">`);
         }
         html = html.replaceAll("__ORIGIN__", origin);
         traffic?.open(from, req.headers.referer, req.headers["user-agent"], host);

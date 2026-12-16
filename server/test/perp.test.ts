@@ -384,3 +384,36 @@ test("names that read as the game itself are refused, and the moderator can rena
   assert.equal(game.playerOf((bad as any).token), 1);
   assert.equal((await game.signup("rude name")).ok, true);
 });
+
+test("a finished season has its own address, preview and results card", async (t) => {
+  const { serve } = await import("../src/perphttp.ts");
+  const { readPng } = await import("../src/card.ts");
+  const game = await open();
+  let now = 0;
+  const server = serve(game, () => now, "k").listen(0);
+  t.after(() => { server.close(); game.stop(); });
+  await new Promise((r) => server.once("listening", r));
+  const base = `http://localhost:${(server.address() as any).port}`;
+  await game.signup("ada");
+  await game.signup("bob");
+  assert.equal((await game.addByModerator({ link: link(600), realIf: "the thing it hints at is announced", half: 86400 }, 0)).ok, true);
+  assert.equal((await game.fund(0, 0, 1000 * 1_000_000, 10)).ok, true);
+  assert.equal((await game.trade(0, 0, 5_000_000, 20)).ok, true);
+  // Not over yet: no card, and the address shows the ordinary page.
+  assert.equal((await fetch(`${base}/s/1.png`)).status, 404);
+  assert.match(await (await fetch(`${base}/s/1`)).text(), /og:image" content="[^"]*\/card\.jpg/);
+
+  now = 7 * 86400;
+  assert.equal(((await game.tick(now)) as any).season_ended, 1);
+  const last = ((await game.view(now)) as any).last_season;
+  assert.deepEqual([last.season, last.players, last.rumors, last.real, last.burgers, last.podium.length], [1, 2, 1, 0, 1, 2]); // a 1-day half-life: it starved long before the week was up
+  assert.equal(last.podium[0].name, "bob", "bob never traded, so he kept his 10,000; ada paid a fee and bled");
+
+  const page = await (await fetch(`${base}/s/1`)).text();
+  assert.match(page, /<meta property="og:title" content="Season 1 of S👀N: bob won">/);
+  assert.match(page, new RegExp(`<meta property="og:image" content="${base}/s/1\\.png">`));
+  assert.match(page, /og:description" content="1\. bob 10,000  2\. ada [\d,]+\. 1 rumors, 0 came true\./);
+  const picture = readPng(Buffer.from(await (await fetch(`${base}/s/1.png`)).arrayBuffer()));
+  assert.deepEqual([picture.width, picture.height], [1200, 630]);
+  assert.equal((await fetch(`${base}/s/2.png`)).status, 404);
+});

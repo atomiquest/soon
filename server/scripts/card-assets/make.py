@@ -1,5 +1,6 @@
 """Makes the two files server/src/card.ts draws a market's share card from:
-  server/public/card-base.png    the fixed part of the card (logo, buttons, ball), from base.html through headless Chrome
+  server/public/card-base.png    the fixed part of a market's card (logo, buttons, ball), from base.html through headless Chrome
+  server/public/card-season.png  the fixed part of a season's results card
   server/public/card-glyphs.png  the letters, as a grey picture, with card-glyphs.json saying where each one is
 Run it again only if the card's look changes. Needs Pillow, Chrome and the @fontsource packages
 (npm i @fontsource/inter-tight @fontsource/jetbrains-mono) in the folder given as FONTS.
@@ -12,6 +13,11 @@ html = open(os.path.join(here, 'base.html')).read().replace('FONTS', 'file://' +
 open('/tmp/card-base.html', 'w').write(html)
 subprocess.run(['google-chrome', '--headless', '--no-sandbox', '--allow-file-access-from-files', '--hide-scrollbars', '--window-size=1200,630', '--screenshot=/tmp/card-base.png', 'file:///tmp/card-base.html'], check=True, capture_output=True)
 Image.open('/tmp/card-base.png').convert('RGB').save(os.path.join(pub, 'card-base.png'), optimize=False)
+# The season's results card: the same, without the two trade buttons.
+season = html.replace('LIVE RUMOR', 'SEASON RESULTS').replace('.btns{', '.btns{display:none!important;').replace('.note{position:absolute;left:512px;', '.note{position:absolute;left:60px;')
+open('/tmp/card-season.html', 'w').write(season)
+subprocess.run(['google-chrome', '--headless', '--no-sandbox', '--allow-file-access-from-files', '--hide-scrollbars', '--window-size=1200,630', '--screenshot=/tmp/card-season.png', 'file:///tmp/card-season.html'], check=True, capture_output=True)
+Image.open('/tmp/card-season.png').convert('RGB').save(os.path.join(pub, 'card-season.png'), optimize=False)
 
 CHARS = ''.join(chr(c) for c in range(32, 127)) + '“”‘’…—–·'
 SETS = {'quote': (700, 46), 'rule': (600, 31), 'ticker': (800, 46), 'small': (600, 24)}

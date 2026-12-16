@@ -18,6 +18,7 @@ import type { Model } from "./judge.ts";
 export const RULES_VERSION = 100;
 
 export const MAX_LIVE_MARKETS = 20;
+export type Finished = { season: number; podium: Array<{ name: string | undefined; worth: unknown }>; players: number; rumors: number; real: number; burgers: number };
 /** Names a player cannot take: they would read as the game or its moderator speaking. Checked without spaces and dots. */
 const RESERVED = /^(s[o0👀]{1,2}n|tradesoon|moderator|mod|admin|house|thehouse|official|system|support)$/iu;
 /** Rows of the players table sent to a page. */
@@ -140,7 +141,9 @@ export class PerpGame {
   /** When this game began, in seconds since 1970. */
   epoch = 0;
   private seasonStart = 0;
-  private lastSeason: { season: number; podium: Array<{ name: string | undefined; worth: unknown }> } | null = null;
+  private lastSeason: Finished | null = null;
+  /** Every finished season, for its results card. */
+  private finished = new Map<number, Finished>();
 
   private constructor(engine: Engine, logPath: string, options: Options) {
     this.engine = engine;
@@ -294,6 +297,11 @@ export class PerpGame {
   }
 
   /** The moderator's queue. */
+  /** A finished season, for its results card and link preview. */
+  seasonResults(season: number): Finished | undefined {
+    return this.finished.get(season);
+  }
+
   /** The words of a market for its share card and link preview: the live market with that ticker, else the latest. */
   share(ticker: string): { ticker: string; handle: string; text?: string; realIf: string; live: boolean } | undefined {
     const same = this.markets.filter((m) => m.ticker === ticker);
@@ -736,7 +744,16 @@ export class PerpGame {
         const standings = ((await this.engine.send({ cmd: "state", now })).leaderboard as Array<{ player: number; worth: unknown }>) ?? [];
         const reply = await this.engine.send({ cmd: "season_reset" });
         if (!reply.ok) return refuse("A season can only end when every market has ended.");
-        this.lastSeason = { season: this.season, podium: standings.filter((r) => r.player !== this.house()).slice(0, 3).map((r) => ({ name: this.players[r.player]?.name, worth: r.worth })) };
+        const table = standings.filter((r) => r.player !== this.house());
+        this.lastSeason = {
+          season: this.season,
+          podium: table.slice(0, 3).map((r) => ({ name: this.players[r.player]?.name, worth: r.worth })),
+          players: table.length,
+          rumors: this.markets.length,
+          real: this.markets.filter((m) => m.outcome === "real").length,
+          burgers: this.markets.filter((m) => m.outcome === "faded").length,
+        };
+        this.finished.set(this.season, this.lastSeason);
         this.seasonStart = now;
         this.markets = [];
         this.notices.clear();

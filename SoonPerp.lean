@@ -73,6 +73,16 @@ def ok (g : Game) (extra : List (String × Json)) : Json :=
 
 def refused (why : String) : Json := Json.mkObj [("ok", toJson false), ("error", toJson why)]
 
+/-- The reason given when the floor under the shorts refuses a trade. -/
+def floorReason : String := "Too many shorts already: the index cannot be pushed lower."
+
+/-- Is a trade of `size` at table `k` one the floor refuses (`Rumor.underFloor`) on a live table? Only this
+question is asked here; the refusal itself is `tradeG`'s. -/
+def underFloorNow (g : Game) (now k : Nat) (size : Int) : Bool :=
+  match g.tables[k]? with
+  | none => false
+  | some t => decide (Live t ∧ Rumor.underFloor t.market.curve (now - t.market.openedAt) (net t) size)
+
 def seatJson (g : Game) (p k : Nat) : Json :=
   match g.tables[k]? with
   | none => Json.null
@@ -150,7 +160,8 @@ def step (g : Game) (j : Json) : Except String (Game × Json) := do
       return (g, Json.mkObj ([("ok", toJson true), ("cost", toJson cost), ("fee", toJson (Rumor.fee cost)),
         ("paid", toJson (cost + Rumor.fee cost)), ("price_before", toJson (priceNow t now)),
         ("price_after", toJson (Rumor.priceAt t.market now (n + size))),
-        ("allowed", toJson (decide (Rumor.allowed t.market.curve (n + size)))), ("mark", toJson t.market.mark)]
+        ("allowed", toJson (decide (Rumor.allowed t.market.curve (n + size)))),
+        ("under_floor", toJson (underFloorNow (synced g now k) now k size)), ("mark", toJson t.market.mark)]
         ++ accepted))
   | "fund" =>
     let now ← nat j "now"; let p ← nat j "player"; let k ← nat j "market"
@@ -169,7 +180,9 @@ def step (g : Game) (j : Json) : Except String (Game × Json) := do
     let g1 := synced g now k
     let paid := (g1.tables[k]?.map (fun t =>
       Rumor.pay t.market.curve (now - t.market.openedAt) (net t) size)).getD 0
-    return step1 (tradeG g1 now p k size)
+    let r := tradeG g1 now p k size
+    if r.isNone ∧ underFloorNow g1 now k size then return (g, refused floorReason) else
+    return step1 r
       (fun g' => [("paid", toJson paid), ("price", toJson (priceOf g' k now)), ("mark", toJson (markOf g' k)),
         ("seat", seatJson g' p k)])
   | "rule_real" =>

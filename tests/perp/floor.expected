@@ -1,0 +1,24 @@
+{"conserved":true,"ok":true,"player":0}
+{"conserved":true,"ok":true,"player":1}
+{"conserved":true,"ok":true,"player":2}
+{"balanced":true,"conserved":true,"market":0,"ok":true,"price":3000000}
+{"conserved":true,"ok":true,"seat":{"capital":100000000,"entry":0,"equity":100000000,"equity_at_100":100000000,"pnl":0,"pos":0},"wallet":9900000000}
+{"conserved":true,"ok":true,"seat":{"capital":2000000000,"entry":0,"equity":2000000000,"equity_at_100":2000000000,"pnl":0,"pos":0},"wallet":8000000000}
+{"conserved":true,"ok":true,"seat":{"capital":500000000,"entry":0,"equity":500000000,"equity_at_100":500000000,"pnl":0,"pos":0},"wallet":9750000000}
+{"conserved":true,"mark":3000000,"ok":true,"paid":16331250,"price":3500000,"seat":{"capital":100000000,"entry":3000000,"equity":98668750,"equity_at_100":583668750,"pnl":-1331250,"pos":5000000}}
+{"conserved":true,"mark":3000000,"ok":true,"paid":-9999750,"price":3200000,"seat":{"capital":2000000000,"entry":3000000,"equity":2000999750,"equity_at_100":1709999750,"pnl":999750,"pos":-3000000}}
+{"conserved":true,"mark":3000000,"ok":true,"paid":-6169000,"price":3000000,"seat":{"capital":100000000,"entry":3000000,"equity":98837750,"equity_at_100":389837750,"pnl":-1162250,"pos":3000000}}
+{"accepted":true,"allowed":true,"cost":-25000000,"fee":125000,"mark":3000000,"ok":true,"paid":-24875000,"price_after":2000000,"price_before":3000000,"under_floor":false}
+{"accepted":false,"allowed":true,"cost":-26950000,"fee":134750,"mark":3000000,"ok":true,"paid":-26815250,"price_after":1900000,"price_before":3000000,"under_floor":true}
+{"error":"Too many shorts already: the index cannot be pushed lower.","ok":false}
+{"conserved":true,"mark":3000000,"ok":true,"paid":-24875000,"price":2000000,"seat":{"capital":2000000000,"entry":3000000,"equity":1995874750,"equity_at_100":734874750,"pnl":-4125250,"pos":-13000000}}
+{"error":"Too many shorts already: the index cannot be pushed lower.","ok":false}
+{"error":"Too many shorts already: the index cannot be pushed lower.","ok":false}
+{"error":"Too many shorts already: the index cannot be pushed lower.","ok":false}
+{"balanced":true,"conserved":true,"markets":[{"faded":false,"liquidated":[],"mark":3000000,"market":0,"upheld":false}],"ok":true,"wallets":[9750000000,9900000000,8000000000]}
+{"conserved":true,"mark":3000000,"ok":true,"paid":2060250,"price":2100000,"seat":{"capital":500000000,"entry":3000000,"equity":500939750,"equity_at_100":597939750,"pnl":939750,"pos":1000000}}
+{"conserved":true,"mark":3000000,"ok":true,"paid":-2039750,"price":2000000,"seat":{"capital":100000000,"entry":3000000,"equity":97877500,"equity_at_100":291877500,"pnl":-2122500,"pos":2000000}}
+{"error":"Too many shorts already: the index cannot be pushed lower.","ok":false}
+{"conserved":true,"mark":3000000,"ok":true,"paid":34622250,"price":3300000,"seat":{"capital":2000000000,"entry":3000000,"equity":2000252500,"equity_at_100":2000252500,"pnl":252500,"pos":0}}
+{"conserved":true,"mark":3000000,"ok":true,"paid":-6368000,"price":3100000,"seat":{"capital":100000000,"entry":3000000,"equity":98245500,"equity_at_100":98245500,"pnl":-1754500,"pos":0}}
+{"balanced":true,"bond":500000000,"burned":0,"claims":[null],"conserved":true,"finder":250000000,"held":0,"leaderboard":[{"player":0,"worth":10250939750},{"player":2,"worth":10000252500},{"player":1,"worth":9998245500}],"markets":[{"bleed":1000000,"drift":0,"half":86400,"house":{"capital":1000000000000,"entry":3000000,"equity":1000000562250,"equity_at_100":999903562250,"pnl":562250,"pos":-1000000},"loss_accum":0,"mark":3000000,"market":0,"net":1000000,"opened_at":0,"opening":3000000,"price":3100000,"seats":[{"capital":100000000,"entry":3000000,"equity":98245500,"equity_at_100":98245500,"player":1,"pnl":-1754500,"pos":0},{"capital":2000000000,"entry":3000000,"equity":2000252500,"equity_at_100":2000252500,"player":2,"pnl":252500,"pos":0},{"capital":500000000,"entry":3000000,"equity":500939750,"equity_at_100":597939750,"player":0,"pnl":939750,"pos":1000000}],"settled":false,"slope":100000,"status":"live","vault":1002600000000}],"minted":1030250000000,"ok":true,"wallets":[9750000000,9900000000,8000000000]}

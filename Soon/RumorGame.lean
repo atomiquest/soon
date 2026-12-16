@@ -21,7 +21,10 @@ every account, paying out).
   and the price. When its equity at the mark falls under a sixth it is liquidated: its
   position is sold back to the house along the line, like any sale.
 - **A short** must be `Rumor.covered`: worth at least zero even if the index goes to 100.
-- A trade that only reduces a position is always allowed.
+- A trade that only reduces a position is always allowed by the margin rule.
+- **The floor under the shorts**: a sale that would leave the players net short with the price under 2.0
+  (`Rumor.underFloor`) is refused, whoever makes it. A purchase, and a sale that leaves the players flat or
+  net long, never is.
 - When a post is **ruled real**, everything settles at 100. When a market has **faded**, everything settles
   at its mark. Either way every player is paid what their account is worth, back into the wallet.
 - The house is the mint, as before.
@@ -203,7 +206,8 @@ def tradeCost (e : Engine) (u lp : Nat) (size paid : Int) (o : Nat) : Option Eng
     else none
   | _, _ => none
 
-/-- A player trades against the house at a live table. The players' net position must stay on the line. The
+/-- A player trades against the house at a live table. The players' net position must stay on the line, and
+a sale may not leave the players net short with the price under `Rumor.shortFloor` (`Rumor.underFloor`). The
 seat must meet the margin rule afterwards, at the lower of the mark and the new price, unless the trade only
 reduces its position. -/
 def tradeG (g : Game) (now p k : Nat) (size : Int) : Option Game :=
@@ -217,7 +221,8 @@ def tradeG (g : Game) (now p k : Nat) (size : Int) : Option Game :=
       | none => none
       | some a0 =>
         let n := net t
-        if Live t ∧ Rumor.allowed t.market.curve (n + size) then
+        if Live t ∧ Rumor.allowed t.market.curve (n + size)
+            ∧ ¬ Rumor.underFloor t.market.curve (now - t.market.openedAt) n size then
           match tradeCost t.engine i 0 size (Rumor.pay t.market.curve (now - t.market.openedAt) n size)
               t.market.mark with
           | none => none

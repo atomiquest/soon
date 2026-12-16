@@ -18,6 +18,8 @@ the post hints at turns out real. There is no outside price.
 - **The mark** follows the price but moves at most one point a minute. Liquidations use the mark.
 - **Status.** A market is live until it is ruled real (everything settles at 100) or fades (the price falls
   to 0.5 or below, and everything settles at the mark).
+- **The floor under the shorts.** A sale that leaves the players net short with the price under 2.0 is
+  refused, so selling alone cannot take a market to 0.5: only the bleed can.
 
 Index points, position sizes and play USDC all have six decimals, like the engine's prices. Times are in
 seconds. One whole unit at an index of one point is worth one USDC.
@@ -38,6 +40,10 @@ def fadedAt : Nat := unit / 2
 
 /-- No trade may push the level of the line above this: 99.0. The price can then never reach `top` by trading. -/
 def maxLevel : Nat := 99 * unit
+
+/-- No sale may leave the players net short with the price under this: 2.0. It is above `fadedAt`, so a
+market cannot be sold down to where it fades (`Soon.RumorGame.selling_cannot_fade`). -/
+def shortFloor : Nat := 2 * unit
 
 /-! ## The bleed -/
 
@@ -69,6 +75,16 @@ instance (c : Curve) (net : Int) : Decidable (allowed c net) := by unfold allowe
 /-- The price `t` seconds after opening, with the players net long `net`. -/
 def price (c : Curve) (t : Nat) (net : Int) : Nat :=
   ((bleed c.half t : Int) * levelE c net).toNat / (unit * unit)
+
+/-- **The floor under the shorts.** A trade of `size` from net position `net` at time `t` is under the floor
+when it sells, leaves the players net short, and leaves the price under `shortFloor`. The game refuses such a
+trade. A purchase never is, and neither is a sale that leaves the players flat or net long: at net zero the
+price is the bled opening level, which no trade moves. -/
+def underFloor (c : Curve) (t : Nat) (net size : Int) : Prop :=
+  size < 0 ∧ net + size < 0 ∧ price c t (net + size) < shortFloor
+
+instance (c : Curve) (t : Nat) (net size : Int) : Decidable (underFloor c t net size) := by
+  unfold underFloor; exact inferInstance
 
 /-- Twice the area under the line from `net` to `net + size`, times `unit`. Exact, and it adds up:
 `area2 c n a + area2 c (n + a) b = area2 c n (a + b)`. Negative for a sale. -/
@@ -176,6 +192,16 @@ example : cost example15 0 0 1000000 = 15004000 ∧ fee 15004000 = 75020
 /-- 720 units of net long take the price from 15 to 20.76; a day later the same position prices at 10.38. -/
 example : price example15 0 0 = 15000000 ∧ price example15 0 720000000 = 20760000
     ∧ price example15 86400 720000000 = 10380000 := by decide +kernel
+
+/-- The floor on the example curve at its opening: 1,625 units of net short take the price from 15 to exactly
+2.0, and that sale is accepted; one more unit short is refused; so is one short of 1,626 units from flat. A
+long that sells into a net long or flat book is never refused, and neither is a purchase. A day later the
+bled level is 7.5 and the floor is reached at 1,375 units of net short. -/
+example : price example15 0 (-1625000000) = 2000000 ∧ ¬ underFloor example15 0 0 (-1625000000)
+    ∧ underFloor example15 0 (-1625000000) (-1000000) ∧ underFloor example15 0 0 (-1626000000)
+    ∧ ¬ underFloor example15 0 100000000 (-100000000) ∧ ¬ underFloor example15 0 (-1625000000) 1000000
+    ∧ price example15 86400 (-1375000000) = 2000000 ∧ underFloor example15 86400 (-1375000000) (-1000000) := by
+  decide +kernel
 
 /-- The mark moves at most one point a minute toward the price, and stops there. -/
 example : follow 15000000 20760000 (markRate * 120) = 16999920 ∧ follow 15000000 15500000 (markRate * 120) = 15500000

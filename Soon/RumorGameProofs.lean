@@ -82,7 +82,7 @@ theorem tradeG_some {g g' : Game} {now p k : Nat} {size : Int} (h : tradeG g now
             · cases h
             · rename_i a ha; split at h
               · rename_i hok; cases h
-                exact ⟨t, i, a0, e, a, ht, hi, ha0, hcond.1, hcond.2, he, ha, hok, rfl⟩
+                exact ⟨t, i, a0, e, a, ht, hi, ha0, hcond.1, hcond.2.1, he, ha, hok, rfl⟩
               · cases h
         · cases h
 
@@ -486,5 +486,128 @@ example :
     ∧ Rumor.fee (Rumor.cost Rumor.example15 0 100000000 (-100000000)) = 7700000
     ∧ (100000000 * 19000000 * maintBps : Int) = (-10969999 + 7700000 + 320000000 - 1) * 10000000000 := by
   decide +kernel
+
+/-! ## Part 4: selling alone cannot close a market
+
+Issue #133. A crowd of shorts could sell a market down to 0.5 in a minute, where `syncG` marks it faded. The
+game now refuses a sale that leaves the players net short with the price under `Rumor.shortFloor`
+(`Rumor.underFloor`). The theorem here says what that buys: at one moment, no sequence of trades takes a
+market that is not fading to one that fades.
+
+It is about one moment. Over time the bleed still lowers every price, and a market that the shorts hold at
+the floor fades two half-lives later (from 2.0 to 0.5), sooner than it would with nobody short. And it is
+about trades: a liquidation also sells along the line and is not subject to the floor. Neither is ruled out
+here. -/
+
+/-- A trade that goes through is not under the floor. -/
+theorem tradeG_floor {g g' : Game} {now p k : Nat} {size : Int} (h : tradeG g now p k size = some g') :
+    ∃ t, g.tables[k]? = some t
+      ∧ ¬ Rumor.underFloor t.market.curve (now - t.market.openedAt) (net t) size := by
+  unfold tradeG at h; split at h
+  · cases h
+  · rename_i t ht; split at h
+    · cases h
+    · split at h
+      · cases h
+      · simp only at h; split at h
+        · rename_i hcond; exact ⟨t, ht, hcond.2.2⟩
+        · cases h
+
+/-- Table `k` is live and not fading at `now`: its price is above `fadedAt`, and so is its price at net zero
+(the bled opening level, which no trade moves). -/
+def AboveFade (g : Game) (now k : Nat) : Prop :=
+  ∃ t, g.tables[k]? = some t ∧ Live t ∧ Rumor.fadedAt < Rumor.priceAt t.market now 0
+    ∧ Rumor.fadedAt < priceNow t now
+
+/-- A trade at a table that is not fading leaves it not fading. -/
+theorem tradeG_above {g g' : Game} {now p k : Nat} {size : Int} (h : tradeG g now p k size = some g')
+    (ha : AboveFade g now k) : AboveFade g' now k := by
+  obtain ⟨t, ht, hl, h0, h1⟩ := ha
+  obtain ⟨t3, ht3, hf⟩ := tradeG_floor h
+  rw [ht] at ht3; cases ht3
+  obtain ⟨t4, t', ht4, ht', hn⟩ := tradeG_net h
+  rw [ht] at ht4; cases ht4
+  obtain ⟨t2, i, a0, e, a, ht2, _, _, _, _, _, _, _, hg⟩ := tradeG_some h
+  rw [ht] at ht2; cases ht2
+  subst hg
+  rw [tables_set_self ht] at ht'; cases ht'
+  refine ⟨_, tables_set_self ht _, hl, h0, ?_⟩
+  show Rumor.fadedAt < Rumor.price t.market.curve (now - t.market.openedAt) (net { t with engine := e })
+  rw [hn]
+  exact Rumor.floor_keeps_above h0 h1 hf
+
+/-- A sync at a table that is not fading leaves it live and not fading: only the mark moves. -/
+theorem syncG_above {g g' : Game} {now k : Nat} (h : syncG g now k = some g') (ha : AboveFade g now k) :
+    AboveFade g' now k := by
+  obtain ⟨t, ht, hl, h0, h1⟩ := ha
+  unfold syncG at h; rw [ht] at h; simp only [hl.1, ite_true] at h; cases h
+  have hc := Rumor.touch_curve t.market now (net t)
+  have hp : ¬ Rumor.priceAt t.market now (net t) ≤ Rumor.fadedAt := by unfold priceNow at h1; omega
+  have hs : (Rumor.touch t.market now (net t)).status = Rumor.Status.live := by
+    simp [Rumor.touch, hl.2, hp]
+  refine ⟨_, tables_set_self ht _, ⟨rfl, hs⟩, ?_, ?_⟩
+  · simp only [Rumor.priceAt, hc.1, hc.2]; exact h0
+  · show Rumor.fadedAt < Rumor.priceAt (Rumor.touch t.market now (net t)) now (net t)
+    simp only [Rumor.priceAt, hc.1, hc.2]; exact h1
+
+/-- One thing done at a table: a player trades a size (negative: sells), or the table is synced. The
+`soon-perp` binary syncs a table before every trade, so both are here. -/
+inductive Step where
+  | trade (player : Nat) (size : Int)
+  | sync
+deriving Repr
+
+/-- Do the steps in order at table `k`, all at the moment `now`. `none` if any of them is refused. -/
+def runG (g : Game) (now k : Nat) : List Step → Option Game
+  | [] => some g
+  | .trade p size :: rest => (tradeG g now p k size).bind (runG · now k rest)
+  | .sync :: rest => (syncG g now k).bind (runG · now k rest)
+
+theorem runG_above {now k : Nat} : ∀ (steps : List Step) {g g' : Game}, runG g now k steps = some g' →
+    AboveFade g now k → AboveFade g' now k
+  | [], g, g', h, ha => by cases h; exact ha
+  | .trade p size :: rest, g, g', h, ha => by
+    obtain ⟨g1, h1, h2⟩ := Option.bind_eq_some_iff.mp h
+    exact runG_above rest h2 (tradeG_above h1 ha)
+  | .sync :: rest, g, g', h, ha => by
+    obtain ⟨g1, h1, h2⟩ := Option.bind_eq_some_iff.mp h
+    exact runG_above rest h2 (syncG_above h1 ha)
+
+/-- **Selling alone cannot close a market.** Take a live table at a moment `now` whose price at net zero is
+above 0.5 and whose price is above 0.5 (so a sync right now would leave it live). Then after any sequence of
+accepted trades at that moment, by any players, of any sizes, with syncs anywhere in between, the table is
+still live, its price is still above 0.5, and a sync leaves it live: `syncG` does not mark it faded.
+
+The second hypothesis cannot be dropped: a table that is net short with its price already at or under 0.5 is
+marked faded by the next sync with no trade at all, and no trade made it so. When the players are flat or net
+long it follows from the first (`selling_cannot_fade_of_net_nonneg`). -/
+theorem selling_cannot_fade {g g' : Game} {now k : Nat} {t : Table} (ht : g.tables[k]? = some t) (hl : Live t)
+    (h0 : Rumor.fadedAt < Rumor.priceAt t.market now 0) (h1 : Rumor.fadedAt < priceNow t now)
+    {steps : List Step} (h : runG g now k steps = some g') :
+    ∃ t' g'' t'', g'.tables[k]? = some t' ∧ Live t' ∧ Rumor.fadedAt < priceNow t' now
+      ∧ syncG g' now k = some g'' ∧ g''.tables[k]? = some t''
+      ∧ t''.market.status = Rumor.Status.live := by
+  obtain ⟨t', ht', hl', h0', h1'⟩ := runG_above steps h ⟨t, ht, hl, h0, h1⟩
+  have hs : syncG g' now k
+      = some { g' with tables := g'.tables.set k { t' with market := Rumor.touch t'.market now (net t') } } := by
+    simp [syncG, ht', hl'.1]
+  obtain ⟨t'', ht'', hl'', _, _⟩ := syncG_above hs ⟨t', ht', hl', h0', h1'⟩
+  exact ⟨t', _, t'', ht', hl', h1', hs, ht'', hl''.2⟩
+
+/-- The same when the players are flat or net long: the price at net zero above 0.5 is then enough. -/
+theorem selling_cannot_fade_of_net_nonneg {g g' : Game} {now k : Nat} {t : Table} (ht : g.tables[k]? = some t)
+    (hl : Live t) (h0 : Rumor.fadedAt < Rumor.priceAt t.market now 0) (hn : 0 ≤ net t)
+    {steps : List Step} (h : runG g now k steps = some g') :
+    ∃ t' g'' t'', g'.tables[k]? = some t' ∧ Live t' ∧ Rumor.fadedAt < priceNow t' now
+      ∧ syncG g' now k = some g'' ∧ g''.tables[k]? = some t''
+      ∧ t''.market.status = Rumor.Status.live :=
+  selling_cannot_fade ht hl h0 (Nat.lt_of_lt_of_le h0 (Rumor.price_mono _ _ hn)) h
+
+/-- **A long can always close**, in the game's terms: a sale that leaves the players' net position at or
+above zero is never refused by the floor. (The margin rule already lets through every trade that only reduces
+a position.) -/
+theorem floor_never_stops_a_close (t : Table) (now : Nat) {size : Int} (h : 0 ≤ net t + size) :
+    ¬ Rumor.underFloor t.market.curve (now - t.market.openedAt) (net t) size :=
+  Rumor.close_not_underFloor _ _ h
 
 end Soon.RumorGame

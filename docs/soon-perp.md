@@ -57,6 +57,8 @@ the post hints at turns out real, soon.
   margin. Bleed alone does that to a 3x long in 14 hours and to a 2x long in 24.
 - **Shorts post the whole jump.** A short at 15 receives 15 and locks up 85. It can never be liquidated and
   never owes more than it locked. If the post starves it keeps the 15; if the post is real it loses the 85.
+- **A floor under the shorts** (16 Dec, issue 133). A sale that would leave the players net short with the
+  index under 2.0 is refused. Selling alone cannot take a market to 0.5; see the last section.
 - **Opening level.** A market opens at the share of past markets that turned out real, starting from 15.
 - **Mark price.** Liquidations use a mark that follows the price but can only move so many points a minute,
   so one large trade cannot liquidate anyone by itself.
@@ -201,3 +203,59 @@ weeks to fade, so "6 days left" was not true. Consequences:
 - A long on something due far in the future can only win inside a season by selling to later buyers.
 
 No Lean change: both engine operations existed, with their `Conserved` and `Balanced` theorems.
+
+## A floor under the shorts (16 Dec 2026, issue 133)
+
+**What happened.** In a load test, 363 shorts of 5 units each sold a market from 15 down to 0.5 in a minute,
+and the next sync marked it faded. About 18 players shorting with their whole 10,000 could do the same.
+
+**The rule.** A trade is refused when all three hold after it: it sells, the players are net short, and the
+price is under `shortFloor` (2.0). The refusal is in `Soon.RumorGame.tradeG`; the test is `Rumor.underFloor`.
+
+**What is proven** (`Soon/RumorProofs.lean`, `Soon/RumorGameProofs.lean`):
+
+- `selling_cannot_fade`: take a live market at one moment whose price at net zero is above 0.5 and whose
+  price is above 0.5. After any sequence of accepted trades at that moment, by any players, with syncs
+  anywhere in between, the market is still live and a sync does not mark it faded. When the players are flat
+  or net long the first condition is enough (`selling_cannot_fade_of_net_nonneg`).
+- `close_not_underFloor`, `floor_never_stops_a_close`: a sale that leaves the players' net position at or
+  above zero is never refused by the floor. `buy_not_underFloor`: neither is a purchase.
+- Every earlier theorem holds with the statement it had (`no_extraction`, `covered_everywhere`,
+  `tradeG_charges`, `Conserved` for every operation, the court's `Balanced`).
+
+**What the bots show** (`npm run bots`, 400 markets a row, 15% ruled real): the four lazy rows are the same
+to the last digit before and after. The mob is 20 accounts that each short a new market at its opening with
+their whole 10,000:
+
+| Opens at | Before: per account | Before: market gone within the hour | After: per account | After: market gone within the hour | After: a market lasts |
+|---:|---:|---:|---:|---:|---:|
+| 8 | +176.1 | 100% | −298.6 | 0% | 44 hours |
+| 15 | +674.1 | 100% | −364.0 | 0% | 44 hours |
+| 30 | +467.4 | 0% | +467.4 | 0% | 94 hours |
+
+Before, the mob closed the market at once and was paid before any ruling could come. After, the market lives
+on and the 15% that are ruled real cost the mob more than the rest pays. At an opening of 30 nothing changes:
+20 accounts run out of collateral at an index of 10, far above the floor.
+
+**What a short can still do.**
+
+- Sell any market down to 2.0, and hold it there for as long as nobody buys.
+- Be paid by the bleed: receive the price now, and buy back lower, or be paid at the mark when the market
+  fades or the season closes it.
+- Bring the fade forward. A market held at the floor fades when the bleed has taken 2.0 to 0.5: about two
+  half-lives (44 hours in the run above), where a market opened at 15 and left alone takes about five.
+- Lock the longs in. While the players are net short at the floor, a long's sale is refused like any other
+  sale, until somebody buys. "A long can always close" is true of the book as a whole (down to flat), not of
+  each long.
+
+**Not ruled out: a liquidation goes through the floor.** `liquidateG` sells a long's whole position along the
+line and is not subject to the floor (nor to the line's own limits). With a leveraged long in a market, a mob
+can still close it in minutes: in a run through the binary, one 3x long of 250 units (2,000 put in) and 17
+accounts shorting to the floor; five minutes later the mark had followed the price down, the long was
+liquidated, its sale took the players' net position to −1,875 and the price to 0, and the next tick faded
+the market. The long can be the mob's own. `selling_cannot_fade` is about trades at one moment and does not
+cover this. Closing it is a design decision (a liquidation that cannot sell leaves a loss with the house), so
+it is reported here, not fixed.
+
+**Also not proven:** anything over time (the bleed takes every market under 0.5 in the end, as designed);
+what the house pays the shorts when a market fades or is closed by the season; and nothing about the server.

@@ -577,7 +577,7 @@ export class PerpGame {
         if (!meta || meta.outcome !== "live") return refuse("That market is not live.");
         const now = this.at(event.now);
         const reply = await this.engine.send({ cmd: "trade", now, player: event.player, market: event.market, size: event.size });
-        if (!reply.ok) return refuse("The engine refused that trade: the margin is short, or the index cannot go that far.");
+        if (!reply.ok) return refuse(reply.error && reply.error !== "refused" ? String(reply.error) : "The engine refused that trade: the margin is short, or the index cannot go that far.");
         this.note(meta, now, reply.price);
         return { ...reply, ok: true };
       }

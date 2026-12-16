@@ -324,3 +324,43 @@ test("the page gets the top of the players table, plus the reader's own row when
   assert.deepEqual([last.leaderboard[100].name, last.leaderboard[100].rank], ["p102", 103]);
   assert.equal(last.markets[0].seat.player, 102);
 });
+
+test("a market has its own address: the page with that market's preview, and a card picture", async (t) => {
+  const { serve } = await import("../src/perphttp.ts");
+  const { readPng } = await import("../src/card.ts");
+  const game = await open();
+  const server = serve(game, () => 100, "k").listen(0);
+  t.after(() => { server.close(); game.stop(); });
+  await new Promise((r) => server.once("listening", r));
+  const base = `http://localhost:${(server.address() as any).port}`;
+  assert.equal((await game.addByModerator({ link: link(600), realIf: 'The thing it hints at is announced. "Soon" does not count <ever>.', half: 86400, text: "something is coming 👀" }, 0)).ok, true);
+  const ticker = ((await game.view(10)) as any).markets[0].ticker;
+
+  const page = await (await fetch(`${base}/m/${ticker}`)).text();
+  assert.match(page, new RegExp(`<meta property="og:image" content="${base}/m/${ticker}\\.png">`));
+  assert.match(page, new RegExp(`<meta property="og:title" content="\\$SOON-${ticker}: real, or a nothing burger\\?">`));
+  assert.match(page, /og:description" content="“something is coming 👀” Real if: The thing it hints at is announced\. &quot;Soon&quot; does not count &lt;ever&gt;\./);
+  // Lower case works too, and the plain page is unchanged.
+  assert.match(await (await fetch(`${base}/m/${ticker.toLowerCase()}`)).text(), new RegExp(`/m/${ticker}\\.png`));
+  assert.match(await (await fetch(`${base}/`)).text(), /og:image" content="[^"]*\/card\.jpg/);
+
+  const card = await fetch(`${base}/m/${ticker}.png`);
+  assert.equal(card.headers.get("content-type"), "image/png");
+  const picture = readPng(Buffer.from(await card.arrayBuffer()));
+  assert.deepEqual([picture.width, picture.height, picture.channels], [1200, 630, 3]);
+
+  // A ticker nobody has: the ordinary page, and no picture.
+  assert.match(await (await fetch(`${base}/m/NOBODY`)).text(), /og:image" content="[^"]*\/card\.jpg/);
+  assert.equal((await fetch(`${base}/m/NOBODY.png`)).status, 404);
+});
+
+test("card text: letters the sheet lacks are dropped, long text ends with an ellipsis", async () => {
+  const { wrap, marketCard, readPng } = await import("../src/card.ts");
+  const { readFileSync } = await import("node:fs");
+  const faces = JSON.parse(readFileSync(new URL("../public/card-glyphs.json", import.meta.url), "utf8"));
+  const lines = wrap(faces.rule, "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen", 300, 2);
+  assert.equal(lines.length, 2);
+  assert.equal(lines[1].endsWith("…"), true);
+  const picture = readPng(marketCard({ ticker: "陶冶-2", handle: "x", text: "只有中文 👀", realIf: "ok" }));
+  assert.equal(picture.width, 1200);
+});

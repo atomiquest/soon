@@ -1,5 +1,6 @@
 // The HTTP API the SOON index web app talks to. JSON in, JSON out. Sign-in is a stub: a name gets a token.
 import type { Traffic } from "./traffic.ts";
+import { marketCard } from "./card.ts";
 import { gzipSync } from "node:zlib";
 import { createServer } from "node:http";
 import type { IncomingMessage, Server } from "node:http";
@@ -42,6 +43,7 @@ const SIGNUPS_PER_HOUR = 5;
 
 export function serve(game: PerpGame, clock: () => number, adminKey?: string, traffic?: Traffic): Server {
   const signups = new Map<string, number[]>();
+  const cards = new Map<string, { words: string; picture: Buffer }>();
   return createServer(async (req, res) => {
     const zipped = /\bgzip\b/.test(String(req.headers["accept-encoding"] ?? ""));
     const send = (status: number, body: unknown) => {
@@ -91,11 +93,31 @@ export function serve(game: PerpGame, clock: () => number, adminKey?: string, tr
         res.writeHead(200, { "content-type": "image/webp", "cache-control": "public, max-age=86400" });
         return res.end(picture);
       }
-      if (route === "GET /" || route === "GET /index.html") {
+      // A market's own address, /m/TICKER: the same page, with a link preview about that market, and its card.
+      const shared = req.method === "GET" ? /^\/M\/([A-Z0-9_-]{1,24})(\.PNG)?$/.exec(url.pathname.toUpperCase()) : null;
+      const sharedMarket = shared ? game.share(shared[1]) : undefined;
+      if (shared?.[2]) {
+        if (!sharedMarket) return send(404, { ok: false, error: "No such market." });
+        const words = JSON.stringify(sharedMarket);
+        let png = cards.get(sharedMarket.ticker);
+        if (!png || png.words !== words) { png = { words, picture: marketCard(sharedMarket) }; cards.set(sharedMarket.ticker, png); if (cards.size > 200) cards.delete(cards.keys().next().value!); }
+        res.writeHead(200, { "content-type": "image/png", "cache-control": "public, max-age=3600" });
+        return res.end(png.picture);
+      }
+      if (route === "GET /" || route === "GET /index.html" || shared) {
         // The link-preview card needs a full address; take it from the request, letters and dots only.
         const host = /^[A-Za-z0-9.:-]{1,100}$/.test(req.headers.host ?? "") ? req.headers.host : "";
         const origin = host ? `${req.headers["x-forwarded-proto"] === "http" || host.startsWith("localhost") ? "http" : "https"}://${host}` : "";
-        const html = page().toString("utf8").replaceAll("__ORIGIN__", origin);
+        let html = page().toString("utf8");
+        if (sharedMarket) {
+          const esc = (t: string) => t.replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]!);
+          const title = `$SOON-${sharedMarket.ticker}: real, or a nothing burger?`, about = `${sharedMarket.text ? `\u201c${sharedMarket.text.replace(/^[\u2026.\s]+/, "")}\u201d ` : ""}Real if: ${sharedMarket.realIf} Long or short on it. Play money.`;
+          html = html
+            .replace(/<meta property="og:title" content="[^"]*">/, `<meta property="og:title" content="${esc(title)}">`)
+            .replace(/<meta property="og:description" content="[^"]*">/, `<meta property="og:description" content="${esc(about)}">`)
+            .replace(/<meta property="og:image" content="[^"]*">/, `<meta property="og:image" content="__ORIGIN__/m/${sharedMarket.ticker}.png">\n<meta property="og:url" content="__ORIGIN__/m/${sharedMarket.ticker}">`);
+        }
+        html = html.replaceAll("__ORIGIN__", origin);
         traffic?.open(from, req.headers.referer, req.headers["user-agent"], host);
         res.writeHead(200, {
           "content-type": "text/html; charset=utf-8",

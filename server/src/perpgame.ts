@@ -279,6 +279,13 @@ export class PerpGame {
   }
 
   /** The moderator's queue. */
+  /** The words of a market for its share card and link preview: the live market with that ticker, else the latest. */
+  share(ticker: string): { ticker: string; handle: string; text?: string; realIf: string; live: boolean } | undefined {
+    const same = this.markets.filter((m) => m.ticker === ticker);
+    const m = same.find((x) => x.outcome === "live") ?? same[same.length - 1];
+    return m && { ticker: m.ticker, handle: m.handle, text: m.text, realIf: m.realIf, live: m.outcome === "live" };
+  }
+
   queue(now: number): Record<string, unknown> {
     return {
       ok: true,

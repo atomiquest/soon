@@ -1,4 +1,5 @@
 // The HTTP API the SOON index web app talks to. JSON in, JSON out. Sign-in is a stub: a name gets a token.
+import type { Traffic } from "./traffic.ts";
 import { gzipSync } from "node:zlib";
 import { createServer } from "node:http";
 import type { IncomingMessage, Server } from "node:http";
@@ -39,7 +40,7 @@ const text = (v: unknown): string => (typeof v === "string" ? v : "");
  *  the first one in x-forwarded-for. */
 const SIGNUPS_PER_HOUR = 5;
 
-export function serve(game: PerpGame, clock: () => number, adminKey?: string): Server {
+export function serve(game: PerpGame, clock: () => number, adminKey?: string, traffic?: Traffic): Server {
   const signups = new Map<string, number[]>();
   return createServer(async (req, res) => {
     const zipped = /\bgzip\b/.test(String(req.headers["accept-encoding"] ?? ""));
@@ -60,6 +61,7 @@ export function serve(game: PerpGame, clock: () => number, adminKey?: string): S
       const player = game.playerOf(token);
       const route = `${req.method} ${url.pathname}`;
       const isAdmin = adminKey !== undefined && adminKey !== "" && token === adminKey;
+      const from = String(req.headers["x-forwarded-for"] ?? "").split(",")[0].trim() || req.socket.remoteAddress || "?";
 
       if (route === "GET /card.jpg") {
         res.writeHead(200, { "content-type": "image/jpeg", "cache-control": "public, max-age=86400" });
@@ -94,6 +96,7 @@ export function serve(game: PerpGame, clock: () => number, adminKey?: string): S
         const host = /^[A-Za-z0-9.:-]{1,100}$/.test(req.headers.host ?? "") ? req.headers.host : "";
         const origin = host ? `${req.headers["x-forwarded-proto"] === "http" || host.startsWith("localhost") ? "http" : "https"}://${host}` : "";
         const html = page().toString("utf8").replaceAll("__ORIGIN__", origin);
+        traffic?.open(from, req.headers.referer, req.headers["user-agent"], host);
         res.writeHead(200, {
           "content-type": "text/html; charset=utf-8",
           "cache-control": "no-store",
@@ -104,11 +107,11 @@ export function serve(game: PerpGame, clock: () => number, adminKey?: string): S
       }
       if (route === "GET /api/state") return send(200, await game.view(clock(), player));
       if (route === "POST /api/signup") {
-        const from = String(req.headers["x-forwarded-for"] ?? "").split(",")[0].trim() || req.socket.remoteAddress || "?";
         const recent = (signups.get(from) ?? []).filter((t) => t > Date.now() - 3_600_000);
         if (recent.length >= SIGNUPS_PER_HOUR) return send(429, { ok: false, error: "Too many sign-ups from here. Try again in an hour." });
         const r = await game.signup(text((await readJson(req)).name));
         if (r.ok) signups.set(from, [...recent, Date.now()]);
+        if (r.ok) traffic?.signup();
         if (signups.size > 5000) signups.clear();
         return done(r);
       }
@@ -116,6 +119,7 @@ export function serve(game: PerpGame, clock: () => number, adminKey?: string): S
       if (url.pathname.startsWith("/api/admin/")) {
         if (!isAdmin) return send(403, { ok: false, error: "Admins only." });
         if (route === "GET /api/admin/queue") return send(200, game.queue(clock()));
+        if (route === "GET /api/admin/traffic") return send(200, traffic ? traffic.view() : { days: [] });
         if (req.method !== "POST") return send(404, { ok: false, error: "Not found." });
         const b = await readJson(req);
         const terms = { realIf: text(b.real_if), half: Number(b.half), opening: b.opening === undefined || b.opening === null || b.opening === "" ? undefined : Number(b.opening) };
@@ -134,6 +138,8 @@ export function serve(game: PerpGame, clock: () => number, adminKey?: string): S
       }
 
       if (req.method !== "POST") return send(404, { ok: false, error: "Not found." });
+      // What the page reports for the moderator's counts. Anyone may send it; it changes nothing in the game.
+      if (route === "POST /api/tap") return send(200, { ok: traffic?.tap(from, text((await readJson(req)).what)) === true });
       if (player === undefined) return send(401, { ok: false, error: "Sign up first." });
       const body = await readJson(req);
       if (route === "POST /api/post") return done(await game.submit(player, { link: text(body.link), text: text(body.text), bigAccount: body.big === true }, clock()));
@@ -150,7 +156,10 @@ export function serve(game: PerpGame, clock: () => number, adminKey?: string): S
       if (route === "POST /api/trade" || route === "POST /api/quote") {
         const size = whole(body.size, true);
         if (size === undefined || size === 0) return send(400, { ok: false, error: "Size must be a nonzero whole number of millionths." });
-        return done(await (route.endsWith("/trade") ? game.trade(player, market, size, clock()) : game.quote(market, size, clock(), player, whole(body.amount) ?? 0)));
+        if (route.endsWith("/quote")) return done(await game.quote(market, size, clock(), player, whole(body.amount) ?? 0));
+        const traded = await game.trade(player, market, size, clock());
+        if (traded.ok) traffic?.trade(player);
+        return done(traded);
       }
       return send(404, { ok: false, error: "Not found." });
     } catch (e) {

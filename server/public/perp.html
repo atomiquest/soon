@@ -312,6 +312,9 @@ section.deal .go-short{background:transparent;color:var(--paper);border:1.5px so
     <h2 id="h-admin">Moderator</h2>
     <label for="admin-key" class="mute">Moderator key</label>
     <input id="admin-key" type="password" autocomplete="off" style="max-width:320px">
+    <h3 style="margin:12px 0 4px">Traffic</h3>
+    <div id="admin-traffic" style="overflow-x:auto"><span class="mute">Enter the moderator key to see it.</span></div>
+    <p class="note">Per day, UTC. Opened = page loads by people. Visitors = different people that day (rough). Robots = link previews and crawlers. No cookies; no addresses are stored.</p>
     <h3 style="margin:12px 0 4px">A player lost their sign-in</h3>
     <div class="bar"><input id="rekey-name" aria-label="Player name" placeholder="player name" maxlength="24" autocomplete="off" style="max-width:220px"><button id="rekey-go" type="button">Copy a new sign-in link for them</button></div>
     <p class="note">Their old sign-in stops working. Send the link only to that player.</p>
@@ -644,7 +647,7 @@ function caseLookIn(ms = 2400) {
   caseLookT = setTimeout(() => { caseLooking = false; caseShow(); }, ms);
 }
 for (const c of document.querySelectorAll("button.case")) {
-  c.addEventListener("click", () => caseLookIn());
+  c.addEventListener("click", () => { caseLookIn(); tap("case"); });
   c.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") caseLookIn(1600); });
 }
 if ("IntersectionObserver" in window) {
@@ -693,6 +696,22 @@ function renderCall(m) {
 // ---- the moderator's page (#admin) ----
 let queueSeen = "", rowsSeen = "", queueCall = 0;
 const key = () => $("admin-key").value;
+let trafficSeen = "";
+async function loadTraffic() {
+  let data;
+  try { data = await api("GET", "/api/admin/traffic", undefined, key()); } catch { return; }
+  const sig = JSON.stringify(data);
+  if (sig === trafficSeen) return;
+  trafficSeen = sig;
+  if (!data.days.length) return $("admin-traffic").replaceChildren(el("span", { class: "mute" }, "Nothing counted yet."));
+  const head = ["Day", "Opened", "Visitors", "On phones", "Signed up", "Traded", "Trades", "Ball", "Briefcase", "Robots", "Came from"];
+  $("admin-traffic").replaceChildren(el("table", {},
+    el("thead", {}, el("tr", {}, ...head.map((h, i) => el("th", i > 0 && i < 10 ? { class: "num" } : {}, h)))),
+    el("tbody", {}, ...data.days.map((d) => el("tr", {}, el("td", { class: "mono" }, d.day),
+      ...[d.opens, d.visitors, d.phones, d.signups, d.traders, d.trades, d.ball, d.case, d.robots].map((n) => el("td", { class: "num" }, String(n))),
+      el("td", { class: "mute" }, Object.entries(d.from).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${n}`).join(" · ") || "-"))))));
+}
+const tap = (what) => { fetch("/api/tap", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ what }), keepalive: true }).catch(() => {}); };
 async function adminDo(path, body, done) {
   try { await api("POST", path, body, key()); toast(done); queueSeen = ""; await refresh(); return true; } catch (e) { toast(e.message); return false; }
 }
@@ -726,6 +745,7 @@ async function renderAdmin() {
     if (!live.length) $("admin-rows").replaceChildren(el("span", { class: "mute" }, "None."));
   }
   if (!key()) return $("admin-queue").replaceChildren(el("span", { class: "mute" }, "Enter the moderator key to see them."));
+  loadTraffic();
   const call = ++queueCall;
   let data;
   try { data = await api("GET", "/api/admin/queue", undefined, key()); } catch (e) { if (call === queueCall) { queueSeen = ""; $("admin-queue").replaceChildren(el("span", { class: "mute" }, e.message)); } return; }
@@ -775,6 +795,7 @@ function ballFit(win, word) {
   }
 }
 $("ball").onclick = () => {
+  tap("ball");
   if (ballBusy) return;
   let k; do { k = Math.floor(Math.random() * BALL.length); } while (k === ballLast);
   ballLast = k; ballBusy = true; clearTimeout(ballRest);

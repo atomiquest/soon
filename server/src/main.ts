@@ -11,7 +11,8 @@ import { readFileSync } from "node:fs";
 import { PerpGame, perpBinary } from "./perpgame.ts";
 import { modelFromEnv } from "./judge.ts";
 import { serve } from "./perphttp.ts";
-import { keepSaved, restore, storeFromEnv } from "./store.ts";
+import { githubStore, keepSaved, restore, storeFromEnv } from "./store.ts";
+import { Traffic } from "./traffic.ts";
 
 const binary = process.env.SOON_ENGINE ?? perpBinary();
 const speed = Math.max(1, Number(process.env.SOON_SPEED ?? 1));
@@ -23,6 +24,12 @@ const log = join(dataDir, "events.jsonl");
 const store = storeFromEnv();
 const saver = store ? keepSaved(store, log) : undefined;
 const restored = store ? await restore(store, log) : undefined;
+// The moderator's visitor counts: a second small file, saved the same way but lazily (every two minutes).
+const trafficFile = join(dataDir, "traffic.json");
+const trafficStore = store ? githubStore(process.env.SOON_STORE_REPO!, process.env.SOON_STORE_TOKEN!, "traffic.json") : undefined;
+const trafficSaver = trafficStore ? keepSaved(trafficStore, trafficFile, 120_000) : undefined;
+if (trafficStore) await restore(trafficStore, trafficFile).catch((e) => console.error("The visitor counts could not be fetched:", e instanceof Error ? e.message : e));
+const traffic = new Traffic(trafficFile, () => trafficSaver?.changed());
 const game = await PerpGame.open(dataDir, binary, { judgeModel: modelFromEnv(), onSaved: (urgent) => saver?.changed(!urgent) });
 
 // The game clock never goes backwards. In real time (speed 1) it is the time since the game began, so a
@@ -35,7 +42,7 @@ const clock = () => (realTime ? Math.max(base, Math.floor(Date.now() / 1000) - g
 
 for (const signal of ["SIGTERM", "SIGINT"] as const) {
   process.once(signal, () => {
-    void (saver ? saver.flush() : Promise.resolve(true)).then((saved) => {
+    void Promise.all([saver ? saver.flush() : Promise.resolve(true), trafficSaver ? trafficSaver.flush() : Promise.resolve(true)]).then(([saved]) => {
       if (!saved) console.error("The last changes could not be saved before stopping.");
       game.stop();
       process.exit(0);
@@ -68,7 +75,7 @@ const tick = () => void game.tick(clock()).then((r) => ((r as { season_ended?: n
 tick();
 setInterval(tick, Math.max(1000, (TICK_EVERY / speed) * 1000));
 
-serve(game, clock, process.env.SOON_ADMIN).listen(port, () => {
+serve(game, clock, process.env.SOON_ADMIN, traffic).listen(port, () => {
   console.log(`S👀N (play money) on http://localhost:${port}  speed x${speed}`);
   console.log(store ? `Saved game: kept in ${process.env.SOON_STORE_REPO} (${restored === "fetched" ? "fetched from there" : restored === "new" ? "none yet, starting a new game" : "using the copy on this machine"}).` : "Saved game: on this machine only. On a host without a lasting disk, set SOON_STORE_REPO and SOON_STORE_TOKEN.");
   console.log(process.env.SOON_ADMIN ? `Posts are listed and ruled by the moderator on the #admin page.${modelFromEnv() ? " The judge advises on the text." : " No judge key, so no AI advice."}` : "No SOON_ADMIN key is set: nobody can list a post.");

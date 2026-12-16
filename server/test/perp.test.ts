@@ -429,3 +429,23 @@ test("the moderator can give a waiting post its words when listing it", async (t
   const ticker = ((await game.view(40)) as any).markets[0].ticker;
   assert.equal(game.share(ticker)?.text, "something is coming");
 });
+
+test("one player cannot flood the game: changes are limited per minute, and another player is not held up", async (t) => {
+  const { serve, CHANGES_PER_MINUTE } = await import("../src/perphttp.ts");
+  const game = await open();
+  const server = serve(game, () => 100, "k").listen(0);
+  t.after(() => { server.close(); game.stop(); });
+  await new Promise((r) => server.once("listening", r));
+  const base = `http://localhost:${(server.address() as any).port}`;
+  const ada = (await game.signup("ada")) as any, bob = (await game.signup("bob")) as any;
+  assert.equal((await game.addByModerator({ link: link(600), realIf: "the thing it hints at is announced", half: 86400 }, 0)).ok, true);
+  const post = (token: string, path: string, body: unknown) => fetch(base + path, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, body: JSON.stringify(body) });
+  const statuses: number[] = [];
+  for (let i = 0; i < CHANGES_PER_MINUTE + 5; i++) statuses.push((await post(ada.token, "/api/fund", { market: 0, amount: 1_000_000 })).status);
+  assert.equal(statuses.filter((x) => x === 200).length, CHANGES_PER_MINUTE);
+  assert.equal(statuses.filter((x) => x === 429).length, 5);
+  assert.match(((await (await post(ada.token, "/api/fund", { market: 0, amount: 1_000_000 })).json()) as any).error, /Slow down/);
+  // A price preview is counted apart, and bob is not affected.
+  assert.equal((await post(ada.token, "/api/quote", { market: 0, size: 1_000_000 })).status, 200);
+  assert.equal((await post(bob.token, "/api/fund", { market: 0, amount: 1_000_000 })).status, 200);
+});

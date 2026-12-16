@@ -172,6 +172,10 @@ section.deal .go-short{background:transparent;color:var(--paper);border:1.5px so
 <div class="top">
   <section aria-labelledby="h-live" style="gap:0">
     <h2 id="h-live" style="display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;font-size:32px;margin-bottom:10px"><span aria-hidden="true" style="width:16px;height:16px;border-radius:50%;background:#1DB954"></span>Live rumors<span id="counts" class="mono mute" style="margin-left:auto;font-size:13px;font-weight:400;letter-spacing:0;text-align:right"></span></h2>
+    <div id="nudge" hidden style="display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin:0 0 14px;padding:14px 16px;background:var(--panel);border:2px solid var(--paper);border-radius:14px">
+      <span style="flex:1 1 280px"><b>You have 10,000 in play money. Now use it.</b> Pick a rumor, then decide: <b>I want to believe</b> if you think it comes true, <b>Nothing burger</b> if you don't.</span>
+      <button id="nudge-go" type="button" class="primary">Show me where ↓</button>
+    </div>
     <div class="rows-head"><span></span><button type="button" data-sort="name" title="Sort by name">Market</button><button type="button" data-sort="half" title="Sort by how fast it bleeds: the shortest starve first">Half-life</button><button type="button" data-sort="price" title="Sort by the index">SOON index</button><span></span></div>
     <div id="markets"></div>
     <p class="note" id="no-markets" style="padding:12px 4px">Nothing is listed yet.</p>
@@ -525,6 +529,11 @@ function render() {
     el("span", {}, pts(m.price)),
     el("span", { "aria-hidden": "true" }, "→"));
   const live = s.markets.filter((m) => m.open), ended = s.markets.filter((m) => !m.open);
+  // A newcomer who has not traded yet gets one pointer to the trade box. Gone for good after the first trade.
+  let traded = false; try { traded = localStorage.getItem("soon-traded") === "1"; } catch {}
+  if (!traded && s.me && s.markets.some((m) => Number(m.seat?.pos ?? 0) !== 0)) { traded = true; try { localStorage.setItem("soon-traded", "1"); } catch {} }
+  $("nudge").hidden = !s.me || traded || live.length === 0;
+  $("nudge-go").onclick = () => { $("trade").scrollIntoView({ block: "center", behavior: calm() ? "auto" : "smooth" }); $("trade").animate?.([{ boxShadow: "0 0 0 0 rgba(10,10,10,.5)" }, { boxShadow: "0 0 0 14px rgba(10,10,10,0)" }], { duration: 900, iterations: calm() ? 0 : 2 }); };
   const record = s.record ?? { real: 0, faded: 0 };
   $("tape").hidden = live.length === 0;
   $("tape").replaceChildren(...live.map((m) => {
@@ -661,6 +670,7 @@ async function go(side) {
     await api("POST", "/api/fund", { market: m.k, amount: Math.round(amount * 1e6) });
     try {
       const r = await api("POST", "/api/trade", { market: m.k, size });
+      try { localStorage.setItem("soon-traded", "1"); } catch {}
       toast(side > 0 ? `Long ${units(size)} units. Index is now ${pts(r.price)}.` : `Short ${units(-size)} units. Index is now ${pts(r.price)}.`);
     } catch (e) {
       // The trade was refused: take the money back out if there is no position to keep it for.

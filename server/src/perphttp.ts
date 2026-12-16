@@ -1,4 +1,5 @@
 // The HTTP API the SOON index web app talks to. JSON in, JSON out. Sign-in is a stub: a name gets a token.
+import { gzipSync } from "node:zlib";
 import { createServer } from "node:http";
 import type { IncomingMessage, Server } from "node:http";
 import { readFileSync } from "node:fs";
@@ -41,9 +42,16 @@ const SIGNUPS_PER_HOUR = 5;
 export function serve(game: PerpGame, clock: () => number, adminKey?: string): Server {
   const signups = new Map<string, number[]>();
   return createServer(async (req, res) => {
+    const zipped = /\bgzip\b/.test(String(req.headers["accept-encoding"] ?? ""));
     const send = (status: number, body: unknown) => {
+      const text = JSON.stringify(body);
+      // The page asks for the state every few seconds; zipped it is about a fifth of the size.
+      if (zipped && text.length > 2000) {
+        res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store", "content-encoding": "gzip", vary: "accept-encoding" });
+        return res.end(gzipSync(text, { level: 4 }));
+      }
       res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" });
-      res.end(JSON.stringify(body));
+      res.end(text);
     };
     const done = (r: Result) => send(r.ok ? 200 : 400, r);
     try {
@@ -82,15 +90,17 @@ export function serve(game: PerpGame, clock: () => number, adminKey?: string): S
         return res.end(picture);
       }
       if (route === "GET /" || route === "GET /index.html") {
-        res.writeHead(200, {
-          "content-type": "text/html; charset=utf-8",
-          "cache-control": "no-store",
-          "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-src https://platform.twitter.com",
-        });
         // The link-preview card needs a full address; take it from the request, letters and dots only.
         const host = /^[A-Za-z0-9.:-]{1,100}$/.test(req.headers.host ?? "") ? req.headers.host : "";
         const origin = host ? `${req.headers["x-forwarded-proto"] === "http" || host.startsWith("localhost") ? "http" : "https"}://${host}` : "";
-        return res.end(page().toString("utf8").replaceAll("__ORIGIN__", origin));
+        const html = page().toString("utf8").replaceAll("__ORIGIN__", origin);
+        res.writeHead(200, {
+          "content-type": "text/html; charset=utf-8",
+          "cache-control": "no-store",
+          ...(zipped ? { "content-encoding": "gzip", vary: "accept-encoding" } : {}),
+          "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-src https://platform.twitter.com",
+        });
+        return res.end(zipped ? gzipSync(html, { level: 4 }) : html);
       }
       if (route === "GET /api/state") return send(200, await game.view(clock(), player));
       if (route === "POST /api/signup") {

@@ -308,3 +308,19 @@ test("a post that turned out real is not listed again, in this season or the nex
   assert.equal(((await game.tick(7 * 86400)) as any).season_ended, 1);
   assert.match((await game.addByModerator({ link: l, ...terms }, 7 * 86400 + 60) as any).error, /already turned out real/);
 });
+
+test("the page gets the top of the players table, plus the reader's own row when it is further down", async (t) => {
+  const game = await open();
+  t.after(() => game.stop());
+  for (let i = 0; i < 103; i++) await game.signup(`p${i}`);
+  assert.equal((await game.addByModerator({ link: link(600), realIf: "the thing it hints at is announced", half: 86400 }, 0)).ok, true);
+  // The last to sign up pays a fee, so ends below everyone else.
+  assert.equal((await game.fund(102, 0, 1000 * 1_000_000, 10)).ok, true);
+  assert.equal((await game.trade(102, 0, 5_000_000, 20)).ok, true);
+  const anyone = (await game.view(30)) as any, last = (await game.view(30, 102)) as any;
+  assert.equal(anyone.players, 103);
+  assert.equal(anyone.leaderboard.length, 100);
+  assert.equal(last.leaderboard.length, 101);
+  assert.deepEqual([last.leaderboard[100].name, last.leaderboard[100].rank], ["p102", 103]);
+  assert.equal(last.markets[0].seat.player, 102);
+});

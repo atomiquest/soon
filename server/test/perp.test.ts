@@ -69,7 +69,7 @@ test("a whole market: listed, traded, bled, liquidated, ruled real; then replaye
   const tick = (await game.tick(43200)) as any;
   assert.deepEqual(tick.markets[0].liquidated, [cy]);
   v = (await game.view(43200, cy)) as any;
-  assert.match(v.me.notices[0].text, /Liquidated in \$SOON-BIGACCOUNT/);
+  assert.match(v.me.notices[0].text, /Liquidated in SOON-BIGACCOUNT/);
   assert.equal(v.markets[0].seat.pos, 0);
   assert.ok(v.markets[0].price < 12 * U && v.markets[0].history.length >= 5);
 
@@ -195,7 +195,7 @@ test("players call a post real with a bond; an undisputed call stands, a dispute
   assert.deepEqual([called.ok, called.wallet, called.expires_at], [true, 9500 * U, 1000 + 6 * 3600]);
   assert.match((await game.call(ada, 0, ev, 1001) as any).error, /already called/);
   assert.match((await game.dispute(cy, 0, undefined, 1002) as any).error, /your own call/);
-  assert.match(((await game.view(1002, bob)) as any).me.notices[0].text, /cy called \$SOON-BIGACCOUNT real/);
+  assert.match(((await game.view(1002, bob)) as any).me.notices[0].text, /cy called SOON-BIGACCOUNT real/);
   let v = (await game.view(1002, bob)) as any;
   assert.deepEqual([v.markets[0].call.by, v.markets[0].call.evidence, v.markets[0].call.disputed_by, v.markets[0].call.expires_at, v.bond, v.finder], ["cy", ev, null, 22600, 500 * U, 250 * U]);
   assert.equal(((await game.dispute(bob, 0, "https://example.com/denial", 2000)) as any).wallet, 4500 * U);
@@ -219,7 +219,7 @@ test("players call a post real with a bond; an undisputed call stands, a dispute
   v = (await game.view(61600, ada)) as any;
   assert.deepEqual([v.markets[0].outcome, v.markets[0].settled_at, v.markets[0].evidence, v.markets[0].call], ["real", 100 * U, ev, null]);
   assert.equal(v.me.wallet, 14_486_200_000, "the bond back, the finder's 250, and 50 units at 100");
-  assert.match(v.me.notices[0].text, /Your call on \$SOON-BIGACCOUNT stood/);
+  assert.match(v.me.notices[0].text, /Your call on SOON-BIGACCOUNT stood/);
   assert.equal(((await game.view(61600, bob)) as any).me.wallet, 7_106_341_525);
   assert.deepEqual(v.record, { real: 1, faded: 0 });
   assert.match((await game.call(cy, 0, ev, 61700) as any).error, /not live/);
@@ -338,7 +338,7 @@ test("a market has its own address: the page with that market's preview, and a c
 
   const page = await (await fetch(`${base}/m/${ticker}`)).text();
   assert.match(page, new RegExp(`<meta property="og:image" content="${base}/m/${ticker}\\.png">`));
-  assert.match(page, new RegExp(`<meta property="og:title" content="\\$SOON-${ticker}: real, or a nothing burger\\?">`));
+  assert.match(page, new RegExp(`<meta property="og:title" content="SOON-${ticker}: real, or a nothing burger\\?">`));
   assert.match(page, /og:description" content="“something is coming 👀” Real if: The thing it hints at is announced\. &quot;Soon&quot; does not count &lt;ever&gt;\./);
   // Lower case works too, and the plain page is unchanged.
   assert.match(await (await fetch(`${base}/m/${ticker.toLowerCase()}`)).text(), new RegExp(`/m/${ticker}\\.png`));

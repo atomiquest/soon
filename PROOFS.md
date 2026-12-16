@@ -1,8 +1,8 @@
 # What is proven
 
 S👀N's rules are written in Lean 4, and some facts about them are proven and checked by Lean. This page lists
-those facts in plain words, says what is **not** proven, and shows how to check all of it yourself in about
-ten minutes.
+those facts in plain words, says what is **not** proven, and shows how to check all of it yourself in a few
+minutes.
 
 Three things to know before reading the tables.
 
@@ -157,4 +157,82 @@ You need `git` and Lean's installer, [elan](https://github.com/leanprover/elan).
 `lean-toolchain` (Lean 4.36.0); elan downloads it on the first `lake` command. Nothing else is needed for the
 proofs: no Rust, no Node, no Solana tools.
 
-@@CHECK@@
+```sh
+git clone https://github.com/atomiquest/soon
+cd soon
+lake build Soon          # checks every proof in Soon/
+sh scripts/axioms.sh     # prints the axioms of every theorem in the tables above
+```
+
+**`lake build Soon`** compiles the library, and compiling a Lean file means checking every proof in it. If a
+proof were wrong or missing, the build would fail or warn `declaration uses 'sorry'`. From a clean clone on
+16 Dec 2026 (Windows 11, Lean already installed by elan) it took 22 seconds and printed, with the middle left
+out here:
+
+```
+info: lean-solana-kit: materializing new dependency
+info: lean-solana-kit: fetching revision '490190a5da8e195a93a172203863c15a6e5abf7f' from https://github.com/Lean-Client/lean-solana-kit
+info: lean-solana-kit: checking out revision '490190a5da8e195a93a172203863c15a6e5abf7f'
+info: lean-svm: materializing new dependency
+info: lean-svm: fetching revision '0b534f9df7dbb53c39579a1c89f827b26ae20e42' from https://github.com/aeyakovenko/lean-svm
+info: lean-svm: checking out revision '0b534f9df7dbb53c39579a1c89f827b26ae20e42'
+✔ [2/26] Built Soon.Engine (5.9s)
+✔ [4/26] Built Soon.Limbs (6.0s)
+...
+✔ [20/26] Built Soon.EngineLimbs (2.2s)
+✔ [22/26] Built Soon.RumorGameProofs (2.7s)
+✔ [24/26] Built Soon (758ms)
+Build completed successfully (26 jobs).
+```
+
+The `info:` lines fetch the on-chain toolkit the repository also uses; the game's proofs import nothing from
+it. On a machine without Lean, elan first downloads the toolchain (a few hundred megabytes), once.
+
+**`sh scripts/axioms.sh`** asks Lean, for each theorem named on this page, which axioms its proof rests on. It
+took 3 seconds and printed 96 lines and a verdict; some of them:
+
+```
+'Soon.Court.claim_balanced' depends on axioms: [propext, Quot.sound]
+'Soon.Court.claim_conserved' depends on axioms: [propext, Quot.sound]
+'Soon.Court.dispute_balanced' depends on axioms: [propext, Quot.sound]
+...
+'Soon.Rumor.covered_everywhere' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Soon.Rumor.no_extraction' depends on axioms: [propext, Quot.sound]
+'Soon.RumorGame.tradeG_charges' depends on axioms: [propext]
+'Soon.RumorGame.tradeG_conserved' depends on axioms: [propext, Quot.sound]
+...
+'Soon.withdraw_inv' depends on axioms: [propext, Quot.sound]
+'Soon.withdraw_le_capital' depends on axioms: [propext, Quot.sound]
+
+ok   96 theorems named in PROOFS.md; none rests on anything but propext, Classical.choice, Quot.sound
+```
+
+It fails if a name on this page does not exist, or if any theorem rests on anything else. `propext`,
+`Classical.choice` and `Quot.sound` are the three standard axioms of Lean, the ones its own library uses. A
+proof with a hole in it would show `sorryAx` in its list. A proof that trusted compiled code instead of the
+kernel (`native_decide`) would show `Lean.ofReduceBool`. Neither word appears anywhere in `Soon/`:
+
+```sh
+grep -rnE '\bsorry\b|native_decide|^axiom ' Soon/     # prints nothing
+```
+
+**One theorem by hand.** Put this in a file `check.lean` in the clone:
+
+```lean
+import Soon
+#check @Soon.Rumor.no_extraction
+#print axioms Soon.Rumor.no_extraction
+```
+
+and run `lake env lean check.lean`. `#check` prints the statement exactly as Lean holds it, so you can compare
+it with the sentence in the table; `#print axioms` prints:
+
+```
+'Soon.Rumor.no_extraction' depends on axioms: [propext, Quot.sound]
+```
+
+**Read a statement.** Every theorem is in the file its row names, under its own name, with a comment above it.
+The statement is the part between `theorem name` and `:=`. The definitions it talks about (`Conserved`, `run`,
+`price`, `covered`) are in `Soon/RumorGame.lean` and `Soon/Rumor.lean`, a few lines each.
+
+The same two commands run on every change to the proofs or to this page (`.github/workflows/proofs.yml`).

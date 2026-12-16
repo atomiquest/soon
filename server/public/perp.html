@@ -506,7 +506,7 @@ function render() {
     const first = Number(m.history[0]?.price), now = Number(m.price);
     return el("button", { style: "border:0;border-right:1px solid var(--line);border-radius:0;padding:0 20px;font:inherit", onclick: () => pick(m) }, `$SOON-${m.ticker} `, el("span", { class: now >= first ? "long" : "short" }, pts(m.price)));
   }));
-  $("counts").textContent = `${s.leaderboard.length} ${s.leaderboard.length === 1 ? "player" : "players"} · ${live.length} live · ${record.real} ruled real · ${record.faded} nothing burgers`;
+  $("counts").textContent = `${s.players} ${s.players === 1 ? "player" : "players"} · ${live.length} live · ${record.real} ruled real · ${record.faded} nothing burgers`;
   $("markets").replaceChildren(...live.map(row));
   $("no-markets").hidden = live.length > 0;
   $("ended-box").hidden = ended.length === 0;
@@ -515,7 +515,7 @@ function render() {
   if (picked == null && live.length) picked = live[0].k;
   $("send-waiting").replaceChildren(...(s.me?.waiting ?? []).map((w) => el("div", { class: "kv" }, el("span", {}, `@${w.handle}`), el("span", { class: "mute" }, "waiting for the moderator"))));
 
-  $("board").replaceChildren(...s.leaderboard.map((r, i) => el("tr", {}, el("td", {}, String(i + 1)), el("td", {}, r.name ?? "?"), el("td", { class: "num" }, usd(r.worth)))));
+  $("board").replaceChildren(...s.leaderboard.map((r, i) => el("tr", r.rank ? { style: "border-top:2px solid var(--paper)" } : {}, el("td", {}, String(r.rank ?? i + 1)), el("td", {}, r.name ?? "?"), el("td", { class: "num" }, usd(r.worth)))));
   const news = s.me?.notices ?? [];
   $("news").hidden = news.length === 0;
   $("news-rows").replaceChildren(...news.slice(0, 8).map((n) => el("div", { class: "kv" }, el("span", {}, n.text), el("span", { class: "mono mute" }, ago(s.now - n.now)))));

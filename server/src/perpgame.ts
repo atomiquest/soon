@@ -18,6 +18,27 @@ import type { Model } from "./judge.ts";
 export const RULES_VERSION = 100;
 
 export const MAX_LIVE_MARKETS = 20;
+/** Rows of the players table sent to a page. */
+export const BOARD_ROWS = 100;
+/** How long one reading of the engine's state serves every reader, in milliseconds. */
+const SNAPSHOT_MS = 1500;
+/** The chart's points as sent to a page: at most `CHART_POINTS`, evenly picked, always with the first and last. */
+const CHART_POINTS = 160;
+function thin<T>(points: T[]): T[] {
+  if (points.length <= CHART_POINTS) return points;
+  const step = (points.length - 1) / (CHART_POINTS - 1);
+  return Array.from({ length: CHART_POINTS }, (_, i) => points[Math.round(i * step)]);
+}
+interface Snapshot {
+  at: number;
+  state: Record<string, unknown>;
+  engineMarkets: Array<Record<string, unknown>>;
+  engineClaims: Array<{ expires_at: number } | null>;
+  seatOf: Array<Map<number, Record<string, unknown>>>;
+  holders: number[];
+  board: Array<{ player: number; worth: unknown; name?: string }>;
+  rankOf: Map<number, number>;
+}
 export const MAX_SUBMISSIONS_PER_HOUR = 3;
 export const MAX_PENDING = 30;
 /** A post nobody decided on is dropped from the queue after this long. */
@@ -379,13 +400,9 @@ export class PerpGame {
 
   /** Everything the web app shows. Engine numbers are passed through untouched. */
   async view(now: number, player?: number): Promise<Record<string, unknown>> {
-    const at = Math.max(now, this.lastNow);
-    const state = await this.engine.send({ cmd: "state", now: at });
-    const engineMarkets = state.markets as Array<Record<string, unknown>>;
-    const engineClaims = (state.claims as Array<{ expires_at: number } | null> | undefined) ?? [];
+    const { at, state, engineMarkets, engineClaims, seatOf, holders, board, rankOf } = await this.snapshot(now);
     const markets = this.markets.map((meta, k) => {
       const e = engineMarkets[k] ?? {};
-      const seats = (e.seats as Array<Record<string, unknown>> | undefined) ?? [];
       return {
         k,
         ticker: meta.ticker,
@@ -407,13 +424,15 @@ export class PerpGame {
         half: e.half,
         bleed: e.bleed,
         net: e.net,
-        history: meta.history,
-        seat: player === undefined ? null : (seats.find((s) => s.player === player) ?? null),
-        players: seats.filter((s) => s.pos !== 0).length,
+        history: thin(meta.history),
+        seat: player === undefined ? null : (seatOf[k]?.get(player) ?? null),
+        players: holders[k] ?? 0,
       };
     });
     const wallets = state.wallets as unknown[];
-    const leaderboard = (state.leaderboard as Array<{ player: number; worth: unknown }>).filter((row) => row.player !== this.house()).map((row) => ({ ...row, name: this.players[row.player]?.name }));
+    // The page gets the top of the table, and the reader's own row if it is further down.
+    const mine = player === undefined ? undefined : rankOf.get(player);
+    const leaderboard = mine !== undefined && mine >= BOARD_ROWS ? [...board.slice(0, BOARD_ROWS), { ...board[mine], rank: mine + 1 }] : board.slice(0, BOARD_ROWS);
     return {
       now: at,
       season: this.season,
@@ -426,8 +445,35 @@ export class PerpGame {
       record: this.record,
       markets,
       leaderboard,
+      players: board.length,
       me: player === undefined ? null : { player, name: this.players[player]?.name, wallet: wallets[player], notices: (this.notices.get(player) ?? []).slice().reverse(), waiting: this.waiting(at).filter((p) => p.player === player).map((p) => ({ handle: p.handle, link: `https://x.com/${p.handle}/status/${p.postId}` })) },
     };
+  }
+
+  /**
+   * What every reader's page is built from: one question to the engine, shared by everyone who asks within
+   * `SNAPSHOT_MS`, and thrown away by any change. With a crowd the page data is asked for far more often than
+   * anything changes, and the engine's full state grows with the number of players.
+   */
+  private snap?: { made: number; value: Promise<Snapshot> };
+  private snapshot(now: number): Promise<Snapshot> {
+    if (this.snap && Date.now() - this.snap.made < SNAPSHOT_MS) return this.snap.value;
+    const at = Math.max(now, this.lastNow);
+    const value = this.engine.send({ cmd: "state", now: at }).then((state) => {
+      const engineMarkets = state.markets as Array<Record<string, unknown>>;
+      const seatOf: Array<Map<number, Record<string, unknown>>> = [], holders: number[] = [];
+      for (const e of engineMarkets) {
+        const seats = (e.seats as Array<Record<string, unknown>> | undefined) ?? [];
+        seatOf.push(new Map(seats.map((s) => [s.player as number, s])));
+        holders.push(seats.filter((s) => s.pos !== 0).length);
+      }
+      const board = (state.leaderboard as Array<{ player: number; worth: unknown }>).filter((row) => row.player !== this.house()).map((row) => ({ ...row, name: this.players[row.player]?.name }));
+      return { at, state, engineMarkets, engineClaims: (state.claims as Array<{ expires_at: number } | null> | undefined) ?? [], seatOf, holders, board, rankOf: new Map(board.map((row, i) => [row.player, i])) };
+    });
+    const entry = { made: Date.now(), value };
+    this.snap = entry;
+    value.catch(() => { if (this.snap === entry) this.snap = undefined; });
+    return value;
   }
 
   // ---- one path for every change, live or replayed ----
@@ -449,6 +495,7 @@ export class PerpGame {
 
   private async apply(event: Event, replaying = false): Promise<Result> {
     const result = await this.run(event);
+    this.snap = undefined;
     if (result.ok && !replaying) {
       appendFileSync(this.logPath, JSON.stringify(event) + "\n");
       // A tick that changed nothing anyone can see may be saved lazily; everything else is saved at once.

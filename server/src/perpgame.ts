@@ -72,7 +72,9 @@ const clean = (s: string | undefined, max: number): string => (s ?? "").replace(
 
 type Advice = { qualifies: boolean; vagueness: number; reason: string };
 type Listing = { handle: string; postId: string; text?: string; realIf: string; half: number; opening: number; vagueness: number | null };
-type Pending = { id: number; player: number; at: number; handle: string; postId: string; text?: string; advice?: Advice };
+type Pending = { id: number; player: number; at: number; handle: string; postId: string; text?: string; advice?: Advice;
+  /** What the sender thinks should count as real: a suggestion for the moderator, who sets the terms. */
+  suggest?: string };
 
 type Event =
   | { t: "signup"; name: string; token: string }
@@ -271,7 +273,7 @@ export class PerpGame {
   }
 
   /** A player sends a post to the moderator. Nothing opens until the moderator approves it. */
-  async submit(player: number, post: { link: string; text?: string; bigAccount: boolean }, now: number): Promise<Result> {
+  async submit(player: number, post: { link: string; text?: string; bigAccount: boolean; suggest?: string }, now: number): Promise<Result> {
     const recent = (this.attempts.get(player) ?? []).filter((t) => t > now - 3600);
     if (recent.length >= MAX_SUBMISSIONS_PER_HOUR) return refuse("You can send 3 posts an hour. Try again later.");
     this.attempts.set(player, [...recent, now]);
@@ -289,7 +291,7 @@ export class PerpGame {
       if (verdict.off_limits.length > 0) return refuse(`Off limits: ${verdict.off_limits.join(", ")}.`);
       advice = { qualifies: verdict.qualifies && verdict.vagueness >= 60, vagueness: verdict.vagueness, reason: verdict.reason };
     }
-    const sent = await this.apply({ t: "pending", now, post: { id: this.pendingSeen, player, at: now, handle: link.handle, postId: link.postId, text, advice } });
+    const sent = await this.apply({ t: "pending", now, post: { id: this.pendingSeen, player, at: now, handle: link.handle, postId: link.postId, text, advice, suggest: clean(post.suggest, 200) || undefined } });
     return sent.ok ? { ok: true, pending: true } : sent;
   }
 
@@ -321,7 +323,7 @@ export class PerpGame {
       ok: true,
       opening_next: this.openingLevel(),
       calls: this.markets.flatMap((m, k) => (m.outcome === "live" && m.call ? [{ market: k, ticker: m.ticker, real_if: m.realIf, by: this.players[m.call.claimant]?.name, evidence: m.call.evidence, disputed_by: m.call.disputer === undefined ? null : this.players[m.call.disputer]?.name, counter: m.call.counter ?? null }] : [])),
-      queue: this.waiting(now).map((p) => ({ id: p.id, by: this.players[p.player]?.name, link: `https://x.com/${p.handle}/status/${p.postId}`, handle: p.handle, sent_minutes_ago: Math.floor((now - p.at) / 60), posted_minutes_ago: Math.max(0, Math.floor((this.wallClock() - postTime(p.postId)) / 60)), text: p.text ?? null, advice: p.advice ?? null })),
+      queue: this.waiting(now).map((p) => ({ id: p.id, suggest: p.suggest ?? null, by: this.players[p.player]?.name, link: `https://x.com/${p.handle}/status/${p.postId}`, handle: p.handle, sent_minutes_ago: Math.floor((now - p.at) / 60), posted_minutes_ago: Math.max(0, Math.floor((this.wallClock() - postTime(p.postId)) / 60)), text: p.text ?? null, advice: p.advice ?? null })),
     };
   }
 

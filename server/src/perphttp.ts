@@ -204,7 +204,7 @@ export function serve(game: PerpGame, clock: () => number, adminKey?: string, tr
       const preview = route === "POST /api/quote";
       if (!allow(`${preview ? "q" : "c"}${player}`, preview ? PREVIEWS_PER_MINUTE : CHANGES_PER_MINUTE)) return send(429, { ok: false, error: "Slow down: too many moves in a minute. Try again shortly." });
       const body = await readJson(req);
-      if (route === "POST /api/post") return done(await game.submit(player, { link: text(body.link), text: text(body.text), bigAccount: body.big === true }, clock()));
+      if (route === "POST /api/post") return done(await game.submit(player, { link: text(body.link), text: text(body.text), bigAccount: body.big === true, suggest: text(body.suggest) }, clock()));
       const market = whole(body.market);
       if (market === undefined) return send(400, { ok: false, error: "Which market?" });
       if (route === "POST /api/fund" || route === "POST /api/defund") {

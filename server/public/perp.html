@@ -364,10 +364,11 @@ section.deal .go-short{background:transparent;color:var(--paper);border:1.5px so
       <p id="send-hint" style="margin:0;font-size:16px;text-align:center">Seen a vagueboy? Pick a name at the top, then send the post here.</p>
       <section aria-labelledby="h-send" id="send-box" style="background:none;border:0;padding:0;gap:8px" hidden>
         <h2 id="h-send" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)">Send a vague post</h2>
-        <form id="send-form" style="display:flex;flex-direction:column;gap:8px">
-          <input id="send-link" aria-label="Link to the post on X" autocomplete="off" inputmode="url" placeholder="Seen a vagueboy? Paste the x.com link">
+        <form id="send-form" style="display:flex;flex-direction:column;gap:6px">
+          <input id="send-link" aria-label="Link to the post on X" autocomplete="off" inputmode="url" placeholder="Seen a vagueboy? Paste the x.com link" style="min-height:40px">
           <input id="send-text" type="hidden" value="">
-          <label style="display:flex;gap:10px;align-items:center;min-height:44px;font-size:13px"><input id="send-big" type="checkbox" style="width:22px;min-height:22px;flex:none"><span>From a big public account (100,000 followers or more).</span></label>
+          <input id="send-suggest" aria-label="What would prove it real? Optional" autocomplete="off" maxlength="200" placeholder="What would prove it real? (optional)" style="min-height:40px;font-size:14px">
+          <label style="display:flex;gap:10px;align-items:center;min-height:38px;font-size:13px"><input id="send-big" type="checkbox" style="width:22px;min-height:22px;flex:none"><span>From a big public account (100,000 followers or more).</span></label>
           <button class="primary">Send to the moderator</button>
         </form>
       </section>
@@ -858,12 +859,13 @@ async function renderAdmin() {
   queueSeen = qsig;
   if (!data.queue.length) return $("admin-queue").replaceChildren(el("span", { class: "mute" }, "Nothing waiting."));
   $("admin-queue").replaceChildren(...data.queue.map((q) => {
-    const realIf = el("input", { maxlength: "200", placeholder: "It counts as real if...", "aria-label": "It counts as real if", style: "flex:1 1 260px" }), half = halfSelect();
+    const realIf = el("input", { maxlength: "200", placeholder: "It counts as real if...", "aria-label": "It counts as real if", style: "flex:1 1 260px", value: q.suggest ?? "" }), half = halfSelect();
     const opening = el("input", { inputmode: "numeric", placeholder: "opening (optional)", "aria-label": "Opening level", style: "max-width:160px" });
     const words = el("input", { maxlength: "280", placeholder: "The post's words, for its share card (optional)", "aria-label": "The post's words", style: "flex:1 1 100%", value: q.text ?? "" });
     return el("div", { class: "box" },
       el("div", { class: "bar" }, el("a", { href: q.link, target: "_blank", rel: "noopener noreferrer" }, `Open @${q.handle}'s post on X`), el("span", { class: "mute" }, `sent by ${q.by} ${q.sent_minutes_ago} min ago; posted ${span(q.posted_minutes_ago * 60)} ago`)),
       el("div", { class: "quote" }, q.text ?? "(no text given)"),
+      ...(q.suggest ? [el("div", { class: "mute" }, `${q.by} suggests it is real if: ${q.suggest} (filled in below; edit it or replace it)`)] : []),
       el("div", { class: "mute" }, q.advice ? `AI on the text: ${q.advice.qualifies ? "vague enough" : "not vague enough"}, ${q.advice.vagueness} / 100. ${q.advice.reason}` : "AI: not judged (no key connected, or no text given)."),
       el("div", { class: "bar" }, words),
       el("div", { class: "bar" }, realIf, half, opening,
@@ -938,8 +940,8 @@ for (const e of document.querySelectorAll("#legend [data-eyes]")) e.innerHTML = 
 $("send-form").addEventListener("submit", (e) => {
   e.preventDefault();
   act(async () => {
-    await api("POST", "/api/post", { link: $("send-link").value, text: $("send-text").value, big: $("send-big").checked });
-    $("send-link").value = ""; $("send-text").value = ""; $("send-big").checked = false;
+    await api("POST", "/api/post", { link: $("send-link").value, text: $("send-text").value, big: $("send-big").checked, suggest: $("send-suggest").value });
+    $("send-link").value = ""; $("send-text").value = ""; $("send-suggest").value = ""; $("send-big").checked = false;
     toast("Sent to the moderator. You will get a notice when it is decided.");
   });
 });

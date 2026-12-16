@@ -65,9 +65,9 @@ export function writePng(p: Picture): Buffer {
 }
 
 const asset = (name: string) => readFileSync(new URL(`../public/${name}`, import.meta.url));
-let loaded: { base: Picture; sheet: Picture; faces: Record<string, Face> } | undefined;
+let loaded: { base: Picture; season: Picture; sheet: Picture; faces: Record<string, Face> } | undefined;
 function assets() {
-  return (loaded ??= { base: readPng(asset("card-base.png")), sheet: readPng(asset("card-glyphs.png")), faces: JSON.parse(asset("card-glyphs.json").toString("utf8")) });
+  return (loaded ??= { base: readPng(asset("card-base.png")), season: readPng(asset("card-season.png")), sheet: readPng(asset("card-glyphs.png")), faces: JSON.parse(asset("card-glyphs.json").toString("utf8")) });
 }
 
 /** Letters the sheet does not have (emoji, other scripts) are left out; a few common ones are swapped for a near one. */
@@ -154,5 +154,47 @@ export function marketCard(words: CardWords): Buffer {
   const name = known(faces.ticker, `${words.ticker}-USDC`), big = widthOf(faces.ticker, name, -1.5);
   if (big <= 560) draw(card, sheet, faces.ticker, name, 1140 - big, 40, ink, -1.5);
   else { const small = known(faces.rule, name); draw(card, sheet, faces.rule, small, 1140 - widthOf(faces.rule, small, 0), 50, ink); }
+  return writePng(card);
+}
+
+export interface SeasonWords { season: number; podium: Array<{ name?: string; worth: unknown }>; players: number; rumors: number; real: number; burgers: number }
+/** Play money in millionths, as "12,345". */
+const whole = (worth: unknown) => Math.round(Number(worth) / 1_000_000).toLocaleString("en-US");
+
+/** The card for a finished season: the winner, the next two, and what happened to the rumors. */
+export function seasonCard(words: SeasonWords): Buffer {
+  const { season: base, sheet, faces } = assets();
+  const card: Picture = { ...base, data: Buffer.from(base.data) };
+  const ink: [number, number, number] = [10, 10, 10], mute: [number, number, number] = [94, 90, 84], line: [number, number, number] = [227, 221, 214];
+  const left = 60, width = 730, right = left + width;
+  // A name in letters the sheet lacks cannot be drawn; say so rather than leave a gap.
+  const nameOf = (face: Face, name: string | undefined, room: number) => wrap(face, known(face, name ?? "") || "(a name we cannot draw)", room, 1)[0];
+  const title = `SEASON ${words.season}`;
+  draw(card, sheet, faces.ticker, title, 1140 - widthOf(faces.ticker, title, -1.5), 40, ink, -1.5);
+  let y = 128;
+  const [first, ...rest] = words.podium;
+  if (!first) {
+    draw(card, sheet, faces.quote, "Nobody played.", left, y, ink, -1.2);
+    return writePng(card);
+  }
+  draw(card, sheet, faces.small, "WINNER", left, y, mute, 2.5);
+  y += faces.small.line + 2;
+  draw(card, sheet, faces.quote, nameOf(faces.quote, first.name, width), left, y, ink, -1.2);
+  y += faces.quote.line;
+  draw(card, sheet, faces.small, `${whole(first.worth)} play USDC, from 10,000`, left, y, mute);
+  y += faces.small.line + 22;
+  for (const [i, p] of rest.slice(0, 2).entries()) {
+    fill(card, left, y, width, 2, line);
+    y += 14;
+    const amount = whole(p.worth), w = widthOf(faces.rule, amount, 0);
+    draw(card, sheet, faces.rule, `${i + 2}.`, left, y, mute);
+    draw(card, sheet, faces.rule, nameOf(faces.rule, p.name, width - w - 80), left + 44, y, ink, -0.5);
+    draw(card, sheet, faces.rule, amount, right - w, y, ink);
+    y += faces.rule.line + 10;
+  }
+  fill(card, left, y, width, 2, line);
+  y += 20;
+  const s = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+  draw(card, sheet, faces.small, `${s(words.players, "player", "players")} \u00b7 ${s(words.rumors, "rumor", "rumors")} \u00b7 ${words.real} came true \u00b7 ${s(words.burgers, "nothing burger", "nothing burgers")}`, left, y, mute);
   return writePng(card);
 }

@@ -179,6 +179,11 @@ section.deal .go-short{background:transparent;color:var(--paper);border:1.5px so
     </div>
     <div class="rows-head"><span></span><button type="button" data-sort="name" title="Sort by name">Market</button><button type="button" data-sort="half" title="Sort by how fast it bleeds: the shortest starve first">Half-life</button><button type="button" data-sort="price" title="Sort by the index">SOON index</button><span></span></div>
     <div id="markets"></div>
+    <section id="mine" aria-labelledby="h-mine" hidden style="margin-top:22px">
+      <h2 id="h-mine" style="font-size:22px;margin-bottom:6px">Your positions</h2>
+      <div id="mine-rows"></div>
+      <p id="mine-total" class="mono" style="margin:10px 2px 0;font-size:13px"></p>
+    </section>
     <p class="note" id="no-markets" style="padding:12px 4px">Nothing is listed yet.</p>
   </section>
   <section aria-labelledby="h-ended" id="ended-box" style="gap:0" hidden>
@@ -534,6 +539,22 @@ function render() {
     el("span", {}, pts(m.price)),
     el("span", { "aria-hidden": "true" }, "→"));
   const live = s.markets.filter((m) => m.open), ended = s.markets.filter((m) => !m.open);
+  // Everything the player holds, in one place: a row per market with money in it. A row opens its market.
+  const held = s.me ? s.markets.filter((m) => m.seat && (Number(m.seat.pos) !== 0 || Number(m.seat.equity) > 0)) : [];
+  $("mine").hidden = held.length === 0;
+  if (held.length) {
+    const inMarkets = held.reduce((sum, m) => sum + Number(m.seat.equity), 0), total = inMarkets + Number(s.me.wallet), mine = s.leaderboard.find((r) => r.name === s.me.name);
+    $("mine-rows").replaceChildren(...held.map((m) => {
+      const pos = Number(m.seat.pos);
+      return el("button", { type: "button", class: "row mine-row", "aria-current": String(picked === m.k), onclick: () => { pick(m); $("trade").scrollIntoView({ block: "center", behavior: "smooth" }); } },
+        Object.assign(el("span", { class: "eyes" }), { innerHTML: eyes(mood(m), 22) }),
+        el("b", {}, `${m.ticker}-USDC`),
+        el("span", { class: pos > 0 ? "long" : pos < 0 ? "short" : "mute" }, pos === 0 ? (m.open ? "no position" : outcomeText[m.outcome]) : `${pos > 0 ? "Long" : "Short"} ${units(Math.abs(pos))}`),
+        el("span", {}, usd(m.seat.equity)),
+        el("span", { "aria-hidden": "true" }, "→"));
+    }));
+    $("mine-total").textContent = `In markets ${usd(inMarkets)} · wallet ${usd(s.me.wallet)} · worth ${usd(total)}${mine ? ` · #${mine.rank ?? s.leaderboard.indexOf(mine) + 1} of ${s.players}` : ""}`;
+  }
   // What other players just did. A row opens its market.
   const acts = (s.activity ?? []).slice(0, 8);
   $("feed").hidden = acts.length === 0;

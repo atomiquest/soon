@@ -201,7 +201,7 @@ section.deal .go-short{background:transparent;color:var(--paper);border:1.5px so
           <div class="mono mute" style="font-size:12px;letter-spacing:.08em">REAL IF</div>
           <div id="m-realif" style="font:600 clamp(20px,2.2vw,28px)/1.2 'Inter Tight',sans-serif;letter-spacing:-.01em"></div>
           <div class="note" id="m-deadline" style="font-size:13px"></div>
-          <div class="bar"><a id="m-link" target="_blank" rel="noopener noreferrer" style="min-height:44px;display:inline-flex;align-items:center">Open the post on X</a><button id="m-share" type="button" hidden>Copy link</button><span class="mute" id="m-by"></span><a id="m-evidence" target="_blank" rel="noopener noreferrer" hidden>The evidence</a></div>
+          <div class="bar"><a id="m-link" target="_blank" rel="noopener noreferrer" style="min-height:44px;display:inline-flex;align-items:center">Open the post on X</a><button id="m-share" type="button">Copy this market’s link</button><span class="mute" id="m-by"></span><a id="m-evidence" target="_blank" rel="noopener noreferrer" hidden>The evidence</a></div>
         </div>
       </div>
     </section>
@@ -440,7 +440,7 @@ function setMood(m) {
   n.addEventListener("animationend", () => n.classList.remove("fade"), { once: true });
 }
 
-function pick(m) { picked = m.k; if (location.hash !== "#admin") history.replaceState(null, "", "#m=" + m.ticker); render(); refreshPreview(); }
+function pick(m) { picked = m.k; if (location.hash !== "#admin") history.replaceState(null, "", "/m/" + m.ticker); render(); refreshPreview(); }
 function toast(text) { $("toast").textContent = text; clearTimeout(toast.t); toast.t = setTimeout(() => ($("toast").textContent = ""), 5000); }
 function el(tag, props = {}, ...kids) {
   const n = document.createElement(tag);
@@ -514,7 +514,7 @@ function render() {
   $("no-markets").hidden = live.length > 0;
   $("ended-box").hidden = ended.length === 0;
   $("ended").replaceChildren(...ended.map(row));
-  if (picked == null) { const want = /^#M=([A-Z0-9_-]{1,24})$/.exec(location.hash.toUpperCase()); const hit = want && s.markets.find((m) => m.ticker === want[1]); if (hit) picked = hit.k; }
+  if (picked == null) { const want = /^#M=([A-Z0-9_-]{1,24})$/.exec(location.hash.toUpperCase()) || /^\/M\/([A-Z0-9_-]{1,24})$/.exec(location.pathname.toUpperCase()); const hit = want && s.markets.find((m) => m.ticker === want[1]); if (hit) picked = hit.k; }
   if (picked == null && live.length) picked = live[0].k;
   $("send-waiting").replaceChildren(...(s.me?.waiting ?? []).map((w) => el("div", { class: "kv" }, el("span", {}, `@${w.handle}`), el("span", { class: "mute" }, "waiting for the moderator"))));
 
@@ -551,7 +551,7 @@ function render() {
   $("m-realif").textContent = m.real_if;
   $("m-deadline").textContent = m.open ? `Proof has to land before the season ends${s.season_ends_at - s.now > 0 ? " (" + span(s.season_ends_at - s.now) + " left)" : ""}. If it doesn't, the market closes at its price and the rumor is listed again next season.` : "";
   $("m-link").href = m.link;
-  $("m-share").onclick = async () => { const url = `${location.origin}/#m=${m.ticker}`; try { await navigator.clipboard.writeText(url); toast("Link copied."); } catch { toast(url); } };
+  $("m-share").onclick = async () => { const url = `${location.origin}/m/${m.ticker}`; try { await navigator.clipboard.writeText(url); toast("Link copied."); } catch { toast(url); } };
   $("m-by").textContent = `by @${m.author} · spotted by ${m.spotter} · opened ${ago(s.now - m.opened_at)}`;
   $("m-evidence").hidden = !m.evidence;
   if (m.evidence) $("m-evidence").href = m.evidence;

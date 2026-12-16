@@ -417,3 +417,15 @@ test("a finished season has its own address, preview and results card", async (t
   assert.deepEqual([picture.width, picture.height], [1200, 630]);
   assert.equal((await fetch(`${base}/s/2.png`)).status, 404);
 });
+
+test("the moderator can give a waiting post its words when listing it", async (t) => {
+  const game = await open();
+  t.after(() => game.stop());
+  await game.signup("ada");
+  const sent = (await game.submit(0, { link: link(600), bigAccount: true }, 10)) as any;
+  assert.equal(sent.ok, true, JSON.stringify(sent));
+  const id = (game.queue(20) as any).queue[0].id;
+  assert.equal((await game.approve(id, { realIf: "the thing it hints at is announced", half: 86400 }, 30, "  something is coming  ")).ok, true);
+  const ticker = ((await game.view(40)) as any).markets[0].ticker;
+  assert.equal(game.share(ticker)?.text, "something is coming");
+});

@@ -319,14 +319,16 @@ export class PerpGame {
   }
 
   /** The moderator approves a waiting post and sets its terms. The player who sent it is the spotter. */
-  async approve(id: number, terms: { realIf: string; half: number; opening?: number }, now: number): Promise<Result> {
+  /** List a waiting post. `words` are the post's own words, typed by the moderator for the share card when the
+   *  player gave none (or to correct them). */
+  async approve(id: number, terms: { realIf: string; half: number; opening?: number }, now: number, words?: string): Promise<Result> {
     const p = this.waiting(now).find((q) => q.id === id);
     if (!p) return refuse("That post is not waiting any more.");
     const link = this.checkLink(`https://x.com/${p.handle}/status/${p.postId}`, now);
     if ("error" in link) return refuse(link.error);
     const t = this.terms(terms);
     if ("error" in t) return refuse(t.error);
-    return this.apply({ t: "list", now, player: p.player, pending: id, post: { handle: p.handle, postId: p.postId, text: p.text, ...t, vagueness: p.advice?.vagueness ?? null } });
+    return this.apply({ t: "list", now, player: p.player, pending: id, post: { handle: p.handle, postId: p.postId, text: clean(words, 600) || p.text, ...t, vagueness: p.advice?.vagueness ?? null } });
   }
 
   reject(id: number, now: number): Promise<Result> {

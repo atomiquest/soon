@@ -373,9 +373,12 @@ export class PerpGame {
   }
 
   /** The moderator rules a post real, with a link to the evidence. Everything settles at 100. */
-  rule(market: number, evidence: string, now: number): Promise<Result> {
+  async rule(market: number, evidence: string, now: number): Promise<Result> {
     const url = evidence.trim();
-    if (!/^https:\/\/[^\s<>"']{4,300}$/.test(url)) return Promise.resolve(refuse("Give a link (https://...) to what makes it real."));
+    if (!/^https:\/\/[^\s<>"']{4,300}$/.test(url)) return refuse("Give a link (https://...) to what makes it real.");
+    // The timer runs first, so the ruling finds the market as the rules leave it at this moment: a long already
+    // under its margin is liquidated before the ruling, not paid at 100 because the ruling came before the timer.
+    if (this.markets[market]?.outcome === "live") await this.tick(now);
     return this.apply({ t: "rule", market, now, evidence: url });
   }
   /** A player calls a post real, with a link as evidence, and posts the bond. If nobody disputes it within the
@@ -469,7 +472,20 @@ export class PerpGame {
 
   /** The timer: marks follow prices, longs under maintenance margin are liquidated, faded markets settle. */
   async tick(now: number): Promise<Result> {
-    const result = await this.apply({ t: "tick", now });
+    let result = await this.apply({ t: "tick", now });
+    // The engine's tick looks at a market's price before it liquidates there. A liquidation is a sale, and a sale
+    // can take the price to 0.5 or under: such a market would stay live, refusing every trade, until the next
+    // tick. So after a tick that liquidated someone, look once more at the same moment (at most three times;
+    // each look is an ordinary tick in the saved game).
+    type Row = { market: number; liquidated: number[]; faded: boolean; upheld: boolean; mark: unknown };
+    for (let look = 0; look < 3 && result.ok; look++) {
+      const rows = result.markets as Row[];
+      if (!rows.some((r) => r.liquidated.length > 0 && !r.faded && !r.upheld)) break;
+      const again = await this.apply({ t: "tick", now });
+      if (!again.ok) break;
+      const later = new Map((again.markets as Row[]).map((r) => [r.market, r]));
+      result = { ...result, quiet: false, markets: rows.map((r) => { const l = later.get(r.market); return l ? { ...r, liquidated: [...r.liquidated, ...l.liquidated], faded: l.faded, upheld: l.upheld, mark: l.mark } : r; }) };
+    }
     // A season ends on time: a week after it began, every market still live is closed at its mark (the engine's
     // void: positions are paid at the mark, bonds of an open call go back), and then the season resets.
     if (result.ok && now >= this.seasonStart + SEASON_SECONDS && this.players.length > 0) {

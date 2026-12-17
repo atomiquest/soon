@@ -325,6 +325,37 @@ test("the page gets the top of the players table, plus the reader's own row when
   assert.equal(last.markets[0].seat.player, 102);
 });
 
+// The fuzzer's finding (tests/perp/found-fade-after-liquidation): a long bought low, then a tick that liquidates it.
+const thinLong = async () => {
+  const game = await open();
+  const pat = ((await game.signup("pat")) as any).player as number;
+  assert.equal((await game.addByModerator({ link: link(600), text: "something is coming soon", ...terms, opening: 17 }, 0)).ok, true);
+  assert.equal((await game.fund(pat, 0, 161_116_712, 242_420)).ok, true);
+  assert.equal(((await game.trade(pat, 0, 149_619_626, 242_420)) as any).paid, 395_023_241);
+  return { game, pat };
+};
+
+test("a liquidation that takes the price to the floor fades the market in the same tick", async (t) => {
+  const { game, pat } = await thinLong();
+  t.after(() => game.stop());
+  const tick = (await game.tick(445_324)) as any;
+  assert.deepEqual([tick.markets[0].liquidated, tick.markets[0].faded, tick.quiet], [[pat], true, false]);
+  const v = (await game.view(445_324, pat)) as any;
+  assert.deepEqual([v.markets[0].outcome, v.markets[0].open], ["faded", false]);
+  assert.equal(v.me.wallet, 9_838_883_288);
+});
+
+test("a ruling runs the timer first: a long under its margin is liquidated, not paid at 100", async (t) => {
+  const { game, pat } = await thinLong();
+  t.after(() => game.stop());
+  // No tick since the long went under. Without the timer first, this ruling would pay it 149.6 units at 100.
+  const ruled = (await game.rule(0, "https://example.com/announcement", 445_324)) as any;
+  assert.match(ruled.error, /already ended|not live/);
+  const v = (await game.view(445_324, pat)) as any;
+  assert.equal(v.me.wallet, 9_838_883_288);
+  assert.match(v.me.notices.map((n: any) => n.text).join(" "), /Liquidated in BIGACCOUNT-USDC/);
+});
+
 test("a market has its own address: the page with that market's preview, and a card picture", async (t) => {
   const { serve } = await import("../src/perphttp.ts");
   const { readPng } = await import("../src/card.ts");

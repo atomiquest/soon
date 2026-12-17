@@ -139,7 +139,9 @@ accounts, the house's included, are worth at one given index.
   through the real binary (`npm run fuzz` in `server/`) found two things that follow from it. A market whose
   price a liquidation takes to 0.5 or under stays live until the next tick, because the tick looks at the
   price before it liquidates. And a long that is already under its margin is paid in full at 100 if a ruling
-  reaches the engine before the next tick does.
+  reaches the engine before the next tick does. The engine is unchanged; the server now closes both from its
+  side (`tick` and `rule` in `server/src/perpgame.ts`): it ticks once more after a tick that liquidated someone,
+  and it ticks before a moderator's ruling. Two tests in `server/test/perp.test.ts` hold it to that.
 - **A long that cannot be liquidated yet can already owe.** Liquidation tests the margin at the mark, and the
   mark trails a falling price. An evaluated example at the end of `Soon/RumorGameProofs.lean` shows a seat that
   passes the test and would end 10.97 in debt if sold. The house absorbs that.

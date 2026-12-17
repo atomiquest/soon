@@ -114,10 +114,9 @@ function checkStep(before: Any, after: Any, cmd: Cmd, reply: Any): string | unde
   if (big(after.burned) < big(before.burned) && cmd.cmd !== "season_reset") return "burned went down";
   if (cmd.cmd === "tick" && reply.ok) {
     for (const m of after.markets as Any[]) if (!m.settled && m.status === "faded") return `market ${m.market} has faded and a tick did not settle it`;
-    // One exception, a finding of the hunt and not fixed: a liquidation inside this very tick can take the price
-    // to 0.5 or under after the tick has looked, and the market then fades at the next tick, not this one.
-    const liquidated = new Set((reply.markets as Any[]).filter((r) => r.liquidated.length > 0).map((r) => r.market));
-    for (const m of after.markets as Any[]) if (!m.settled && m.status === "live" && big(m.price) <= big(U) / 2n && !liquidated.has(m.market)) return `market ${m.market} is live after a tick with its price at ${m.price}`;
+    // Also when a liquidation inside this very tick took the price there: the tick looks at the price after
+    // it has liquidated (issue 177; before that, such a market stayed live until the next tick).
+    for (const m of after.markets as Any[]) if (!m.settled && m.status === "live" && big(m.price) <= big(U) / 2n) return `market ${m.market} is live after a tick with its price at ${m.price}`;
   }
   return undefined;
 }
@@ -248,6 +247,18 @@ async function run(binary: string, source: { seed: number; steps: number } | { c
         asked = await proc.send({ cmd: "quote", ...rest });
         wire = { ...rest, cmd: "trade" };
       }
+    }
+    // A ruling pays no long that was under its margin: a ruling and then a tick must leave exactly what a tick
+    // and then the ruling leave, at the same moment. (If the ruling paid a long the tick would have liquidated,
+    // the two would differ.) Tried in two fresh processes, on the game as it stands before this command.
+    if (typeof wire !== "string" && wire.cmd === "rule_real" && typeof wire.now === "number" && typeof wire.market === "number") {
+      const a = new Proc(binary), b = new Proc(binary);
+      for (const c of acceptedLog) { void a.raw(c); await b.raw(c); }
+      void a.raw(wire); void a.raw({ cmd: "tick", now });
+      void b.raw({ cmd: "tick", now }); void b.raw(wire);
+      const [sa, sb] = [await a.raw({ cmd: "state", now }), await b.raw({ cmd: "state", now })];
+      a.stop(); b.stop();
+      if (sa !== sb) fail("a ruling and then a tick left a different state than a tick and then the ruling: the ruling paid someone the tick would have liquidated, or the other way round");
     }
     const reply = await proc.send(wire);
     const kind = typeof cmd === "string" ? "garbage" : String(cmd.cmd);

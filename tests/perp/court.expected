@@ -30,7 +30,7 @@
 {"balanced":true,"conserved":true,"market":3,"ok":true,"price":15000000}
 {"balanced":true,"claim":{"claimant":3,"disputer":null,"expires_at":131610,"made_at":110010},"conserved":true,"ok":true,"wallet":9000000000}
 {"error":"refused","ok":false}
-{"balanced":true,"conserved":true,"ok":true,"settled_at":100000000,"wallets":[11000000000,14486200000,7106341525,9750000000]}
+{"balanced":true,"conserved":true,"liquidated":[],"ok":true,"settled_at":100000000,"wallets":[11000000000,14486200000,7106341525,9750000000]}
 {"balanced":true,"conserved":true,"market":4,"ok":true,"price":15000000}
 {"balanced":true,"claim":{"claimant":3,"disputer":null,"expires_at":141610,"made_at":120010},"conserved":true,"ok":true,"wallet":9250000000}
 {"balanced":true,"conserved":true,"ok":true,"wallets":[11250000000,14486200000,7106341525,9250000000]}

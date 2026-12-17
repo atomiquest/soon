@@ -17,6 +17,7 @@ awk -F'|' '
     else if (file == "Soon/Rumor.lean" || file == "Soon/RumorProofs.lean") ns = "Soon.Rumor"
     else if (file == "Soon/RumorGame.lean" || file == "Soon/RumorGameProofs.lean") ns = "Soon.RumorGame"
     else if (file == "Soon/Court.lean") ns = "Soon.Court"
+    else if (file == "Soon/Tick.lean") ns = "Soon.Tick"
     else { print "axioms.sh: no namespace known for " file > "/dev/stderr"; exit 1 }
     n = split($2, parts, "`")
     for (i = 2; i <= n; i += 2) print ns "." parts[i]

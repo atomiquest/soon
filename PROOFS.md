@@ -123,6 +123,23 @@ from below zero and the price under 2.0. The game refuses such a trade.
 | `floor_keeps_above`, `close_not_underFloor`, `buy_not_underFloor`, `shortFloor_above_faded` | `Soon/RumorProofs.lean` | The same facts on the price line alone: a sale that is not under the floor cannot take a price above 0.5 down to 0.5 when the price at a net position of zero is above 0.5; a sale that leaves the net position at zero or above, and any purchase, are never under the floor; the floor (2.0) is above the level a market fades at (0.5). |
 | `sellable_ok`, `sellable_of_not_under`, `sellable_bounds` | `Soon/RumorProofs.lean` | The part of a position that a liquidation sells is never under the floor, is all of the position when selling all of it would not be under the floor, and is never less than nothing or more than the position. **Not proven:** that it is the most the floor allows (evaluated examples show it exact to a millionth of a unit). |
 
+### 11. The tick, and a ruling
+
+A tick is the timer's step: every market is brought to the present moment, longs under their maintenance
+margin are liquidated, and markets that have faded are settled. Since issue 177 the order of those steps is
+part of the proven rules (`Soon/Tick.lean`), not of the program around them.
+
+| Theorem | File | What it means for a player |
+|---|---|---|
+| `tick_live_above_half` | `Soon/Tick.lean` | After a tick, every market that is still live has its price above 0.5. A market whose price a liquidation took to 0.5 or under in that tick has faded and been settled in the same tick; it does not stay open, refusing trades, until the next one. |
+| `prepG_live`, `tickMarket_live` | `Soon/Tick.lean` | The same for one market: once it has been brought to the present moment and its liquidations are done, it is either no longer live or its price is above 0.5. |
+| `sweepG_flat`, `sweepG_spec` | `Soon/Tick.lean` | When a live market's longs are looked at, every long that is under its maintenance margin at the mark is liquidated: it has no position afterwards. Every other seat is left exactly as it was, and no long under its margin is left. |
+| `prepG_margined` | `Soon/Tick.lean` | In a market that has been brought to the present moment and is still live, every long holds its maintenance margin. That is the state a ruling is applied to. |
+| `ruleAt_margined`, `tickMarket_upheld_margined` | `Soon/Tick.lean` | A ruling of "real", by the moderator or by an unchallenged call whose six hours have passed, is made on the market in that state. So a long that was under its maintenance margin at the moment of the ruling was liquidated first, and is not paid at 100. **What "under its margin" means here:** failing the liquidation test at the mark, at that moment. A long that passes the test is paid at 100 however close it was. |
+| `touch_mark_idle`, `liquidateFloorG_none` | `Soon/Tick.lean` | Bringing a market to a moment it was already brought to does not move its mark, so looking at the price a second time in a tick costs nobody anything. And the only thing that stops the liquidation of a long seat in a live market is that the seat passes the margin test. |
+| `tickMarket_conserved`, `tickAll_conserved`, `ruleAt_conserved`, `prepG_conserved`, `sweepG_conserved` | `Soon/Tick.lean` | The ledger of section 1 holds through a whole tick and through a ruling made this way. |
+| `tickMarket_balanced`, `tickAll_balanced`, `ruleAt_balanced` | `Soon/Tick.lean` | And the court still holds exactly the bonds of the open claims (section 9). |
+
 ## What is not proven
 
 - **That anyone is right.** Whether a post "turned out real" is decided by people: a player's claim, a
@@ -148,14 +165,15 @@ from below zero and the price under 2.0. The game refuses such a trade.
   Each account's value is rounded by itself, so when the mark moves a market's books can be off by a few
   millionths per account. The binary reports that number (`drift`); it is watched by the tests, not bounded by
   a theorem.
-- **What a tick does, and when.** Liquidations happen only when the timer's `tick` runs (every five minutes
-  on the live server), in the order `SoonPerp.lean` gives them, and that file is tested, not proven. A fuzzer
-  through the real binary (`npm run fuzz` in `server/`) found two things that follow from it. A market whose
-  price a liquidation takes to 0.5 or under stays live until the next tick, because the tick looks at the
-  price before it liquidates. And a long that is already under its margin is paid in full at 100 if a ruling
-  reaches the engine before the next tick does. The engine is unchanged; the server now closes both from its
-  side (`tick` and `rule` in `server/src/perpgame.ts`): it ticks once more after a tick that liquidated someone,
-  and it ticks before a moderator's ruling. Two tests in `server/test/perp.test.ts` hold it to that.
+- **When a tick runs.** The order of a tick's steps is proven (section 11), and so is a ruling's. When ticks
+  happen is not part of the rules: the server's timer runs one every five minutes, and if the host sleeps
+  nothing is liquidated and nothing fades until it wakes. The server also still ticks once more after a tick
+  that liquidated someone, and ticks before a moderator's ruling (`server/src/perpgame.ts`, with two tests).
+  Those were the fix while the engine had the order wrong; now they are only a second lock on a door the
+  engine closes itself.
+- **A market's books across a tick.** Each liquidation in a tick keeps the market's books balanced at the
+  mark (section 2). The step of a tick that moves the mark is the one nothing is proven about, as in the
+  bullet above.
 - **A long that cannot be liquidated yet can already owe.** Liquidation tests the margin at the mark, and the
   mark trails a falling price. An evaluated example at the end of `Soon/RumorGameProofs.lean` shows a seat that
   passes the test and would end 10.97 in debt if sold. The house absorbs that.

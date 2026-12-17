@@ -26,7 +26,7 @@
 {"conserved":true,"mark":9425000,"ok":true,"paid":-186562500,"price":9325000,"seat":{"capital":1000000000,"entry":9425000,"equity":705512500,"equity_at_100":3422762500,"pnl":-294487500,"pos":30000000}}
 {"conserved":true,"ok":true,"seat":{"capital":0,"entry":9425000,"equity":0,"equity_at_100":0,"pnl":0,"pos":0},"wallet":10040854617}
 {"balanced":true,"bond":500000000,"burned":0,"claims":[null],"conserved":true,"finder":250000000,"held":0,"leaderboard":[{"player":2,"worth":10229341525},{"player":0,"worth":10040854617},{"player":1,"worth":9705512500}],"markets":[{"bleed":625000,"drift":0,"floored":0,"half":86400,"house":{"capital":1000000000000,"entry":9425000,"equity":1000274291358,"equity_at_100":1001180041358,"pnl":274291358,"pos":10000000},"loss_accum":0,"mark":9425000,"market":0,"net":-10000000,"opened_at":0,"opening":15000000,"price":9325000,"seats":[{"capital":1000000000,"entry":9425000,"equity":705512500,"equity_at_100":3422762500,"player":1,"pnl":-294487500,"pos":30000000},{"capital":5000000000,"entry":15394656,"equity":5229341525,"equity_at_100":1606341525,"player":2,"pnl":-9444715,"pos":-40000000},{"capital":0,"entry":9425000,"equity":0,"equity_at_100":0,"player":0,"pnl":0,"pos":0}],"settled":false,"slope":8000,"status":"live","vault":1006209145383}],"minted":1030250000000,"ok":true,"wallets":[10040854617,9000000000,5000000000]}
-{"balanced":true,"conserved":true,"ok":true,"settled_at":100000000,"wallets":[10040854617,12422762500,6606341525]}
+{"balanced":true,"conserved":true,"liquidated":[],"ok":true,"settled_at":100000000,"wallets":[10040854617,12422762500,6606341525]}
 {"error":"refused","ok":false}
 {"error":"refused","ok":false}
 {"balanced":true,"conserved":true,"market":1,"ok":true,"price":8000000}

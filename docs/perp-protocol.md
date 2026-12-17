@@ -9,7 +9,9 @@ process: one JSON object per line in, one per line out, in order. It holds the w
 - **Units.** Everything has six decimals. Money is play USDC in millionths. The index, the mark and prices are
   millionths of a point (`15000000` is 15.0; 100.0 is the top). `size` is millionths of a unit, negative to
   sell. One unit at an index of one point is worth one USDC.
-- **Numbers can exceed 2^53.** Parse replies with a big-integer-safe JSON parser.
+- **Numbers can exceed 2^53.** Parse replies with a big-integer-safe JSON parser. The server's own door
+  (`parseReply` in `server/src/engine.ts`) reads a whole number of 16 digits or more as a string of its digits
+  and passes it through unchanged.
 - Players and markets are numbered from 0. A season reset clears the markets.
 - Before acting on a market, a command brings it up to `now`: the mark moves toward the price (at most one
   point a minute), and the market fades if the price is at or below 0.5.

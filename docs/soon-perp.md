@@ -325,3 +325,20 @@ is paid by the bleed as before. In every row the long itself loses almost all of
   is worth to anybody. `no_extraction` is about the line and is unchanged, but "never net short" in it now
   means the net position the price is read from, not what the players actually hold.
 - What the house pays the shorts when a market fades or is closed by the season, and nothing about the server.
+
+## The tick's order, in the engine (17 Dec 2026, issue 177)
+
+A fuzzer through the binary found two orders of events the rules got wrong. A tick decided whether a market
+had faded before it liquidated there, so a liquidation that took the price to 0.5 or under left the market
+live, refusing every trade, until the next tick. And a ruling did not liquidate at all, so a long already
+under its maintenance margin was paid in full at 100 if the ruling came before the next tick: 400 put in,
+24,477 paid out, in `tests/perp/ruling-liquidates-first`.
+
+Now (`Soon/Tick.lean`): a market is brought to the moment, its longs under maintenance margin are liquidated,
+and the price is looked at again before anything else is decided. A tick settles the market if it has faded.
+A ruling is made on the market as that leaves it; if it has faded, the ruling is refused. Both are theorems
+(`tick_live_above_half`, `prepG_margined`, `ruleAt_margined`).
+
+What this changes for a player: a long under its margin at the moment of a ruling loses its position before
+the payout, where before it could be paid. A long that still passes the margin test is paid at 100 as before.
+Nothing else changes. The real saved game of season 1 replays to the same state under the new order.

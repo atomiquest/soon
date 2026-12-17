@@ -9,7 +9,9 @@ process: one JSON object per line in, one per line out, in order. It holds the w
 - **Units.** Everything has six decimals. Money is play USDC in millionths. The index, the mark and prices are
   millionths of a point (`15000000` is 15.0; 100.0 is the top). `size` is millionths of a unit, negative to
   sell. One unit at an index of one point is worth one USDC.
-- **Numbers can exceed 2^53.** Parse replies with a big-integer-safe JSON parser.
+- **Numbers can exceed 2^53.** Parse replies with a big-integer-safe JSON parser. The server's own door
+  (`parseReply` in `server/src/engine.ts`) reads a whole number of 16 digits or more as a string of its digits
+  and passes it through unchanged.
 - Players and markets are numbered from 0. A season reset clears the markets.
 - Before acting on a market, a command brings it up to `now`: the mark moves toward the price (at most one
   point a minute), and the market fades if the price is at or below 0.5.
@@ -29,7 +31,7 @@ so `conserved` holds at every moment without an escrow account.
 | `trade` | `now`, `player`, `market`, `size` | `paid` (negative: received), `price` (after the trade), `mark`, `seat`. |
 | `cash_out` | `now`, `player`, `market` | `wallet`, `seat`. Only with no open position. |
 | `tick` | `now` | `markets`: for each unsettled market, `mark`, `liquidated` (players), `upheld` (an undisputed claim's window passed: the market was ruled real and the claimant paid the bond back plus the finder's 250) and `faded` (bonds of a claim still open go back); `wallets`. Call it on a timer. |
-| `rule_real` | `market`, `now` | `settled_at` (100.0), `wallets`. Live markets only. Settles every position at 100. If a claim is open on the market it stands: the claimant is paid. |
+| `rule_real` | `market`, `now` | `settled_at` (100.0), `liquidated` (players), `wallets`. Live markets only. The market is first brought to `now` as a tick would: longs under maintenance margin are liquidated (`liquidated`), and if that fades the market the ruling is refused. Then every position settles at 100. If a claim is open on the market it stands: the claimant is paid. |
 | `claim` | `now`, `player`, `market` | `wallet`, `claim`. The player says the post is real and posts the bond (500). One open claim per live market. |
 | `dispute` | `now`, `player`, `market` | `wallet`, `claim`. Another player disputes an undisputed claim inside its window (6 hours) and posts the same bond. |
 | `reject_claim` | `market`, `now` | `wallets`. The moderator finds the claim wrong: the disputer is paid both bonds, or with no disputer the bond is gone. The market carries on. |
@@ -58,6 +60,12 @@ A `seat` is `{capital, pnl, pos, entry, equity, equity_at_100}`. A market in `st
 `bleed` (millionths left), `net` (the net position the price is read from), `floored` (units taken over at the floor, counted in `net`), `vault`, `loss_accum`, `drift`, `house` and
 `seats`. `drift` is how far the market's engine is from its balance sheet at the mark; each account's value
 is rounded by itself, so a few millionths per account are normal.
+
+**The order inside a tick** (`Soon/Tick.lean`, proven). For each unsettled market: bring it to `now`; liquidate
+every long under maintenance margin; look at the price again at the same moment (the mark does not move a
+second time); then an undisputed claim whose window has passed stands, or else the market is settled if it
+has faded. So after a tick no live market has its price at 0.5 or under, and a liquidation that takes the
+price there fades the market in the same tick.
 
 What the binary does not do, and the server must: sign-in, who may list a post, the opening level, what
 counts as real, storing the command log, calling `tick` on time.

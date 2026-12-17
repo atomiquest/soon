@@ -33,13 +33,19 @@ const readJson = (req: IncomingMessage): Promise<Record<string, unknown>> =>
     });
   });
 
+/** A whole number of millionths, within what a game can hold (ten million play USDC): the engine answers a
+ *  far larger size with numbers too long to read back safely. */
+const MOST = 10_000_000 * 1_000_000;
 const whole = (v: unknown, allowNegative = false): number | undefined =>
-  typeof v === "number" && Number.isSafeInteger(v) && (allowNegative || v >= 0) ? v : undefined;
+  typeof v === "number" && Number.isSafeInteger(v) && Math.abs(v) <= MOST && (allowNegative || v >= 0) ? v : undefined;
 const text = (v: unknown): string => (typeof v === "string" ? v : "");
 
 /** Sign-up is a name and nothing else, so it is limited per address: 5 an hour. Behind a proxy the address is
  *  the first one in x-forwarded-for. */
 const SIGNUPS_PER_HOUR = 5;
+/** And overall, whatever address they claim to come from: the address behind a proxy is whatever the caller
+ *  says it is, so the per-address limit alone does not stop a script. */
+export const SIGNUPS_PER_HOUR_OVERALL = 200;
 /** What one player may send in a minute. Every change is a line in the saved game, so a script in a loop would
  *  bloat it without this; a person tapping buttons never comes near. Price previews are cheaper and get more. */
 export const CHANGES_PER_MINUTE = 40, PREVIEWS_PER_MINUTE = 300;
@@ -77,7 +83,9 @@ export function serve(game: PerpGame, clock: () => number, adminKey?: string, tr
       const url = new URL(req.url ?? "/", "http://localhost");
       const token = req.headers.authorization?.replace(/^Bearer /, "");
       const player = game.playerOf(token);
-      const route = `${req.method} ${url.pathname}`;
+      // HEAD is answered like GET (Node leaves the body out): link checkers ask that way first.
+      const method = req.method === "HEAD" ? "GET" : req.method;
+      const route = `${method} ${url.pathname}`;
       const isAdmin = adminKey !== undefined && adminKey !== "" && token === adminKey;
       const from = String(req.headers["x-forwarded-for"] ?? "").split(",")[0].trim() || req.socket.remoteAddress || "?";
 
@@ -110,7 +118,7 @@ export function serve(game: PerpGame, clock: () => number, adminKey?: string, tr
         return res.end(picture);
       }
       // A market's own address, /m/TICKER: the same page, with a link preview about that market, and its card.
-      const shared = req.method === "GET" ? /^\/M\/([A-Z0-9_-]{1,24})(\.PNG)?$/.exec(url.pathname.toUpperCase()) : null;
+      const shared = method === "GET" ? /^\/M\/([A-Z0-9_-]{1,24})(\.PNG)?$/.exec(url.pathname.toUpperCase()) : null;
       const sharedMarket = shared ? game.share(shared[1]) : undefined;
       if (shared?.[2]) {
         if (!sharedMarket) return send(404, { ok: false, error: "No such market." });
@@ -121,7 +129,7 @@ export function serve(game: PerpGame, clock: () => number, adminKey?: string, tr
         return res.end(png.picture);
       }
       // A finished season's address, /s/N: the page, with the results as its preview, and the results card.
-      const ended = req.method === "GET" ? /^\/s\/(\d{1,6})(\.png)?$/.exec(url.pathname.toLowerCase()) : null;
+      const ended = method === "GET" ? /^\/s\/(\d{1,6})(\.png)?$/.exec(url.pathname.toLowerCase()) : null;
       const results = ended ? game.seasonResults(Number(ended[1])) : undefined;
       if (ended?.[2]) {
         if (!results) return send(404, { ok: false, error: "No such season, or it is not over." });
@@ -155,7 +163,7 @@ export function serve(game: PerpGame, clock: () => number, adminKey?: string, tr
             .replace(/<meta property="og:image" content="[^"]*">/, `<meta property="og:image" content="__ORIGIN__/s/${results.season}.png">\n<meta property="og:url" content="__ORIGIN__/s/${results.season}">`);
         }
         html = html.replaceAll("__ORIGIN__", origin);
-        traffic?.open(from, req.headers.referer, req.headers["user-agent"], host);
+        if (req.method === "GET") traffic?.open(from, req.headers.referer, req.headers["user-agent"], host);
         res.writeHead(200, {
           "content-type": "text/html; charset=utf-8",
           "cache-control": "no-store",
@@ -168,8 +176,11 @@ export function serve(game: PerpGame, clock: () => number, adminKey?: string, tr
       if (route === "POST /api/signup") {
         const recent = (signups.get(from) ?? []).filter((t) => t > Date.now() - 3_600_000);
         if (recent.length >= SIGNUPS_PER_HOUR) return send(429, { ok: false, error: "Too many sign-ups from here. Try again in an hour." });
+        const lately = (signups.get("*") ?? []).filter((t) => t > Date.now() - 3_600_000);
+        if (lately.length >= SIGNUPS_PER_HOUR_OVERALL) return send(429, { ok: false, error: "A lot of people are signing up right now. Try again in a few minutes." });
         const r = await game.signup(text((await readJson(req)).name));
         if (r.ok) signups.set(from, [...recent, Date.now()]);
+        if (r.ok) signups.set("*", [...lately, Date.now()]);
         if (r.ok) traffic?.signup();
         if (signups.size > 5000) signups.clear();
         return done(r);
@@ -185,6 +196,7 @@ export function serve(game: PerpGame, clock: () => number, adminKey?: string, tr
         if (route === "POST /api/admin/post") return done(await game.addByModerator({ link: text(b.link), text: text(b.text), ...terms }, clock()));
         if (route === "POST /api/admin/rekey") return done(await game.rekey(text(b.name)));
         if (route === "POST /api/admin/rename") return done(await game.rename(text(b.name), text(b.to)));
+        if (route === "POST /api/admin/random-bets") return done(await game.randomBets(text(b.name), Number(b.count), clock()));
         if (route === "POST /api/admin/reset") return done(await game.reset(clock()));
         if (route === "POST /api/admin/block") return done(await game.block(text(b.author)));
         const id = whole(b.id), market = whole(b.market);
@@ -204,7 +216,7 @@ export function serve(game: PerpGame, clock: () => number, adminKey?: string, tr
       const preview = route === "POST /api/quote";
       if (!allow(`${preview ? "q" : "c"}${player}`, preview ? PREVIEWS_PER_MINUTE : CHANGES_PER_MINUTE)) return send(429, { ok: false, error: "Slow down: too many moves in a minute. Try again shortly." });
       const body = await readJson(req);
-      if (route === "POST /api/post") return done(await game.submit(player, { link: text(body.link), text: text(body.text), bigAccount: body.big === true }, clock()));
+      if (route === "POST /api/post") return done(await game.submit(player, { link: text(body.link), text: text(body.text), bigAccount: body.big === true, suggest: text(body.suggest) }, clock()));
       const market = whole(body.market);
       if (market === undefined) return send(400, { ok: false, error: "Which market?" });
       if (route === "POST /api/fund" || route === "POST /api/defund") {
@@ -216,7 +228,8 @@ export function serve(game: PerpGame, clock: () => number, adminKey?: string, tr
       if (route === "POST /api/dispute") return done(await game.dispute(player, market, text(body.link), clock()));
       if (route === "POST /api/cashout") return done(await game.cashOut(player, market, clock()));
       if (route === "POST /api/trade" || route === "POST /api/quote") {
-        const size = whole(body.size, true);
+        // A size is in millionths of a contract and gets multiplied by a price, so it is capped lower than an amount.
+        const size = Math.abs(Number(body.size)) <= 1_000_000 * 1_000_000 ? whole(body.size, true) : undefined;
         if (size === undefined || size === 0) return send(400, { ok: false, error: "Size must be a nonzero whole number of millionths." });
         if (route.endsWith("/quote")) return done(await game.quote(market, size, clock(), player, whole(body.amount) ?? 0));
         const traded = await game.trade(player, market, size, clock());
@@ -225,7 +238,13 @@ export function serve(game: PerpGame, clock: () => number, adminKey?: string, tr
       }
       return send(404, { ok: false, error: "Not found." });
     } catch (e) {
-      send(500, { ok: false, error: e instanceof Error ? e.message : "Server error." });
+      // What the caller sent wrong is theirs (400); anything else is ours (500), and its details stay in the log.
+      const mine = e instanceof Error && (e.message === "bad json" || e.message === "too large");
+      // The engine answered an absurd size with numbers too long to read back: nothing happened, and it is a refusal.
+      const absurd = e instanceof Error && /too large to parse safely/.test(e.message) && /\/api\/(quote|trade|fund|defund)$/.test(req.url ?? "");
+      if (absurd) return send(400, { ok: false, error: "That is more than the game can hold. Try a smaller amount." });
+      if (!mine) console.error("request failed:", req.method, req.url?.split("?")[0], e instanceof Error ? e.message : e);
+      send(mine ? 400 : 500, { ok: false, error: mine ? "That request could not be read." : "Something went wrong on our side. Try again." });
     }
   });
 }

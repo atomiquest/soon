@@ -123,6 +123,23 @@ from below zero and the price under 2.0. The game refuses such a trade.
 | `floor_keeps_above`, `close_not_underFloor`, `buy_not_underFloor`, `shortFloor_above_faded` | `Soon/RumorProofs.lean` | The same facts on the price line alone: a sale that is not under the floor cannot take a price above 0.5 down to 0.5 when the price at a net position of zero is above 0.5; a sale that leaves the net position at zero or above, and any purchase, are never under the floor; the floor (2.0) is above the level a market fades at (0.5). |
 | `sellable_ok`, `sellable_of_not_under`, `sellable_bounds` | `Soon/RumorProofs.lean` | The part of a position that a liquidation sells is never under the floor, is all of the position when selling all of it would not be under the floor, and is never less than nothing or more than the position. **Not proven:** that it is the most the floor allows (evaluated examples show it exact to a millionth of a unit). |
 
+### 11. The tick, and a ruling
+
+A tick is the timer's step: every market is brought to the present moment, longs under their maintenance
+margin are liquidated, and markets that have faded are settled. Since issue 177 the order of those steps is
+part of the proven rules (`Soon/Tick.lean`), not of the program around them.
+
+| Theorem | File | What it means for a player |
+|---|---|---|
+| `tick_live_above_half` | `Soon/Tick.lean` | After a tick, every market that is still live has its price above 0.5. A market whose price a liquidation took to 0.5 or under in that tick has faded and been settled in the same tick; it does not stay open, refusing trades, until the next one. |
+| `prepG_live`, `tickMarket_live` | `Soon/Tick.lean` | The same for one market: once it has been brought to the present moment and its liquidations are done, it is either no longer live or its price is above 0.5. |
+| `sweepG_flat`, `sweepG_spec` | `Soon/Tick.lean` | When a live market's longs are looked at, every long that is under its maintenance margin at the mark is liquidated: it has no position afterwards. Every other seat is left exactly as it was, and no long under its margin is left. |
+| `prepG_margined` | `Soon/Tick.lean` | In a market that has been brought to the present moment and is still live, every long holds its maintenance margin. That is the state a ruling is applied to. |
+| `ruleAt_margined`, `tickMarket_upheld_margined` | `Soon/Tick.lean` | A ruling of "real", by the moderator or by an unchallenged call whose six hours have passed, is made on the market in that state. So a long that was under its maintenance margin at the moment of the ruling was liquidated first, and is not paid at 100. **What "under its margin" means here:** failing the liquidation test at the mark, at that moment. A long that passes the test is paid at 100 however close it was. |
+| `touch_mark_idle`, `liquidateFloorG_none` | `Soon/Tick.lean` | Bringing a market to a moment it was already brought to does not move its mark, so looking at the price a second time in a tick costs nobody anything. And the only thing that stops the liquidation of a long seat in a live market is that the seat passes the margin test. |
+| `tickMarket_conserved`, `tickAll_conserved`, `ruleAt_conserved`, `prepG_conserved`, `sweepG_conserved` | `Soon/Tick.lean` | The ledger of section 1 holds through a whole tick and through a ruling made this way. |
+| `tickMarket_balanced`, `tickAll_balanced`, `ruleAt_balanced` | `Soon/Tick.lean` | And the court still holds exactly the bonds of the open claims (section 9). |
+
 ## What is not proven
 
 - **That anyone is right.** Whether a post "turned out real" is decided by people: a player's claim, a
@@ -148,6 +165,15 @@ from below zero and the price under 2.0. The game refuses such a trade.
   Each account's value is rounded by itself, so when the mark moves a market's books can be off by a few
   millionths per account. The binary reports that number (`drift`); it is watched by the tests, not bounded by
   a theorem.
+- **When a tick runs.** The order of a tick's steps is proven (section 11), and so is a ruling's. When ticks
+  happen is not part of the rules: the server's timer runs one every five minutes, and if the host sleeps
+  nothing is liquidated and nothing fades until it wakes. The server also still ticks once more after a tick
+  that liquidated someone, and ticks before a moderator's ruling (`server/src/perpgame.ts`, with two tests).
+  Those were the fix while the engine had the order wrong; now they are only a second lock on a door the
+  engine closes itself.
+- **A market's books across a tick.** Each liquidation in a tick keeps the market's books balanced at the
+  mark (section 2). The step of a tick that moves the mark is the one nothing is proven about, as in the
+  bullet above.
 - **A long that cannot be liquidated yet can already owe.** Liquidation tests the margin at the mark, and the
   mark trails a falling price. An evaluated example at the end of `Soon/RumorGameProofs.lean` shows a seat that
   passes the test and would end 10.97 in debt if sold. The house absorbs that.
@@ -184,7 +210,7 @@ sh scripts/axioms.sh     # prints the axioms of every theorem in the tables abov
 
 **`lake build Soon`** compiles the library, and compiling a Lean file means checking every proof in it. If a
 proof were wrong or missing, the build would fail or warn `declaration uses 'sorry'`. From a clean clone on
-16 Dec 2026 (Windows 11, Lean already installed by elan) it took 21 seconds and printed, with the middle left
+17 Dec 2026 (Windows 11, Lean already installed by elan) it took 31 seconds and printed, with the middle left
 out here:
 
 ```
@@ -194,20 +220,20 @@ info: lean-solana-kit: checking out revision '490190a5da8e195a93a172203863c15a6e
 info: lean-svm: materializing new dependency
 info: lean-svm: fetching revision '0b534f9df7dbb53c39579a1c89f827b26ae20e42' from https://github.com/aeyakovenko/lean-svm
 info: lean-svm: checking out revision '0b534f9df7dbb53c39579a1c89f827b26ae20e42'
-✔ [2/26] Built Soon.Engine (6.1s)
-✔ [4/26] Built Soon.Limbs (6.2s)
+✔ [2/28] Built Soon.Engine (6.5s)
+✔ [4/28] Built Soon.Limbs (6.7s)
 ...
-✔ [20/26] Built Soon.EngineLimbs (1.5s)
-✔ [22/26] Built Soon.RumorGameProofs (1.0s)
-✔ [24/26] Built Soon (793ms)
-Build completed successfully (26 jobs).
+✔ [22/28] Built Soon.RumorGameProofs (3.4s)
+✔ [24/28] Built Soon.Tick (1.7s)
+✔ [26/28] Built Soon (694ms)
+Build completed successfully (28 jobs).
 ```
 
 The `info:` lines fetch the on-chain toolkit the repository also uses; the game's proofs import nothing from
 it. On a machine without Lean, elan first downloads the toolchain (a few hundred megabytes), once.
 
 **`sh scripts/axioms.sh`** asks Lean, for each theorem named on this page, which axioms its proof rests on. It
-took 3 seconds and printed 112 lines and a verdict; some of them:
+took 3 seconds and printed 130 lines and a verdict; some of them:
 
 ```
 'Soon.Court.claim_balanced' depends on axioms: [propext, Quot.sound]
@@ -219,11 +245,13 @@ took 3 seconds and printed 112 lines and a verdict; some of them:
 'Soon.RumorGame.selling_cannot_fade' depends on axioms: [propext, Quot.sound]
 'Soon.RumorGame.tradeG_charges' depends on axioms: [propext]
 'Soon.RumorGame.tradeG_conserved' depends on axioms: [propext, Quot.sound]
+'Soon.Tick.ruleAt_margined' depends on axioms: [propext, Quot.sound]
+'Soon.Tick.tick_live_above_half' depends on axioms: [propext, Classical.choice, Quot.sound]
 ...
 'Soon.withdraw_inv' depends on axioms: [propext, Quot.sound]
 'Soon.withdraw_le_capital' depends on axioms: [propext, Quot.sound]
 
-ok   112 theorems named in PROOFS.md; none rests on anything but propext, Classical.choice, Quot.sound
+ok   130 theorems named in PROOFS.md; none rests on anything but propext, Classical.choice, Quot.sound
 ```
 
 It fails if a name on this page does not exist, or if any theorem rests on anything else. `propext`,

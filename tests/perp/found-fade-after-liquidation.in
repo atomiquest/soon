@@ -1,0 +1,11 @@
+{"cmd":"add_player"}
+{"cmd":"add_player"}
+{"cmd":"open_market","now":0,"spotter":0,"opening":17000000}
+{"cmd":"fund","now":242420,"player":1,"market":0,"amount":161116712}
+{"cmd":"trade","now":242420,"player":1,"market":0,"size":149619626}
+{"cmd":"state","now":242420}
+{"cmd":"tick","now":445324}
+{"cmd":"state","now":445324}
+{"cmd":"trade","now":445324,"player":1,"market":0,"size":1000000}
+{"cmd":"tick","now":445324}
+{"cmd":"state","now":445324}

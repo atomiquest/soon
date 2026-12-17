@@ -35,22 +35,26 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
 .dark .go-short{background:transparent;color:var(--paper);border:1.5px solid var(--paper)}
 input{min-height:44px;border-radius:12px;border:1px solid var(--line2);background:var(--ink);padding:0 12px;width:100%}
 header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:18px 28px}
-header nav{display:flex;gap:8px;flex-wrap:wrap}header nav a{color:var(--paper);text-decoration:none;font-weight:600;font-size:14px;padding:0 14px;min-height:40px;display:inline-flex;align-items:center;background:var(--panel);border:1px solid var(--line2);border-radius:999px;transition:background .12s,color .12s,border-color .12s}header nav a:hover,header nav a:focus-visible{background:var(--paper);color:var(--ink);border-color:var(--paper)}header nav a:active{transform:translateY(1px)}
+header nav{display:flex;gap:8px;flex-wrap:wrap}header nav a{color:var(--paper);text-decoration:none;font-weight:600;font-size:14px;padding:0 14px;min-height:40px;display:inline-flex;align-items:center;background:transparent;border:1px solid var(--line2);border-radius:999px;transition:background .12s,color .12s,border-color .12s}header nav a:hover,header nav a:focus-visible{background:var(--paper);color:var(--ink);border-color:var(--paper)}header nav a:active{transform:translateY(1px)}
 .logo{display:flex;align-items:baseline;gap:2px;font:800 34px/1 'Inter Tight',sans-serif;letter-spacing:-.04em}
 .pill{font:500 12px 'JetBrains Mono',monospace;letter-spacing:.06em;background:var(--signal);color:var(--ink);padding:6px 10px;border-radius:999px}
 .bar{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
-main{display:flex;flex-wrap:wrap;align-items:flex-start;gap:28px;padding:8px 28px 40px}
-.top{padding:0 28px}
+/* One grid for the whole page: a main column (the rumors, the market, the trade) and a side column (players,
+   what just happened, the ball, how it works, the send form). Every section starts on the same rule. */
+main{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,380px);align-items:start;gap:0 44px;padding:8px 28px 40px;max-width:1320px;margin:0 auto}
+main>#admin{grid-column:1/-1}
+@media (max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
+#pitch{max-width:1320px;margin:0 auto}
+
 section{background:transparent;border:0;border-top:1px solid var(--paper);border-radius:0;padding:20px 0 8px;display:flex;flex-direction:column;gap:12px;min-width:0}
 section.dark{background:var(--ink);border:0;border-radius:20px;padding:24px;overflow:hidden}
-.side{flex:1 1 300px}.mid{flex:999 1 480px;display:flex;flex-direction:column;gap:16px;min-width:0}
-.row{display:grid;grid-template-columns:44px minmax(0,2.2fr) minmax(0,1fr) minmax(0,1fr) 28px;align-items:center;gap:12px;padding:6px 4px;border:0;border-bottom:1px solid var(--line);border-radius:0;width:100%;text-align:left;min-height:58px;font-size:20px}
-.row b{font:700 22px 'Inter Tight',sans-serif;letter-spacing:-.01em;min-width:0}
+.side{display:flex;flex-direction:column;gap:16px;min-width:0}.mid{display:flex;flex-direction:column;gap:16px;min-width:0}
+.row{display:grid;grid-template-columns:36px minmax(0,2.2fr) minmax(0,1fr) minmax(0,1fr) 28px;align-items:center;gap:12px;padding:4px 4px;border:0;border-bottom:1px solid var(--line);border-radius:0;width:100%;text-align:left;min-height:44px;font-size:15px}
+.row b{font:700 16px 'Inter Tight',sans-serif;letter-spacing:-.01em;min-width:0}
 .row[aria-current=true]{background:var(--well)}
 .row:hover{background:var(--well)}
-.feed-row{all:unset;box-sizing:border-box;cursor:pointer;display:flex;justify-content:space-between;gap:12px;width:100%;padding:9px 2px;border-bottom:1px solid var(--line);font-size:14px}.feed-row:hover{background:var(--well)}.feed-row:focus-visible{outline:2px solid var(--paper);outline-offset:-2px}.feed-row .mute{white-space:nowrap}
 .rows-head button{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:6px;min-height:36px;color:var(--mute);font:inherit;white-space:nowrap}.rows-head button::after{content:"↕";opacity:.45;font-size:.85em}.rows-head button:hover,.rows-head button[aria-sort]{color:var(--paper)}.rows-head button[aria-sort=ascending]::after{content:"↑";opacity:1}.rows-head button[aria-sort=descending]::after{content:"↓";opacity:1}.rows-head button:focus-visible{outline:2px solid var(--paper);outline-offset:2px}
-.rows-head{display:grid;grid-template-columns:44px minmax(0,2.2fr) minmax(0,1fr) minmax(0,1fr) 28px;gap:12px;padding:8px 4px;border-bottom:1px solid var(--paper);color:var(--mute);font-size:15px}
+.rows-head{display:grid;grid-template-columns:36px minmax(0,2.2fr) minmax(0,1fr) minmax(0,1fr) 28px;gap:12px;padding:2px 4px;border-bottom:1px solid var(--paper);color:var(--mute);font-size:13px}
 @media (max-width:560px){.row,.rows-head{grid-template-columns:30px minmax(0,1fr) 58px 50px 14px;gap:8px;font-size:15px}.row b{font-size:15px}.row .eyes{width:30px}.row.mine-row{grid-template-columns:30px minmax(0,1fr) 58px 108px 14px}.row.mine-row b{font-size:13px;overflow-wrap:anywhere;line-height:1.2}.row.mine-row>span{font-size:14px}.rows-head{font-size:13px;align-items:end}.rows-head button{white-space:normal;display:inline;line-height:1.25}.rows-head button::after{margin-left:3px}header{padding:14px 20px}header nav a{padding:0 11px;font-size:13px}header nav{gap:6px}.top,main{padding-left:20px;padding-right:20px}}
 .go-long,.go-short{padding:6px 8px;line-height:1.15}
 @media (max-width:560px){.go-long,.go-short{font-size:15px!important}}
@@ -66,6 +70,11 @@ section.dark{background:var(--ink);border:0;border-radius:20px;padding:24px;over
 .levs button{flex:1;min-width:56px;font-family:'JetBrains Mono',monospace}
 .levs button[aria-pressed=true]{background:var(--paper);color:var(--ink);border-color:var(--paper)}
 .two{display:flex;gap:8px}.two>*{flex:1}
+details.more>summary{cursor:pointer;list-style:none;display:inline-flex;align-items:center;gap:6px;min-height:36px;font-weight:600;font-size:13px;color:var(--mute);text-decoration:underline;text-underline-offset:3px}
+details.more>summary::-webkit-details-marker{display:none}
+details.more>summary::after{content:"+";font:500 15px 'JetBrains Mono',ui-monospace,monospace;text-decoration:none}
+details.more[open]>summary::after{content:"\2212"}
+details.more>summary:hover{color:var(--paper)}
 .kv{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}
 .kv:last-child{border-bottom:0}
 .note{font-size:12px;color:var(--mute)}
@@ -106,7 +115,7 @@ a{color:var(--paper)}
 .ask-ball{display:inline-block;padding:10px 4px;color:var(--paper);font-weight:600}
 /* The briefcase: three photos of the same case (shut, ajar, open) on one spot; one attribute, data-lid
    (shut, peek, ajar, open), set by the script, says which shows. They share a bottom edge, so it opens upward. */
-.case{position:relative;z-index:2;display:block;width:min(560px,100%);margin:0 auto;padding:0;border:0;border-radius:0;background:none;min-height:0;aspect-ratio:1336/360;cursor:pointer}
+.case{mix-blend-mode:multiply;position:relative;z-index:2;display:block;width:min(560px,100%);margin:0 auto;padding:0;border:0;border-radius:0;background:none;min-height:0;aspect-ratio:1336/360;cursor:pointer}
 .case img{position:absolute;left:0;bottom:0;width:100%;height:auto;display:block;opacity:0;transition:opacity .28s ease}
 .case[data-lid=shut] .c-shut,.case[data-lid=peek] .c-ajar,.case[data-lid=ajar] .c-ajar,.case[data-lid=open] .c-open{opacity:1}
 .case[data-lid=shut] .c-shut{animation:case-breathe 3.4s ease-in-out infinite}
@@ -120,14 +129,19 @@ section.deal{position:relative;overflow:hidden}
 .case-flood{position:absolute;inset:0;z-index:3;pointer-events:none;opacity:0;background:radial-gradient(circle at 50% 120px,#FFFBE8 0,#FFD262 45%,#FFB020 100%)}
 section.deal.flood .case-flood{animation:case-flood 2.6s ease-out forwards}
 @keyframes case-flood{0%{opacity:0}22%{opacity:.96}55%{opacity:.96}100%{opacity:0}}
-section.deal{background:var(--panel);border:2px solid var(--paper);border-radius:22px;padding:22px 24px 20px;align-items:stretch;gap:14px;box-shadow:0 14px 34px rgba(10,10,10,.10);margin:6px 0}
+section.deal{background:var(--ink);border:2px solid var(--paper);border-radius:22px;padding:22px 24px 20px;align-items:stretch;gap:14px;box-shadow:0 14px 34px rgba(10,10,10,.10);margin:6px 0}
+/* While the case stands open its lid rises over the heading; blended into the card it is see-through, so the words step aside. */
+section.deal h2,section.deal::before{transition:opacity .25s ease}
+section.deal:has(.case[data-lid=open]) h2,section.deal:has(.case[data-lid=open])::before{opacity:0}
 section.deal::before{content:"TRADE";align-self:center;font:500 12px 'JetBrains Mono',ui-monospace,monospace;letter-spacing:.14em;background:var(--paper);color:var(--ink);padding:5px 12px;border-radius:999px}
-#oracle{background:var(--well)!important;border:0;border-radius:22px;padding:20px 24px}
-@media (max-width:560px){section.deal{padding:18px 16px 16px}#oracle{padding:16px}}
+/* The ball sits on the page itself, under a rule like every other section: no box of its own. */
+#oracle{background:var(--ink)!important}
+@media (max-width:560px){section.deal{padding:18px 16px 16px}}
 section.deal h2{font-size:clamp(24px,3.4vw,34px);text-align:center;font-weight:600}
 section.deal .go-long{background:var(--paper);color:var(--ink);border-color:var(--paper)}
 section.deal .go-short{background:transparent;color:var(--paper);border:1.5px solid var(--paper)}
 .hero-ball{display:block;width:100%;height:auto;mix-blend-mode:multiply}
+@media (max-width:560px){.hero-ball{width:46%;margin:-6px auto 0}}
 .big{font:800 clamp(46px,9.2vw,112px)/.9 'Inter Tight',sans-serif;letter-spacing:-.045em;margin:0}
 .out-there{margin:0;font:400 12px 'JetBrains Mono',ui-monospace,monospace;letter-spacing:.04em;color:var(--mute);text-align:center}
 @media (prefers-reduced-motion:reduce){#m-call,#ball,#ball-window,#ball-window span,.fade,.case,.case img,.case-flood{animation:none!important;transition:none!important}}
@@ -149,7 +163,7 @@ section.deal .go-short{background:transparent;color:var(--paper);border:1.5px so
 </header>
 <div id="tape" class="mono" style="display:flex;overflow-x:auto;scrollbar-width:none;white-space:nowrap;border-top:1px solid var(--line);border-bottom:1px solid var(--line);font-size:13px" hidden></div>
 <div id="keep" style="margin:0;padding:10px 20px;background:var(--well);border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:12px;align-items:center" hidden>
-  <span style="flex:1 1 260px"><b>Save your sign-in link.</b> This browser remembers you, but if you clear it or switch phones, the link is the only way back to your name and money.</span>
+  <span style="flex:1 1 260px"><b>Save your sign-in link.</b> It is the only way back to your name on another phone or browser.</span>
   <button id="keep-copy" type="button" class="primary">Copy my sign-in link</button>
   <button id="keep-done" type="button">I saved it</button>
 </div>
@@ -170,19 +184,21 @@ section.deal .go-short{background:transparent;color:var(--paper);border:1.5px so
     <a href="#oracle" class="ask-ball" style="position:absolute;right:0;bottom:0">Ask the ball ↗</a>
   </div>
 </div>
-<div class="top">
+
+<main>
+  <div class="mid">
   <section aria-labelledby="h-live" style="gap:0">
-    <h2 id="h-live" style="display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;font-size:32px;margin-bottom:10px"><span aria-hidden="true" style="width:16px;height:16px;border-radius:50%;background:#1DB954"></span>Live rumors<span id="counts" class="mono mute" style="margin-left:auto;font-size:13px;font-weight:400;letter-spacing:0;text-align:right"></span></h2>
+    <h2 id="h-live" style="display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;font-size:24px;margin-bottom:4px"><span aria-hidden="true" style="width:12px;height:12px;border-radius:50%;background:#1DB954"></span>Live rumors<span id="counts" class="mono mute" style="margin-left:auto;font-size:13px;font-weight:400;letter-spacing:0;text-align:right"></span></h2>
     <div id="nudge" hidden style="display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin:0 0 14px;padding:14px 16px;background:var(--panel);border:2px solid var(--paper);border-radius:14px">
-      <span style="flex:1 1 280px"><b>You have 10,000 in play money. Now use it.</b> Pick a rumor, then decide: <b>I want to believe</b> if you think it comes true, <b>Nothing burger</b> if you don't.</span>
+      <span style="flex:1 1 280px"><b>You have 10,000 play money.</b> Pick a rumor and a side.</span>
       <button id="nudge-go" type="button" class="primary">Show me where ↓</button>
     </div>
     <div class="rows-head"><span></span><button type="button" data-sort="name" title="Sort by name">Market</button><button type="button" data-sort="half" title="Sort by how fast it bleeds: the shortest starve first">Half-life</button><button type="button" data-sort="price" title="Sort by the index">SOON index</button><span></span></div>
     <div id="markets"></div>
-    <section id="mine" aria-labelledby="h-mine" hidden style="margin-top:22px">
-      <h2 id="h-mine" style="font-size:22px;margin-bottom:6px">Your positions</h2>
+    <section id="mine" aria-labelledby="h-mine" hidden style="margin-top:14px;padding-top:14px;gap:6px">
+      <h2 id="h-mine" style="font-size:18px;margin-bottom:2px">Your positions</h2>
       <div id="mine-rows"></div>
-      <p id="mine-total" class="mono" style="margin:10px 2px 0;font-size:13px"></p>
+      <p id="mine-total" class="mono" style="margin:6px 2px 0;font-size:12px"></p>
     </section>
     <p class="note" id="no-markets" style="padding:12px 4px">Nothing is listed yet.</p>
   </section>
@@ -190,9 +206,6 @@ section.deal .go-short{background:transparent;color:var(--paper);border:1.5px so
     <h2 id="h-ended" style="margin-bottom:10px">Ended this season</h2>
     <div id="ended"></div>
   </section>
-</div>
-<main>
-  <div class="mid">
     <section id="market" aria-live="polite">
       <div style="display:flex;align-items:center;gap:12px">
         <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px">
@@ -226,12 +239,14 @@ section.deal .go-short{background:transparent;color:var(--paper);border:1.5px so
         <img class="c-open" src="/case-open.webp" width="1336" height="835" alt="">
       </button>
       <p class="case-hint">Tap it. Will the rumor come true?</p>
+      <label for="guest-name" style="display:block;margin:0 0 6px;font-weight:600">Pick a name, then pick a side.</label>
+      <input id="guest-name" aria-label="Your name" placeholder="Your name" maxlength="24" autocomplete="nickname" enterkeyhint="go" style="margin-bottom:10px">
       <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
         <button type="button" class="go-long" id="guest-long">I want to believe ↗<small>long</small></button>
         <button type="button" class="go-short" id="guest-short">Nothing burger ↘<small>short</small></button>
       </div>
       <p class="out-there">The truth is out there. Probably. <a href="#oracle" class="ask-ball">Can't decide? Ask the ball ↓</a></p>
-      <p class="note" style="margin:0">Enter a name at the top to trade. You start with 10,000 play money.</p>
+      <p class="note" style="margin:0">You get 10,000 play money. Your first 500 goes on the side you pick.</p>
     </section>
     <section id="trade" class="deal" aria-labelledby="h-trade" hidden>
       <div class="case-flood"></div>
@@ -246,16 +261,16 @@ section.deal .go-short{background:transparent;color:var(--paper);border:1.5px so
       <div id="ticket" style="display:flex;flex-direction:column;gap:10px">
         <label for="amount" class="mute">Put in (play USDC)</label>
         <input id="amount" inputmode="decimal" value="500">
-        <div>
-          <span class="mute">Leverage, for a long</span>
-          <div class="levs" id="levs" role="group" aria-label="Leverage"></div>
-        </div>
+        <details class="more" id="lev-box"><summary>Leverage: <span id="lev-now">1x</span></summary>
+          <div class="levs" id="levs" role="group" aria-label="Leverage" style="margin-top:6px"></div>
+          <p class="note" style="margin:6px 0 0">For longs. 2x or 3x wins more and loses more, and can be liquidated.</p>
+        </details>
         <div class="two">
-          <button class="go-long" id="btn-long">I want to believe ↗<small>long</small></button>
-          <button class="go-short" id="btn-short">Nothing burger ↘<small>short</small></button>
+          <button class="go-long" id="btn-long">I want to believe ↗<small id="pay-long">long</small></button>
+          <button class="go-short" id="btn-short">Nothing burger ↘<small id="pay-short">short</small></button>
         </div>
         <p class="out-there">The truth is out there. Probably. <a href="#oracle" class="ask-ball">Can't decide? Ask the ball ↓</a></p>
-        <p class="note" id="preview"></p>
+        <details class="more"><summary>What exactly happens</summary><p class="note" id="preview" style="margin:6px 0 0"></p></details>
       </div>
     </section>
     <section id="m-more" aria-label="The briefcase, numbers and chart" hidden>
@@ -264,13 +279,28 @@ section.deal .go-short{background:transparent;color:var(--paper);border:1.5px so
       </div>
       <div style="display:flex;flex-wrap:wrap;gap:16px 28px;align-items:stretch">
       <div class="stats" id="m-stats" style="flex:1 1 280px;max-width:420px;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start" hidden>
-        <div class="stat"><b id="m-price"></b><span>SOON index (0 to 100)</span></div>
-        <div class="stat"><b id="m-mark"></b><span>Mark (for liquidations)</span></div>
-        <div class="stat"><b id="m-bleed"></b><span>Bleed: halves every</span></div>
-        <div class="stat"><b id="m-net"></b><span>Who is ahead: longs or shorts</span></div>
+        <div class="stat"><b id="m-price"></b><span>Index, 0 to 100</span></div>
+        <div class="stat"><b id="m-net"></b><span>Who is ahead</span></div>
+        <details class="more" style="grid-column:1/-1"><summary>More numbers</summary>
+          <div class="stats" style="grid-template-columns:repeat(2,minmax(0,1fr));margin-top:6px">
+            <div class="stat"><b id="m-mark"></b><span>Mark (for liquidations)</span></div>
+            <div class="stat"><b id="m-bleed"></b><span>Bleed: halves every</span></div>
+          </div>
+        </details>
       </div>
       <div style="flex:2 1 320px;min-width:0"><svg class="chart" id="chart" role="img" aria-label="The index over time" hidden></svg></div>
       </div>
+    </section>
+  </div>
+
+  <div class="side">
+    <section aria-labelledby="h-board">
+      <h2 id="h-board">Players</h2>
+      <table><thead><tr><th>#</th><th>Player</th><th class="num">Worth</th></tr></thead><tbody id="board"></tbody></table>
+    </section>
+    <section aria-labelledby="h-news" id="news" hidden>
+      <h2 id="h-news">What happened to you</h2>
+      <div id="news-rows"></div>
     </section>
     <section id="oracle" aria-labelledby="h-oracle" style="background:var(--ink);isolation:isolate" hidden>
       <div style="display:flex;flex-wrap:wrap;align-items:center;gap:20px">
@@ -285,26 +315,15 @@ section.deal .go-short{background:transparent;color:var(--paper);border:1.5px so
         </div>
       </div>
     </section>
-  </div>
-
-  <div class="side" style="display:flex;flex-direction:column;gap:16px">
-    <section aria-labelledby="h-board">
-      <h2 id="h-board">Players</h2>
-      <table><thead><tr><th>#</th><th>Player</th><th class="num">Worth</th></tr></thead><tbody id="board"></tbody></table>
-    </section>
-    <section aria-labelledby="h-feed" id="feed" hidden>
-      <h2 id="h-feed">Just happened</h2>
-      <div id="feed-rows"></div>
-    </section>
-    <section aria-labelledby="h-news" id="news" hidden>
-      <h2 id="h-news">What happened to you</h2>
-      <div id="news-rows"></div>
-    </section>
     <section aria-labelledby="h-how">
       <h2 id="h-how">How it works</h2>
       <ul style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:8px">
-        <li><b>One market is one vague post.</b> Its price, 0 to 100, is the crowd's odds that it comes true.</li>
-        <li><b>I want to believe</b> (long) if you think it's real. <b>Nothing burger</b> (short) if you don't.</li>
+        <li><b>One vague post, one market.</b> Its price, 0 to 100, is the crowd's odds that it comes true.</li>
+        <li><b>I want to believe</b> if you think it's real. <b>Nothing burger</b> if you don't.</li>
+        <li><b>Proven real, it pays 100.</b> Not proven, it bleeds away.</li>
+      </ul>
+      <details class="more"><summary>The rest of the rules</summary>
+      <ul style="margin:10px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:8px">
         <li><b>The price bleeds.</b> Left alone it halves every few days. Only buyers hold it up.</li>
         <li><b>Proven real this season?</b> The price jumps to 100. <b>Nobody proves it?</b> It keeps bleeding, and when the season ends it closes at whatever price it has.</li>
         <li><b>You can close any time.</b> Buy early, sell to the believers who come later.</li>
@@ -320,18 +339,44 @@ section.deal .go-short{background:transparent;color:var(--paper);border:1.5px so
       </div>
       <h3 style="margin:8px 0 0;font:700 16px 'Inter Tight',sans-serif">Under the hood</h3>
       <p style="margin:0">The prices, margins and payouts come from an engine written in <b>Lean 4</b>, with proofs checked by the computer: for example, no trade can create or destroy money. Its risk core is a port of <b>Percolator</b>, the Solana perp engine.</p>
+    </details>
     </section>
+<div id="hero" style="display:flex;flex-direction:column;align-items:center;gap:10px;border-top:1px solid var(--paper);padding-top:20px">
+  <div style="position:relative;width:100%">
+    <img src="/vagueboy.webp?v=3" width="640" height="913" alt="A goblin in a tavern holding a pint. The caption reads: What's the matter vagueboy, afraid you might say something?" style="display:block;width:100%;height:auto">
+    <div class="dark" style="position:absolute;left:6%;right:6%;bottom:6%;background:rgba(0,0,0,.9);border:1px solid var(--line2);border-radius:16px;padding:12px">
+      <p id="send-hint" style="margin:0;font-size:16px;text-align:center">Seen a vagueboy? Pick a name at the top, then send the post here.</p>
+      <section aria-labelledby="h-send" id="send-box" style="background:none;border:0;padding:0;gap:8px" hidden>
+        <h2 id="h-send" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)">Send a vague post</h2>
+        <form id="send-form" style="display:flex;flex-direction:column;gap:6px">
+          <input id="send-link" aria-label="Link to the post on X" autocomplete="off" inputmode="url" placeholder="Seen a vagueboy? Paste the x.com link" style="min-height:40px">
+          <input id="send-text" type="hidden" value="">
+          <input id="send-suggest" aria-label="What would prove it real? Optional" autocomplete="off" maxlength="200" placeholder="What would prove it real? (optional)" style="min-height:40px;font-size:14px">
+          <label style="display:flex;gap:10px;align-items:center;min-height:38px;font-size:13px"><input id="send-big" type="checkbox" style="width:22px;min-height:22px;flex:none"><span>From a big public account (100,000 followers or more).</span></label>
+          <button class="primary">Send to the moderator</button>
+        </form>
+      </section>
+    </div>
+  </div>
+  <p class="note" style="margin:0;text-align:center">Only rumors and vague hints. If the moderator lists it, you get a 250 spotter bonus.</p>
+  <div id="send-waiting" style="width:100%"></div>
+</div>
   </div>
 
   <section aria-labelledby="h-admin" id="admin" style="flex:1 1 100%" hidden>
     <h2 id="h-admin">Moderator</h2>
     <label for="admin-key" class="mute">Moderator key</label>
     <input id="admin-key" type="password" autocomplete="off" style="max-width:320px">
+    <p class="note" id="admin-locked">Nothing here works without the key. The server checks it on every request.</p>
+    <div id="admin-tools" hidden style="display:flex;flex-direction:column;gap:12px">
     <h3 style="margin:12px 0 4px">Traffic</h3>
     <div id="admin-traffic" style="overflow-x:auto"><span class="mute">Enter the moderator key to see it.</span></div>
     <p class="note">Per day, UTC. Opened = page loads by people. Visitors = different people that day (rough). Robots = link previews and crawlers. No cookies; no addresses are stored.</p>
     <h3 style="margin:12px 0 4px">A player lost their sign-in</h3>
     <div class="bar"><input id="rekey-name" aria-label="Player name" placeholder="player name" maxlength="24" autocomplete="off" style="max-width:220px"><button id="rekey-go" type="button">Copy a new sign-in link for them</button></div>
+    <h3 style="margin:12px 0 4px">Make a test player bet at random</h3>
+    <div class="bar"><input id="bot-name" aria-label="Player name" placeholder="player name" maxlength="24" autocomplete="off" style="max-width:200px"><select id="bot-count" aria-label="How many bets"><option value="1">1 bet</option><option value="3" selected>3 bets</option><option value="5">5 bets</option><option value="10">10 bets</option></select><button id="bot-go" type="button">Place random bets</button></div>
+    <p class="note" id="bot-out">Random market, random side, a random amount from their wallet. They are real bets with that player's play money.</p>
     <h3 style="margin:12px 0 4px">A name that should not be on the table</h3>
     <div class="bar"><input id="rename-name" aria-label="Player name now" placeholder="name now" maxlength="24" autocomplete="off" style="max-width:180px"><input id="rename-to" aria-label="New name" placeholder="new name (blank: player N)" maxlength="24" autocomplete="off" style="max-width:220px"><button id="rename-go" type="button">Rename</button></div>
     <p class="note">Their money, positions and sign-in link stay as they are. They are told.</p>
@@ -355,32 +400,16 @@ section.deal .go-short{background:transparent;color:var(--paper);border:1.5px so
     <h3 style="margin:12px 0 4px">Live markets</h3>
     <div id="admin-rows" style="display:flex;flex-direction:column;gap:10px"></div>
     <div><button id="admin-reset">End the season (only when every market has ended)</button></div>
+    </div>
   </section>
 </main>
-<div id="hero" style="padding:8px 20px 28px;display:flex;flex-direction:column;align-items:center;gap:10px">
-  <div style="position:relative;width:min(560px,100%)">
-    <img src="/vagueboy.webp?v=3" width="640" height="913" alt="A goblin in a tavern holding a pint. The caption reads: What's the matter vagueboy, afraid you might say something?" style="display:block;width:100%;height:auto">
-    <div class="dark" style="position:absolute;left:6%;right:6%;bottom:6%;background:rgba(0,0,0,.9);border:1px solid var(--line2);border-radius:16px;padding:12px">
-      <p id="send-hint" style="margin:0;font-size:16px;text-align:center">Seen a vagueboy? Pick a name at the top, then send the post here.</p>
-      <section aria-labelledby="h-send" id="send-box" style="background:none;border:0;padding:0;gap:8px" hidden>
-        <h2 id="h-send" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)">Send a vague post</h2>
-        <form id="send-form" style="display:flex;flex-direction:column;gap:8px">
-          <input id="send-link" aria-label="Link to the post on X" autocomplete="off" inputmode="url" placeholder="Seen a vagueboy? Paste the x.com link">
-          <input id="send-text" type="hidden" value="">
-          <label style="display:flex;gap:10px;align-items:center;min-height:44px;font-size:13px"><input id="send-big" type="checkbox" style="width:22px;min-height:22px;flex:none"><span>From a big public account (100,000 followers or more).</span></label>
-          <button class="primary">Send to the moderator</button>
-        </form>
-      </section>
-    </div>
-  </div>
-  <p class="note" style="margin:0;text-align:center">Only rumors and vague hints. If the moderator lists it, you get a 250 spotter bonus.</p>
-  <div id="send-waiting" style="width:min(560px,100%)"></div>
-</div>
 <div id="toast" role="status" aria-live="polite"></div>
 <script>
 const $ = (id) => document.getElementById(id);
 /** Everyone starts a season with this much play money (millionths). Only for showing profit; the engine keeps the books. */
 const START = 10_000e6;
+// A bet's profit is what it is worth now less what was put in: the engine's `equity` minus `capital`. Not `pnl`
+// alone: that is only the part already settled, and leaves out what the position has gained or lost at the mark.
 /** "+521.02 (+5.2%)", coloured: a gain or loss in play USDC and as a share of `base`. */
 const gain = (amount, base) => { const a = Number(amount), pc = Number(base) > 0 ? (100 * a) / Number(base) : 0, sign = a > 0 ? "+" : a < 0 ? "\u2212" : ""; return el("span", { class: a > 0 ? "long" : a < 0 ? "short" : "mute", style: "white-space:nowrap" }, `${sign}${usd(Math.abs(a))} (${sign}${Math.abs(pc).toFixed(Math.abs(pc) < 10 ? 2 : 1)}%)`); };
 const usd = (v) => (v == null ? "" : (Number(v) / 1e6).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
@@ -540,7 +569,7 @@ function render() {
   }
 
   const row = (m) => el("button", { class: "row", "aria-current": String(picked === m.k), onclick: () => { pick(m); $("market").scrollIntoView({ block: "start", behavior: "smooth" }); } },
-    Object.assign(el("span", { class: "eyes" }), { innerHTML: eyes(mood(m), 22) }),
+    Object.assign(el("span", { class: "eyes" }), { innerHTML: eyes(mood(m), 17) }),
     el("b", {}, `${m.ticker}-USDC`),
     el("span", {}, m.open ? halfName(m.half) : outcomeText[m.outcome]),
     el("span", {}, pts(m.price)),
@@ -554,24 +583,14 @@ function render() {
     $("mine-rows").replaceChildren(...held.map((m) => {
       const pos = Number(m.seat.pos);
       return el("button", { type: "button", class: "row mine-row", "aria-current": String(picked === m.k), onclick: () => { pick(m); $("trade").scrollIntoView({ block: "center", behavior: "smooth" }); } },
-        Object.assign(el("span", { class: "eyes" }), { innerHTML: eyes(mood(m), 22) }),
+        Object.assign(el("span", { class: "eyes" }), { innerHTML: eyes(mood(m), 17) }),
         el("b", {}, `${m.ticker}-USDC`),
         el("span", { class: pos > 0 ? "long" : pos < 0 ? "short" : "mute" }, pos === 0 ? (m.open ? "no bet" : outcomeText[m.outcome]) : pos > 0 ? "Long" : "Short"),
-        el("span", {}, usd(m.seat.equity), el("div", { style: "font-size:12px;line-height:1.2" }, gain(m.seat.pnl, m.seat.capital))),
+        el("span", {}, usd(m.seat.equity), el("div", { style: "font-size:12px;line-height:1.2" }, gain(Number(m.seat.equity) - Number(m.seat.capital), m.seat.capital))),
         el("span", { "aria-hidden": "true" }, "→"));
     }));
     $("mine-total").replaceChildren(`In markets ${usd(inMarkets)} · wallet ${usd(s.me.wallet)} · worth ${usd(total)} · profit this season `, gain(total - START, START), mine ? ` · #${mine.rank ?? s.leaderboard.indexOf(mine) + 1} of ${s.players}` : "");
   }
-  // What other players just did. A row opens its market.
-  const acts = (s.activity ?? []).slice(0, 8);
-  $("feed").hidden = acts.length === 0;
-  $("feed-rows").replaceChildren(...acts.map((a) => {
-    const m = s.markets.find((x) => x.ticker === a.ticker && x.open) ?? s.markets.find((x) => x.ticker === a.ticker);
-    const money = a.paid ? ` for ${usd(a.paid)}` : "";
-    const did = a.what === "bought" ? el("span", { class: "long" }, "bought") : a.what === "sold" ? el("span", { class: "short" }, "sold") : a.what === "liquidated" ? el("span", { class: "short" }, "was liquidated in") : el("span", {}, "called it real:");
-    return el("button", { type: "button", class: "feed-row", onclick: () => { if (m) { pick(m); $("market").scrollIntoView({ block: "start", behavior: "smooth" }); } } },
-      el("span", {}, el("b", {}, a.name ?? "someone"), " ", did, " ", `${a.ticker}-USDC${money}`), el("span", { class: "mute" }, ago(a.ago)));
-  }));
   // A newcomer who has not traded yet gets one pointer to the trade box. Gone for good after the first trade.
   let traded = false; try { traded = localStorage.getItem("soon-traded") === "1"; } catch {}
   if (!traded && s.me && s.markets.some((m) => Number(m.seat?.pos ?? 0) !== 0)) { traded = true; try { localStorage.setItem("soon-traded", "1"); } catch {} }
@@ -592,7 +611,7 @@ function render() {
   $("no-markets").hidden = live.length > 0;
   $("ended-box").hidden = ended.length === 0;
   $("ended").replaceChildren(...ended.map(row));
-  if (picked == null) { const want = /^#M=([A-Z0-9_-]{1,24})$/.exec(location.hash.toUpperCase()) || /^\/M\/([A-Z0-9_-]{1,24})$/.exec(location.pathname.toUpperCase()); const hit = want && s.markets.find((m) => m.ticker === want[1]); if (hit) picked = hit.k; }
+  if (picked == null) { const want = /^#M=([A-Z0-9_-]{1,24})$/.exec(location.hash.toUpperCase()) || /^\/M\/([A-Z0-9_-]{1,24})$/.exec(location.pathname.toUpperCase()); const hit = want && s.markets.find((m) => m.ticker === want[1]); if (hit) { picked = hit.k; /* came by a market's link: start at that market, not at the top of the page */ setTimeout(() => $("market").scrollIntoView({ block: "start" }), 80); } }
   if (picked == null && live.length) picked = live[0].k;
   $("send-waiting").replaceChildren(...(s.me?.waiting ?? []).map((w) => el("div", { class: "kv" }, el("span", {}, `@${w.handle}`), el("span", { class: "mute" }, "waiting for the moderator"))));
 
@@ -627,7 +646,7 @@ function render() {
   $("m-text").hidden = !m.text || (!!id && frame.dataset.shown === id); // the short excerpt steps aside once X shows the post
   $("m-text").textContent = m.text ?? "";
   $("m-realif").textContent = m.real_if;
-  $("m-deadline").textContent = m.open ? `Proof has to land before the season ends${s.season_ends_at - s.now > 0 ? " (" + span(s.season_ends_at - s.now) + " left)" : ""}. If it doesn't, the market closes at its price and the rumor is listed again next season.` : "";
+  $("m-deadline").textContent = m.open ? (s.season_ends_at - s.now > 0 ? `Proof needed within ${span(s.season_ends_at - s.now)}, before the season ends.` : "Proof needed before the season ends.") : "";
   $("m-link").href = m.link;
   $("m-x").onclick = () => {
     // A post of your own, written for you: X opens with the words and the market's link filled in. Nothing is sent until you press Post there.
@@ -667,7 +686,7 @@ function render() {
   if (seat) {
     const worth = Number(seat.equity), rows = [];
     if (pos !== 0) {
-      rows.push(["Your bet", pos > 0 ? "Long: I want to believe" : "Short: nothing burger"], ["You put in", `${usd(seat.capital)} USDC`], ["Worth now", `${usd(worth)} USDC`], ["Profit so far", gain(seat.pnl, seat.capital)], ["If it is ruled real", `${usd(seat.equity_at_100)} USDC`]);
+      rows.push(["Your bet", pos > 0 ? "Long: I want to believe" : "Short: nothing burger"], ["You put in", `${usd(seat.capital)} USDC`], ["Worth now", `${usd(worth)} USDC`], ["Profit so far", gain(Number(seat.equity) - Number(seat.capital), seat.capital)], ["If it is ruled real", `${usd(seat.equity_at_100)} USDC`]);
       if (pos > 0) rows.push(["If it starves", "close to nothing"]);
     } else rows.push(["At this market", `${usd(worth)} USDC, no position`]);
     $("seat").replaceChildren(...rows.map(([k, v]) => el("div", { class: "kv" }, el("span", { class: "mute" }, k), el("b", { class: "mono" }, v))),
@@ -675,6 +694,7 @@ function render() {
         ...(pos !== 0 ? [el("button", { onclick: () => act(async () => { await api("POST", "/api/trade", { market: m.k, size: -pos }); await api("POST", "/api/cashout", { market: m.k }); toast("Position closed. The money is back in your wallet."); }) }, "Close and take the money")] : []),
         ...(pos === 0 && Number(seat.capital) + Number(seat.pnl) > 0 ? [el("button", { onclick: () => act(async () => { await api("POST", "/api/cashout", { market: m.k }); toast("Back in your wallet."); }) }, "Take the money back")] : []))] : []));
   }
+  $("lev-now").textContent = lev + "x";
   $("levs").replaceChildren(...[1, 2, 3].map((x) => el("button", { type: "button", "aria-pressed": String(lev === x), onclick: () => { lev = x; render(); refreshPreview(); } }, x + "x")));
   renderAdmin();
 }
@@ -688,7 +708,7 @@ async function sizeFor(m, amount, side) {
   let size = Math.max(1, Math.floor(side > 0 ? ((A * lev) / p) * 1e6 : (A / (100e6 - p)) * 1e6 * 1.2));
   let q = await ask(size);
   for (let i = 0; i < 14 && !q.accepted; i++) { size = Math.floor(size * 0.93); if (size < 1) throw new Error("That is too little to trade."); q = await ask(size); }
-  if (!q.accepted) throw new Error("The engine would not take that trade.");
+  if (!q.accepted) throw new Error("The game will not take a bet that size on this market right now. Try a smaller amount.");
   return { size: side * size, quote: q };
 }
 let previewTimer = null;
@@ -696,17 +716,25 @@ function refreshPreview() {
   clearTimeout(previewTimer);
   previewTimer = setTimeout(async () => {
     const m = picked == null ? null : state?.markets[picked], amount = Number($("amount").value.replace(/[,\s]/g, ""));
-    if (!m || !m.open || !state.me || !(amount > 0)) return ($("preview").textContent = "");
+    const blank = () => { $("preview").textContent = ""; $("pay-long").textContent = "long"; $("pay-short").textContent = "short"; };
+    if (!m || !m.open || !state.me || !(amount > 0)) return blank();
     try {
       const long = await sizeFor(m, amount, 1), short = await sizeFor(m, amount, -1);
       const liq = lev > 1 ? " A leveraged long is liquidated when the index falls past its margin, and the bleed alone will get it there." : " Never liquidated at 1x.";
+      // On each button, the one number that matters: what the bet pays if you are right. The engine's figures.
+      const round = (v) => Math.round(Number(v) / 1e6).toLocaleString("en-US");
+      $("pay-long").textContent = `${round(amount * 1e6)} \u2192 ${round(long.size * 100)} if real`;
+      $("pay-short").textContent = `keep ${round(-Number(short.quote.paid))} if it starves`;
       $("preview").textContent = `Long: you put in ${usd(amount * 1e6)} and the index goes to ${pts(long.quote.price_after)}. Worth ${usd(long.size * 100)} if it comes true.${liq}  Short: you lock ${usd(amount * 1e6)} and receive ${usd(-Number(short.quote.paid))} now; you keep that if it starves, and lose what you locked if it comes true.`;
-    } catch (e) { $("preview").textContent = e.message; }
+    } catch (e) { blank(); $("preview").textContent = e.message; }
   }, 350);
 }
 async function go(side) {
   const m = state.markets[picked], amount = Number($("amount").value.replace(/[,\s]/g, ""));
   if (!(amount > 0)) return toast("How much do you want to put in?");
+  // Asked before the engine is: more than the wallet holds can never go through, and the reason should be plain.
+  const wallet = Number(state.me?.wallet ?? 0) / 1e6;
+  if (amount > wallet) return toast(wallet >= 0.01 ? `You have ${usd(state.me.wallet)} in your wallet. Put in that or less.` : "Your wallet is empty: your money is in your bets. Close one to free some.");
   casePeek();
   await act(async () => {
     const { size } = await sizeFor(m, amount, side);
@@ -714,7 +742,9 @@ async function go(side) {
     try {
       const r = await api("POST", "/api/trade", { market: m.k, size });
       try { localStorage.setItem("soon-traded", "1"); } catch {}
-      toast(side > 0 ? `You're long. The index is now ${pts(r.price)}.` : `You're short. The index is now ${pts(r.price)}.`);
+      // Say where the player ends up, not which button was pressed: selling while long only trims the long.
+      const after = Number(r.seat?.pos ?? side), index = `The index is now ${pts(r.price)}.`;
+      toast(after === 0 ? `You're out of this one. ${index}` : Math.sign(after) === side ? `You're ${side > 0 ? "long" : "short"}. ${index}` : `That trimmed your ${after > 0 ? "long" : "short"}; you are still ${after > 0 ? "long" : "short"}. To get out, use "Close and take the money". ${index}`);
     } catch (e) {
       // The trade was refused: take the money back out if there is no position to keep it for.
       try { await api("POST", "/api/cashout", { market: m.k }); } catch { try { await api("POST", "/api/defund", { market: m.k, amount: Math.round(amount * 1e6) }); } catch {} }
@@ -775,12 +805,13 @@ function renderCall(m) {
   callSeen = sig;
   if (!m.open) return box.replaceChildren();
   const bond = usd(state.bond), proof = (href, label) => el("a", { href, target: "_blank", rel: "noopener noreferrer" }, label);
-  if (!c && !me) return box.replaceChildren(el("b", {}, "Did it come true? Open the briefcase."), el("div", { class: "note" }, "Nobody knows until someone opens it. Enter a name at the top, and if it turned out real, open it with the proof."));
+  if (!c && !me) return box.replaceChildren(el("b", {}, "Did it come true?"), el("div", { class: "note" }, "A player with proof can open the briefcase."));
   if (!c) {
     const ev = el("input", { placeholder: "https://... link to the proof", "aria-label": "Link to the proof that it is real", inputmode: "url", autocomplete: "off", style: "flex:1 1 220px" });
-    return box.replaceChildren(el("b", {}, "Did it come true? Open the briefcase."), el("div", { class: "note" }, "Nobody knows until someone opens it. If it turned out real, post the proof."),
-      el("div", { class: "bar" }, ev, el("button", { onclick: () => act(async () => { await api("POST", "/api/call", { market: m.k, evidence: ev.value }); toast(`Called. ${bond} bond posted.`); }) }, `Open the briefcase: call it real (${bond} bond)`)),
-      el("p", { class: "note" }, `If nobody disputes within 6 hours, it settles at 100 and you get the bond back plus ${usd(state.finder)}. If the moderator finds you wrong, the bond is gone.`));
+    // Folded to one line until someone has proof to post.
+    return box.replaceChildren(el("details", { class: "more" }, el("summary", { style: "font-size:15px;color:var(--paper);text-decoration:none" }, el("b", {}, "Did it come true? Open the briefcase")),
+      el("div", { class: "bar", style: "margin-top:8px" }, ev, el("button", { onclick: () => act(async () => { await api("POST", "/api/call", { market: m.k, evidence: ev.value }); toast(`Called. ${bond} bond posted.`); }) }, `Open the briefcase: call it real (${bond} bond)`)),
+      el("p", { class: "note", style: "margin:8px 0 0" }, `Undisputed for 6 hours, it settles at 100: bond back plus ${usd(state.finder)}. Wrong, and the bond is gone.`)));
   }
   const head = el("div", {}, el("b", {}, c.by), " says this is real: ", proof(c.evidence, "the proof"));
   if (c.disputed_by) return box.replaceChildren(head, el("div", {}, el("b", {}, c.disputed_by), " disputes it", ...(c.counter ? [": ", proof(c.counter, "their link")] : ["."])), el("div", { class: "mute" }, "The moderator decides. Whoever is right takes both bonds."));
@@ -816,6 +847,11 @@ async function adminDo(path, body, done) {
   try { await api("POST", path, body, key()); toast(done); queueSeen = ""; await refresh(); return true; } catch (e) { toast(e.message); return false; }
 }
 const halfSelect = () => { const sel = el("select", { "aria-label": "How fast it bleeds", style: "max-width:220px" }); for (const [v, t] of [[86400, "Halves every day"], [259200, "Halves every 3 days"], [604800, "Halves every week"]]) sel.append(el("option", { value: String(v) }, t)); return sel; };
+$("bot-go").onclick = async () => {
+  $("bot-go").disabled = true;
+  try { const r = await api("POST", "/api/admin/random-bets", { name: $("bot-name").value, count: Number($("bot-count").value) }, key()); $("bot-out").textContent = `${$("bot-name").value}: ${r.placed.join("; ")}.`; toast(`${r.placed.length} placed.`); refresh(); }
+  catch (e) { toast(e.message); } finally { $("bot-go").disabled = false; }
+};
 $("rename-go").onclick = async () => {
   try { const r = await api("POST", "/api/admin/rename", { name: $("rename-name").value, to: $("rename-to").value }, key()); $("rename-name").value = $("rename-to").value = ""; toast(`Renamed to ${r.name}.`); refresh(); } catch (e) { toast(e.message); }
 };
@@ -847,23 +883,26 @@ async function renderAdmin() {
     }));
     if (!live.length) $("admin-rows").replaceChildren(el("span", { class: "mute" }, "None."));
   }
-  if (!key()) return $("admin-queue").replaceChildren(el("span", { class: "mute" }, "Enter the moderator key to see them."));
-  loadTraffic();
+  // The tools stay out of sight until the server has accepted the key. That is tidiness, not the lock: the lock
+  // is the server refusing every moderator request without the key.
+  const unlock = (yes) => { $("admin-tools").hidden = !yes; $("admin-locked").hidden = yes; };
+  if (!key()) { unlock(false); return $("admin-queue").replaceChildren(el("span", { class: "mute" }, "Enter the moderator key to see them.")); }
   const call = ++queueCall;
   let data;
-  try { data = await api("GET", "/api/admin/queue", undefined, key()); } catch (e) { if (call === queueCall) { queueSeen = ""; $("admin-queue").replaceChildren(el("span", { class: "mute" }, e.message)); } return; }
+  try { data = await api("GET", "/api/admin/queue", undefined, key()); unlock(true); loadTraffic(); } catch (e) { unlock(false); if (call === queueCall) { queueSeen = ""; $("admin-queue").replaceChildren(el("span", { class: "mute" }, e.message)); } return; }
   if (call !== queueCall) return;
   const qsig = JSON.stringify(data.queue.map((q) => q.id));
   if (qsig === queueSeen) return;
   queueSeen = qsig;
   if (!data.queue.length) return $("admin-queue").replaceChildren(el("span", { class: "mute" }, "Nothing waiting."));
   $("admin-queue").replaceChildren(...data.queue.map((q) => {
-    const realIf = el("input", { maxlength: "200", placeholder: "It counts as real if...", "aria-label": "It counts as real if", style: "flex:1 1 260px" }), half = halfSelect();
+    const realIf = el("input", { maxlength: "200", placeholder: "It counts as real if...", "aria-label": "It counts as real if", style: "flex:1 1 260px", value: q.suggest ?? "" }), half = halfSelect();
     const opening = el("input", { inputmode: "numeric", placeholder: "opening (optional)", "aria-label": "Opening level", style: "max-width:160px" });
     const words = el("input", { maxlength: "280", placeholder: "The post's words, for its share card (optional)", "aria-label": "The post's words", style: "flex:1 1 100%", value: q.text ?? "" });
     return el("div", { class: "box" },
       el("div", { class: "bar" }, el("a", { href: q.link, target: "_blank", rel: "noopener noreferrer" }, `Open @${q.handle}'s post on X`), el("span", { class: "mute" }, `sent by ${q.by} ${q.sent_minutes_ago} min ago; posted ${span(q.posted_minutes_ago * 60)} ago`)),
       el("div", { class: "quote" }, q.text ?? "(no text given)"),
+      ...(q.suggest ? [el("div", { class: "mute" }, `${q.by} suggests it is real if: ${q.suggest} (filled in below; edit it or replace it)`)] : []),
       el("div", { class: "mute" }, q.advice ? `AI on the text: ${q.advice.qualifies ? "vague enough" : "not vague enough"}, ${q.advice.vagueness} / 100. ${q.advice.reason}` : "AI: not judged (no key connected, or no text given)."),
       el("div", { class: "bar" }, words),
       el("div", { class: "bar" }, realIf, half, opening,
@@ -876,12 +915,35 @@ async function refresh() {
   try { state = await api("GET", "/api/state"); } catch { return; }
   if (!state.me && token) { token = null; try { localStorage.removeItem("soon-token"); } catch {} }
   render();
+  // The payouts on the trade buttons follow the market shown, the player and its price.
+  const shown = picked == null ? null : state.markets[picked], key = shown ? `${shown.k}|${!!state.me}|${shown.price}` : "";
+  if (key !== previewFor) { previewFor = key; refreshPreview(); }
 }
+let previewFor = "";
 $("signup").addEventListener("submit", (e) => {
   e.preventDefault();
   act(async () => { const r = await api("POST", "/api/signup", { name: $("name").value }); token = r.token; try { localStorage.setItem("soon-token", token); localStorage.setItem("soon-keep", "1"); } catch {} toast(`You're in, ${r.name}. You have 10,000 play money: pick a rumor and go long or short.`); }).then(refreshPreview);
 });
-for (const id of ["guest-long", "guest-short"]) $(id).onclick = () => { $("name").scrollIntoView({ block: "center", behavior: "smooth" }); $("name").focus({ preventScroll: true }); toast("Enter a name first. It takes two seconds."); };
+// A visitor at a market's trade box joins and bets in one go: a name, a side, and the first 500 is on it.
+let joining = false;
+async function joinAndBet(side) {
+  const name = $("guest-name").value.trim() || $("name").value.trim();
+  if (!name) { $("guest-name").focus(); return toast("Type a name first. It takes two seconds."); }
+  if (joining) return;
+  joining = true;
+  try {
+    const r = await api("POST", "/api/signup", { name });
+    token = r.token;
+    try { localStorage.setItem("soon-token", token); localStorage.setItem("soon-keep", "1"); } catch {}
+    await refresh();
+    $("amount").value = "500";
+    await go(side);
+    $("trade").scrollIntoView({ block: "center", behavior: calm() ? "auto" : "smooth" });
+  } catch (e) { toast(e.message); } finally { joining = false; }
+}
+$("guest-long").onclick = () => joinAndBet(1);
+$("guest-short").onclick = () => joinAndBet(-1);
+$("guest-name").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); toast("Now pick a side: I want to believe, or Nothing burger."); $("guest-long").focus(); } });
 // The ball: asked, it shakes and answers in the short, flat voice of a fortune ball. It never repeats itself twice in a row.
 const BALL = [["SOON", "SOON."], ["VERY SOON", "VERY SOON."], ["2 MORE WEEKS", "TWO MORE WEEKS."], ["BIG", "BIG THINGS COMING."], ["CAN'T SAY", "CAN'T SAY MORE."], ["👀", "👀"], ["WATCH", "WATCH THIS SPACE."], ["TRUST ME", "SOURCE: TRUST ME."], ["HUGE", "HUGE IF TRUE."], ["HAZY", "REPLY HAZY. POST DELETED."], ["BRIEFED", "WE WERE BRIEFED. IT'S A BIG DEAL."], ["COOKING", "THEY ARE COOKING."], ["NOTHING", "NOTHING BURGER."], ["IYKYK", "IF YOU KNOW, YOU KNOW."], ["NFA", "NOT FINANCIAL ADVICE. LONG."], ["NFA", "NOT FINANCIAL ADVICE. SHORT."], ["LATER", "ASK AGAIN AFTER THE ANNOUNCEMENT."], ["VAGUE", "OUTLOOK VAGUE."], ["IMMINENT", "IMMINENT. FOR SIX MONTHS NOW."], ["NO", "MY SOURCES SAY NO. THEY'RE VAGUE TOO."]];
 // Asked, it is shaken the way a hand shakes it (up and down, uneven, a different shake each time), with the eyes
@@ -938,8 +1000,8 @@ for (const e of document.querySelectorAll("#legend [data-eyes]")) e.innerHTML = 
 $("send-form").addEventListener("submit", (e) => {
   e.preventDefault();
   act(async () => {
-    await api("POST", "/api/post", { link: $("send-link").value, text: $("send-text").value, big: $("send-big").checked });
-    $("send-link").value = ""; $("send-text").value = ""; $("send-big").checked = false;
+    await api("POST", "/api/post", { link: $("send-link").value, text: $("send-text").value, big: $("send-big").checked, suggest: $("send-suggest").value });
+    $("send-link").value = ""; $("send-text").value = ""; $("send-suggest").value = ""; $("send-big").checked = false;
     toast("Sent to the moderator. You will get a notice when it is decided.");
   });
 });

@@ -26,6 +26,8 @@ Status: v0 research code. Not audited. Never describe it as safe for real funds.
   SOON index perp (`docs/soon-perp.md`): rules of one market, their proofs, the whole game with `Conserved`
   for every operation, and the `soon-perp` binary (`docs/perp-protocol.md`, `scripts/perp-test.sh`). Its server
   is `server/src/perpgame.ts`, `perphttp.ts`, `main.ts` and `server/public/perp.html`.
+- `Soon/Tick.lean`: the tick and a ruling in the engine's own order (sync, liquidate, then decide fading; a
+  ruling liquidates first), with proofs. Claude Code's lane. The binary's `tick` and `rule_real` only call it.
 - `Soon/Table.lean`: what the game does to one market's engine besides trading (fresh engine, new account,
   `closeAt`, `closeAll`, `realize`, `takeOver`, payout), with proofs. Moved unchanged out of the heat game's
   `Soon/Lite.lean` and `Soon/Game.lean`, which are deleted.

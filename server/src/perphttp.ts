@@ -1,6 +1,6 @@
 // The HTTP API the SOON index web app talks to. JSON in, JSON out. Sign-in is a stub: a name gets a token.
 import type { Traffic } from "./traffic.ts";
-import { marketCard, seasonCard } from "./card.ts";
+import { ballCard, marketCard, seasonCard } from "./card.ts";
 import { gzipSync } from "node:zlib";
 import { createServer } from "node:http";
 import type { IncomingMessage, Server } from "node:http";
@@ -8,6 +8,15 @@ import { readFileSync } from "node:fs";
 import type { PerpGame, Result } from "./perpgame.ts";
 
 const page = () => readFileSync(new URL("../public/perp.html", import.meta.url));
+/** The ball's answers, read from the page itself so the two cannot drift: [the word in its window, the full answer]. */
+let answers: Array<[string, string]> | undefined;
+export function ballAnswers(): Array<[string, string]> {
+  if (!answers) {
+    const found = /^const BALL = (\[\[.*\]\]);$/m.exec(page().toString("utf8"));
+    answers = found ? (JSON.parse(found[1]) as Array<[string, string]>) : [];
+  }
+  return answers;
+}
 const picture = readFileSync(new URL("../public/vagueboy.webp", import.meta.url));
 const ball_hero_img = readFileSync(new URL("../public/ball-hero.webp", import.meta.url));
 const ball_sq_img = readFileSync(new URL("../public/ball-cut.webp", import.meta.url));
@@ -118,9 +127,19 @@ export function serve(game: PerpGame, clock: () => number, adminKey?: string, tr
         return res.end(picture);
       }
       // A market's own address, /m/TICKER: the same page, with a link preview about that market, and its card.
-      const shared = method === "GET" ? /^\/M\/([A-Z0-9_-]{1,24})(\.PNG)?$/.exec(url.pathname.toUpperCase()) : null;
+      // /m/TICKER/ball/N is the same market with the ball's answer number N as its preview and card.
+      const shared = method === "GET" ? /^\/M\/([A-Z0-9_-]{1,24})(?:\/BALL\/(\d{1,3}))?(\.PNG)?$/.exec(url.pathname.toUpperCase()) : null;
       const sharedMarket = shared ? game.share(shared[1]) : undefined;
-      if (shared?.[2]) {
+      const answer = shared?.[2] === undefined ? undefined : ballAnswers()[Number(shared[2])];
+      if (shared?.[3] && shared[2] !== undefined) {
+        if (!sharedMarket || !answer) return send(404, { ok: false, error: "No such answer." });
+        const slot = `ball ${sharedMarket.ticker} ${Number(shared[2])}`;
+        let png = cards.get(slot);
+        if (!png) { png = { words: slot, picture: ballCard({ ticker: sharedMarket.ticker, word: answer[0], says: answer[1] }) }; cards.set(slot, png); if (cards.size > 200) cards.delete(cards.keys().next().value!); }
+        res.writeHead(200, { "content-type": "image/png", "cache-control": "public, max-age=3600" });
+        return res.end(png.picture);
+      }
+      if (shared?.[3]) {
         if (!sharedMarket) return send(404, { ok: false, error: "No such market." });
         const words = JSON.stringify(sharedMarket);
         let png = cards.get(sharedMarket.ticker);
@@ -151,6 +170,13 @@ export function serve(game: PerpGame, clock: () => number, adminKey?: string, tr
             .replace(/<meta property="og:title" content="[^"]*">/, `<meta property="og:title" content="${esc(title)}">`)
             .replace(/<meta property="og:description" content="[^"]*">/, `<meta property="og:description" content="${esc(about)}">`)
             .replace(/<meta property="og:image" content="[^"]*">/, `<meta property="og:image" content="__ORIGIN__/m/${sharedMarket.ticker}.png">\n<meta property="og:url" content="__ORIGIN__/m/${sharedMarket.ticker}">`);
+          if (answer) {
+            const said = /[A-Z]/.test(answer[1]) ? `\u201c${answer[1]}\u201d` : "It just looked at me.";
+            html = html
+              .replace(/<meta property="og:title" content="[^"]*">/, `<meta property="og:title" content="${esc(`I asked the ball about ${sharedMarket.ticker}-USDC. ${said}`)}">`)
+              .replace(`__ORIGIN__/m/${sharedMarket.ticker}.png`, `__ORIGIN__/m/${sharedMarket.ticker}/ball/${Number(shared![2])}.png`)
+              .replace(`content="__ORIGIN__/m/${sharedMarket.ticker}">`, `content="__ORIGIN__/m/${sharedMarket.ticker}/ball/${Number(shared![2])}">`);
+          }
         }
         if (results) {
           const esc = (t: string) => t.replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]!);

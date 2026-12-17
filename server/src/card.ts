@@ -65,9 +65,9 @@ export function writePng(p: Picture): Buffer {
 }
 
 const asset = (name: string) => readFileSync(new URL(`../public/${name}`, import.meta.url));
-let loaded: { base: Picture; season: Picture; sheet: Picture; faces: Record<string, Face> } | undefined;
+let loaded: { base: Picture; season: Picture; ball: Picture; sheet: Picture; faces: Record<string, Face> } | undefined;
 function assets() {
-  return (loaded ??= { base: readPng(asset("card-base.png")), season: readPng(asset("card-season.png")), sheet: readPng(asset("card-glyphs.png")), faces: JSON.parse(asset("card-glyphs.json").toString("utf8")) });
+  return (loaded ??= { base: readPng(asset("card-base.png")), season: readPng(asset("card-season.png")), ball: readPng(asset("card-ball.png")), sheet: readPng(asset("card-glyphs.png")), faces: JSON.parse(asset("card-glyphs.json").toString("utf8")) });
 }
 
 /** Letters the sheet does not have (emoji, other scripts) are left out; a few common ones are swapped for a near one. */
@@ -154,6 +154,42 @@ export function marketCard(words: CardWords): Buffer {
   const name = known(faces.ticker, `${words.ticker}-USDC`), big = widthOf(faces.ticker, name, -1.5);
   if (big <= 560) draw(card, sheet, faces.ticker, name, 1140 - big, 40, ink, -1.5);
   else { const small = known(faces.rule, name); draw(card, sheet, faces.rule, small, 1140 - widthOf(faces.rule, small, 0), 50, ink); }
+  return writePng(card);
+}
+
+export interface BallWords { ticker: string; word: string; says: string }
+
+/** The card for one answer of the ball about one market: the answer in large letters, and the short word in the ball's window. */
+export function ballCard(words: BallWords): Buffer {
+  const { ball: base, sheet, faces } = assets();
+  const card: Picture = { ...base, data: Buffer.from(base.data) };
+  const ink: [number, number, number] = [10, 10, 10], mute: [number, number, number] = [94, 90, 84], line: [number, number, number] = [227, 221, 214];
+  const left = 60, width = 680;
+  let y = 138;
+  draw(card, sheet, faces.small, "I ASKED THE BALL ABOUT", left, y, mute, 2.5);
+  y += faces.small.line + 2;
+  draw(card, sheet, faces.ticker, wrap(faces.ticker, known(faces.ticker, `${words.ticker}-USDC`), width, 1, -1.5)[0], left, y, ink, -1.5);
+  y += faces.ticker.line + 14;
+  fill(card, left, y, width, 2, line);
+  y += 22;
+  // An answer with no letters we can draw (the one that is only a pair of eyes): the ball keeps its eyes and the card says so.
+  const says = known(faces.shout, words.says), word = known(faces.window, words.word);
+  draw(card, sheet, faces.small, says ? "IT SAID" : "IT SAID NOTHING", left, y, mute, 2.5);
+  y += faces.small.line + 6;
+  for (const l of wrap(faces.shout, says || "IT JUST LOOKED AT ME.", width, 3, -2.6)) { draw(card, sheet, faces.shout, l, left - 3, y, ink, -2.6); y += 70; }
+  if (says && word) {
+    // The window of the ball in card-ball.png: an ellipse centred here. Cover the eyes, then set the word in the middle.
+    const cx = 963.6, cy = 311.2, rx = 93.6, ry = 99.2, glass = [238, 235, 233];
+    for (let j = Math.floor(cy - ry); j <= Math.ceil(cy + ry); j++) for (let i = Math.floor(cx - rx); i <= Math.ceil(cx + rx); i++) {
+      const d = Math.hypot((i + 0.5 - cx) / rx, (j + 0.5 - cy) / ry), a = Math.max(0, Math.min(1, (1 - d) * rx)); // soft over the last pixel
+      if (a === 0) continue;
+      const o = (j * card.width + i) * 3;
+      for (let k = 0; k < 3; k++) card.data[o + k] = Math.round(card.data[o + k] * (1 - a) + glass[k] * a);
+    }
+    const rows = wrap(faces.window, word, 150, 3, -0.8), step = 31;
+    let top = Math.round(cy - (rows.length * step) / 2 - 3);
+    for (const l of rows) { draw(card, sheet, faces.window, l, Math.round(cx - widthOf(faces.window, l, -0.8) / 2), top, ink, -0.8); top += step; }
+  }
   return writePng(card);
 }
 

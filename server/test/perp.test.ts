@@ -354,6 +354,42 @@ test("a market has its own address: the page with that market's preview, and a c
   assert.equal((await fetch(`${base}/m/NOBODY.png`)).status, 404);
 });
 
+test("the ball's answer about a market has its own address, preview and card", async (t) => {
+  const { serve, ballAnswers } = await import("../src/perphttp.ts");
+  const { readPng } = await import("../src/card.ts");
+  const game = await open();
+  const server = serve(game, () => 100, "k").listen(0);
+  t.after(() => { server.close(); game.stop(); });
+  await new Promise((r) => server.once("listening", r));
+  const base = `http://localhost:${(server.address() as any).port}`;
+  assert.equal((await game.addByModerator({ link: link(601), realIf: "The thing it hints at is announced.", half: 86400, text: "something is coming" }, 0)).ok, true);
+  const ticker = ((await game.view(10)) as any).markets[0].ticker;
+  // The answers come from the page's own list.
+  const all = ballAnswers();
+  assert.ok(all.length >= 20);
+  const huge = all.findIndex((a) => a[1] === "HUGE IF TRUE."), eyes = all.findIndex((a) => !/[A-Z]/.test(a[1]));
+  assert.ok(huge >= 0 && eyes >= 0);
+
+  const page = await (await fetch(`${base}/m/${ticker}/ball/${huge}`)).text();
+  assert.match(page, new RegExp(`<meta property="og:image" content="${base}/m/${ticker}/ball/${huge}\\.png">`));
+  assert.match(page, new RegExp(`<meta property="og:url" content="${base}/m/${ticker}/ball/${huge}">`));
+  assert.match(page, new RegExp(`<meta property="og:title" content="I asked the ball about ${ticker}-USDC\\. “HUGE IF TRUE\\.”">`));
+  assert.match(await (await fetch(`${base}/m/${ticker}/ball/${eyes}`)).text(), /It just looked at me\./);
+  // Every answer draws a card of the right size, the wordless one included.
+  for (let k = 0; k < all.length; k++) {
+    const card = await fetch(`${base}/m/${ticker.toLowerCase()}/ball/${k}.png`);
+    assert.equal(card.headers.get("content-type"), "image/png");
+    const picture = readPng(Buffer.from(await card.arrayBuffer()));
+    assert.deepEqual([picture.width, picture.height], [1200, 630]);
+  }
+  // An answer that does not exist: the market's ordinary preview, and no picture. A market that does not exist: no picture.
+  assert.match(await (await fetch(`${base}/m/${ticker}/ball/999`)).text(), new RegExp(`og:image" content="${base}/m/${ticker}\\.png"`));
+  assert.equal((await fetch(`${base}/m/${ticker}/ball/999.png`)).status, 404);
+  assert.equal((await fetch(`${base}/m/NOBODY/ball/0.png`)).status, 404);
+  // The market's own card still works.
+  assert.equal((await fetch(`${base}/m/${ticker}.png`)).headers.get("content-type"), "image/png");
+});
+
 test("card text: letters the sheet lacks are dropped, long text ends with an ellipsis", async () => {
   const { wrap, marketCard, readPng } = await import("../src/card.ts");
   const { readFileSync } = await import("node:fs");

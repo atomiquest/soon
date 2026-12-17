@@ -2,43 +2,43 @@
   {
     "link": "https://x.com/mert/status/2132612093082022086",
     "text": "…the set of news coming up in january will make the bears sweat blood soon",
-    "real_if": "Helius or the Solana Foundation announces a major product, launch or partnership.",
+    "real_if": "After this post, Helius or the Solana Foundation announces a major product, launch or partnership. Anything announced before it does not count.",
     "half": 604800
   },
   {
     "link": "https://x.com/clavicular/status/2132533241047310417",
     "text": "Therefore I am deciding that I will not be confirming Satoshi's identity.",
-    "real_if": "Clavicular posts on X again that he will reveal, or has proof of, who Satoshi is. Only his own post counts. Naming anyone here gets the call rejected.",
+    "real_if": "After this post, Clavicular posts on X that he will reveal, or has proof of, who Satoshi is. Only his own post counts. Naming anyone here gets the call rejected.",
     "half": 259200
   },
   {
     "link": "https://x.com/mert/status/2131117264627978724",
     "text": "…something may happen sooner than most had realized. unfortunately confidential.",
-    "real_if": "Mert posts on X that the something from this post happened, or says what it was. Only his own post counts.",
+    "real_if": "After this post, Mert posts on X that the something happened, or says what it was. Only his own post counts.",
     "half": 259200
   },
   {
     "link": "https://x.com/eastdakota/status/2128329678633287903",
     "text": "Yes, we were briefed on something. Yes, it's a big deal.",
-    "real_if": "Cloudflare or a US agency (NIST, CISA, NSA) publicly says what the something was: a real break of or attack on today's encryption. \"Trust us\" does not count.",
+    "real_if": "After this post, Cloudflare or a US agency (NIST, CISA, NSA) publicly says what the something was: a real break of or attack on today's encryption. \"Trust us\" does not count.",
     "half": 604800
   },
   {
     "link": "https://x.com/Polymarket/status/2132844420907360371",
     "text": "…rogue AI could take over the entire internet as early as 2027.",
-    "real_if": "A rogue AI takes over the entire internet. If you can still read this, it has not.",
+    "real_if": "After this post, a rogue AI takes over the entire internet. If you can still read this, it has not.",
     "half": 259200
   },
   {
     "link": "https://x.com/therealchaseeb/status/2132858605112332293",
     "text": "i might actually buy some coins soon",
-    "real_if": "Chase posts on X that he bought coins, or names one he bought. Only his own post counts. \"Still thinking about it\" does not.",
+    "real_if": "After this post, Chase posts on X that he bought coins, or names one he bought. Only his own post counts. \"Still thinking about it\" does not.",
     "half": 259200
   },
   {
     "link": "https://x.com/MustStopMurad/status/2123110858276618599",
     "text": "Something biblical is coming. Mark my words.",
-    "real_if": "Murad posts on X what the biblical thing was, pointing back to this post. Only his own post counts. \"It is still coming\" does not.",
+    "real_if": "After this post, Murad posts on X what the biblical thing was, pointing back to it. Only his own post counts. \"It is still coming\" does not.",
     "half": 259200
   }
 ]

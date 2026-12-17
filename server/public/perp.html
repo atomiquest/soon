@@ -312,6 +312,7 @@ section.deal .go-short{background:transparent;color:var(--paper);border:1.5px so
         <div style="flex:1 1 200px;min-width:0;display:flex;flex-direction:column;gap:6px">
           <h2 id="h-oracle" style="margin:0">Long or short? Can't decide? Ask the ball.</h2>
           <p id="ball-says" aria-live="polite" style="margin:0;font:800 clamp(24px,4vw,36px)/1.05 'Inter Tight',sans-serif;letter-spacing:-.02em;min-height:1.05em">SHAKE ME</p>
+          <div class="bar" id="ball-share" hidden><button id="ball-x" type="button" style="background:var(--paper);color:var(--ink);border-color:var(--paper)">Share on X</button><button id="ball-card" type="button">Copy card image</button></div>
         </div>
       </div>
     </section>
@@ -611,7 +612,7 @@ function render() {
   $("no-markets").hidden = live.length > 0;
   $("ended-box").hidden = ended.length === 0;
   $("ended").replaceChildren(...ended.map(row));
-  if (picked == null) { const want = /^#M=([A-Z0-9_-]{1,24})$/.exec(location.hash.toUpperCase()) || /^\/M\/([A-Z0-9_-]{1,24})$/.exec(location.pathname.toUpperCase()); const hit = want && s.markets.find((m) => m.ticker === want[1]); if (hit) { picked = hit.k; /* came by a market's link: start at that market, not at the top of the page */ setTimeout(() => $("market").scrollIntoView({ block: "start" }), 80); } }
+  if (picked == null) { const want = /^#M=([A-Z0-9_-]{1,24})$/.exec(location.hash.toUpperCase()) || /^\/M\/([A-Z0-9_-]{1,24})(?:\/BALL\/\d{1,3})?$/.exec(location.pathname.toUpperCase()); const hit = want && s.markets.find((m) => m.ticker === want[1]); if (hit) { picked = hit.k; /* came by a market's link: start at that market, not at the top of the page */ setTimeout(() => $("market").scrollIntoView({ block: "start" }), 80); } }
   if (picked == null && live.length) picked = live[0].k;
   $("send-waiting").replaceChildren(...(s.me?.waiting ?? []).map((w) => el("div", { class: "kv" }, el("span", {}, `@${w.handle}`), el("span", { class: "mute" }, "waiting for the moderator"))));
 
@@ -945,6 +946,7 @@ $("guest-long").onclick = () => joinAndBet(1);
 $("guest-short").onclick = () => joinAndBet(-1);
 $("guest-name").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); toast("Now pick a side: I want to believe, or Nothing burger."); $("guest-long").focus(); } });
 // The ball: asked, it shakes and answers in the short, flat voice of a fortune ball. It never repeats itself twice in a row.
+// Each answer's place in this list is part of its share link (/m/TICKER/ball/N): add new ones at the end, keep the line in one piece.
 const BALL = [["SOON", "SOON."], ["VERY SOON", "VERY SOON."], ["2 MORE WEEKS", "TWO MORE WEEKS."], ["BIG", "BIG THINGS COMING."], ["CAN'T SAY", "CAN'T SAY MORE."], ["👀", "👀"], ["WATCH", "WATCH THIS SPACE."], ["TRUST ME", "SOURCE: TRUST ME."], ["HUGE", "HUGE IF TRUE."], ["HAZY", "REPLY HAZY. POST DELETED."], ["BRIEFED", "WE WERE BRIEFED. IT'S A BIG DEAL."], ["COOKING", "THEY ARE COOKING."], ["NOTHING", "NOTHING BURGER."], ["IYKYK", "IF YOU KNOW, YOU KNOW."], ["NFA", "NOT FINANCIAL ADVICE. LONG."], ["NFA", "NOT FINANCIAL ADVICE. SHORT."], ["LATER", "ASK AGAIN AFTER THE ANNOUNCEMENT."], ["VAGUE", "OUTLOOK VAGUE."], ["IMMINENT", "IMMINENT. FOR SIX MONTHS NOW."], ["NO", "MY SOURCES SAY NO. THEY'RE VAGUE TOO."]];
 // Asked, it is shaken the way a hand shakes it (up and down, uneven, a different shake each time), with the eyes
 // still showing. Then the window clouds over and the answer floats up into it, blurred at first. After a few
@@ -967,12 +969,13 @@ $("ball").onclick = () => {
   let k; do { k = Math.floor(Math.random() * BALL.length); } while (k === ballLast);
   ballLast = k; ballBusy = true; clearTimeout(ballRest);
   const still = calm(), b = $("ball"), win = $("ball-window");
-  win.className = ""; win.replaceChildren(); $("ball-says").textContent = "…";
+  win.className = ""; win.replaceChildren(); $("ball-says").textContent = "…"; $("ball-share").hidden = true;
   const show = () => {
     const word = el("span", {}, BALL[k][0]);
     win.replaceChildren(word); ballFit(win, word);
     if (!still) win.className = "rise";
     $("ball-says").textContent = BALL[k][1]; ballBusy = false;
+    ballAbout = picked; $("ball-share").hidden = ballMarket() == null;
     ballRest = setTimeout(() => {
       if (still) return win.replaceChildren();
       win.className = "sink";
@@ -988,6 +991,26 @@ $("ball").onclick = () => {
   frames.push({ transform: "none" });
   b.animate(frames, { duration: 900 });
   setTimeout(show, 900);
+};
+// The answer can be posted: X opens with the words and a link whose preview is a card with this answer on it.
+let ballAbout = null;
+const ballMarket = () => (state?.markets ?? []).find((m) => m.k === ballAbout && m.open);
+$("ball-x").onclick = () => {
+  const m = ballMarket(); if (!m || ballLast < 0) return;
+  const t = `${m.ticker}-USDC`, said = /[A-Z]/.test(BALL[ballLast][1]) ? `"${BALL[ballLast][1]}"` : "it just looked at me 👀";
+  const lines = [`long or short on ${t}? I asked the ball.\n\n${said}`, `${m.author} is vaguing again, so I asked the ball about ${t}.\n\n${said}`, `my research on ${t} is a ball.\n\n${said}`];
+  window.open(`https://x.com/intent/post?text=${encodeURIComponent(lines[Math.floor(Math.random() * lines.length)])}&url=${encodeURIComponent(`${location.origin}/m/${m.ticker}/ball/${ballLast}`)}`, "_blank", "noopener,noreferrer");
+};
+$("ball-card").onclick = async () => {
+  const m = ballMarket(); if (!m || ballLast < 0) return;
+  const src = `/m/${m.ticker}/ball/${ballLast}.png`;
+  try {
+    await navigator.clipboard.write([new ClipboardItem({ "image/png": fetch(src).then((r) => { if (!r.ok) throw new Error(); return r.blob(); }) })]);
+    toast("Card copied. Paste it into your post.");
+  } catch {
+    const a = el("a", { href: src, download: `SOON-${m.ticker}-ball.png` }); document.body.append(a); a.click(); a.remove();
+    toast("Card saved as a picture.");
+  }
 };
 for (const a of document.querySelectorAll(".ask-ball,.nav-ball")) a.onclick = (e) => { e.preventDefault(); $("oracle").scrollIntoView({ block: "center", behavior: "smooth" }); $("ball").focus({ preventScroll: true }); };
 // X's frame says how tall the post is; nothing else it sends is used.

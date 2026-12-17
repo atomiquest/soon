@@ -4,7 +4,7 @@
 set -eu
 lake build soon-perp >/dev/null
 fail=0
-for name in session court floor; do
+for name in session court floor found-fade-after-liquidation; do
   out=$(mktemp)
   .lake/build/bin/soon-perp < "tests/perp/$name.in" > "$out"
   if grep -q '"conserved":false' "$out"; then echo "FAIL: $name: a reply reports conserved=false"; fail=1; fi

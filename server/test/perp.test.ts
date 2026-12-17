@@ -325,6 +325,37 @@ test("the page gets the top of the players table, plus the reader's own row when
   assert.equal(last.markets[0].seat.player, 102);
 });
 
+// The fuzzer's finding (tests/perp/found-fade-after-liquidation): a long bought low, then a tick that liquidates it.
+const thinLong = async () => {
+  const game = await open();
+  const pat = ((await game.signup("pat")) as any).player as number;
+  assert.equal((await game.addByModerator({ link: link(600), text: "something is coming soon", ...terms, opening: 17 }, 0)).ok, true);
+  assert.equal((await game.fund(pat, 0, 161_116_712, 242_420)).ok, true);
+  assert.equal(((await game.trade(pat, 0, 149_619_626, 242_420)) as any).paid, 395_023_241);
+  return { game, pat };
+};
+
+test("a liquidation that takes the price to the floor fades the market in the same tick", async (t) => {
+  const { game, pat } = await thinLong();
+  t.after(() => game.stop());
+  const tick = (await game.tick(445_324)) as any;
+  assert.deepEqual([tick.markets[0].liquidated, tick.markets[0].faded, tick.quiet], [[pat], true, false]);
+  const v = (await game.view(445_324, pat)) as any;
+  assert.deepEqual([v.markets[0].outcome, v.markets[0].open], ["faded", false]);
+  assert.equal(v.me.wallet, 9_838_883_288);
+});
+
+test("a ruling runs the timer first: a long under its margin is liquidated, not paid at 100", async (t) => {
+  const { game, pat } = await thinLong();
+  t.after(() => game.stop());
+  // No tick since the long went under. Without the timer first, this ruling would pay it 149.6 units at 100.
+  const ruled = (await game.rule(0, "https://example.com/announcement", 445_324)) as any;
+  assert.match(ruled.error, /already ended|not live/);
+  const v = (await game.view(445_324, pat)) as any;
+  assert.equal(v.me.wallet, 9_838_883_288);
+  assert.match(v.me.notices.map((n: any) => n.text).join(" "), /Liquidated in BIGACCOUNT-USDC/);
+});
+
 test("a market has its own address: the page with that market's preview, and a card picture", async (t) => {
   const { serve } = await import("../src/perphttp.ts");
   const { readPng } = await import("../src/card.ts");
@@ -450,7 +481,7 @@ test("one player cannot flood the game: changes are limited per minute, and anot
   assert.equal((await post(bob.token, "/api/fund", { market: 0, amount: 1_000_000 })).status, 200);
 });
 
-test("the page gets what players just did, newest first, without the house", async (t) => {
+test("the game keeps what players just did, newest first, without the house, and does not send it to the page", async (t) => {
   const game = await open();
   t.after(() => game.stop());
   await game.signup("ada");
@@ -460,9 +491,72 @@ test("the page gets what players just did, newest first, without the house", asy
   await game.trade(0, 0, 5_000_000, 20);
   await game.fund(1, 0, 1000 * 1_000_000, 30);
   await game.trade(1, 0, -2_000_000, 40);
-  const acts = ((await game.view(100)) as any).activity;
+  const acts = game.recent(100) as any;
+  assert.equal("activity" in ((await game.view(100)) as any), false);
   assert.deepEqual(acts.map((a: any) => [a.name, a.what, a.ticker, a.ago]), [["bob", "sold", "BIGACCOUNT", 60], ["ada", "bought", "BIGACCOUNT", 80]]);
   // The money that changed hands is the engine's figure: about 5 units at an index near 15, and never negative.
   assert.ok(Number(acts[1].paid) > 70 * 1_000_000 && Number(acts[1].paid) < 90 * 1_000_000, String(acts[1].paid));
   assert.ok(Number(acts[0].paid) > 0, String(acts[0].paid));
+});
+
+test("a player can suggest what would prove a post real; the moderator sees it and still sets the terms", async (t) => {
+  const game = await open();
+  t.after(() => game.stop());
+  await game.signup("ada");
+  assert.equal((await game.submit(0, { link: link(600), bigAccount: true, suggest: "  they announce it on their own account  " }, 10)).ok, true);
+  const q = (game.queue(20) as any).queue[0];
+  assert.equal(q.suggest, "they announce it on their own account");
+  // The suggestion is not the terms: the moderator's own words are what the market gets.
+  assert.equal((await game.approve(q.id, { realIf: "the company announces the product", half: 86400 }, 30)).ok, true);
+  assert.equal(((await game.view(40)) as any).markets[0].real_if, "the company announces the product");
+});
+
+test("a look-alike of a taken name is taken; requests that cannot be read are the caller's fault, not a crash", async (t) => {
+  const { serve } = await import("../src/perphttp.ts");
+  const { skeleton } = await import("../src/perpgame.ts");
+  const game = await open();
+  const server = serve(game, () => 100, "k").listen(0);
+  t.after(() => { server.close(); game.stop(); });
+  await new Promise((r) => server.once("listening", r));
+  const base = `http://localhost:${(server.address() as any).port}`;
+  const ada = (await game.signup("atomique")) as any;
+  // Cyrillic а and о, full-width letters, a zero for an o, dots and spaces: all read as the same name.
+  for (const fake of ["аtomique", "atоmique", "ａｔｏｍｉｑｕｅ", "at0mique", "a.t.o.m.i.q.u.e", "Atomique", "ato mique"]) {
+    assert.equal(skeleton(fake), skeleton("atomique"), fake);
+    assert.match(((await game.signup(fake)) as any).error ?? "", /taken/, fake);
+  }
+  assert.equal((await game.signup("atomic")).ok, true);
+  assert.match(((await game.signup("аdmin")) as any).error ?? "", /kept for the game/); // Cyrillic а
+
+  assert.equal((await game.addByModerator({ link: link(600), realIf: "the thing it hints at is announced", half: 86400 }, 0)).ok, true);
+  const post = (path: string, body: string) => fetch(base + path, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${ada.token}` }, body });
+  assert.equal((await post("/api/trade", "{nope")).status, 400);
+  assert.equal((await post("/api/quote", JSON.stringify({ market: 0, size: 1e15 }))).status, 400);
+  const tooMuch = await post("/api/fund", JSON.stringify({ market: 0, amount: 20_000 * 1_000_000 }));
+  assert.match(((await tooMuch.json()) as any).error, /do not have that much/);
+  // A link checker's HEAD gets the page's headers, not "not found", and is not counted as a visit.
+  const head = await fetch(`${base}/`, { method: "HEAD" });
+  assert.deepEqual([head.status, head.headers.get("content-type")], [200, "text/html; charset=utf-8"]);
+  // The game still answers after all that.
+  assert.equal((await fetch(`${base}/api/state`)).status, 200);
+});
+
+test("the moderator can make a test player place random bets: ordinary deposits and trades, within the wallet", async (t) => {
+  const game = await open();
+  t.after(() => game.stop());
+  await game.signup("solana");
+  await game.signup("ada");
+  for (const n of [600, 700, 800]) assert.equal((await game.addByModerator({ link: `https://x.com/acct${n}/status/${String(link(n)).split("/").pop()}`, realIf: "the thing it hints at is announced", half: 86400 }, 0)).ok, true);
+  assert.match(((await game.randomBets("nobody", 3, 10)) as any).error, /No player/);
+  // A fixed sequence in place of chance, so the test is the same every time.
+  let n = 0; const seq = [0.1, 0.2, 0.3, 0.9, 0.8, 0.5, 0.5, 0.4, 0.6, 0.7, 0.2, 0.9];
+  const r = (await game.randomBets("Solana", 4, 20, () => seq[n++ % seq.length])) as any;
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.ok(r.placed.length >= 2 && r.placed.every((p: string) => /^(long|short) ACCT\d+-USDC with [\d,]+$/.test(p)), JSON.stringify(r.placed));
+  const v = (await game.view(30, 0)) as any;
+  assert.ok(Number(v.me.wallet) >= 0 && Number(v.me.wallet) < 10000 * U);
+  assert.equal(v.markets.filter((m: any) => m.seat && Number(m.seat.pos) !== 0).length >= 1, true);
+  assert.equal(game.recent(30).filter((a: any) => a.name === "solana").length, r.placed.length);
+  // Nobody else was touched.
+  assert.equal(Number(((await game.view(30, 1)) as any).me.wallet), 10000 * U);
 });

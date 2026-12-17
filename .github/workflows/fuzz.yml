@@ -1,0 +1,29 @@
+# A short fixed-seed pass of the fuzzer through the real soon-perp binary (server/scripts/fuzz-perp.ts).
+name: fuzz
+on:
+  push:
+    branches: [main]
+    paths: ["Soon/**", Soon.lean, SoonPerp.lean, lakefile.toml, lake-manifest.json, lean-toolchain, server/scripts/fuzz-perp.ts, server/src/engine.ts, .github/workflows/fuzz.yml]
+  pull_request:
+    paths: ["Soon/**", Soon.lean, SoonPerp.lean, lakefile.toml, lake-manifest.json, lean-toolchain, server/scripts/fuzz-perp.ts, server/src/engine.ts, .github/workflows/fuzz.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  fuzz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install elan (it reads the Lean version from lean-toolchain)
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Build the soon-perp binary
+        run: lake build soon-perp
+      - name: Five runs of 3,000 random steps, seeds 1 to 5, every check after every step
+        working-directory: server
+        run: node scripts/fuzz-perp.ts --seed 1 --steps 3000 --runs 5

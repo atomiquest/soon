@@ -21,6 +21,13 @@ export const MAX_LIVE_MARKETS = 20;
 export type Finished = { season: number; podium: Array<{ name: string | undefined; worth: unknown }>; players: number; rumors: number; real: number; burgers: number };
 /** Names a player cannot take: they would read as the game or its moderator speaking. Checked without spaces and dots. */
 const RESERVED = /^(s[o0👀]{1,2}n|tradesoon|moderator|mod|admin|house|thehouse|official|system|support)$/iu;
+/** A name as the eye reads it, for telling look-alikes apart: compatibility forms folded (full-width letters),
+ *  lower case, the Cyrillic and Greek letters that look like Latin ones swapped for them, and spaces, dots,
+ *  dashes and underscores dropped. Two names with the same skeleton are the same name to a reader. */
+const LOOKALIKE: Record<string, string> = { "а": "a", "е": "e", "о": "o", "р": "p", "с": "c", "х": "x", "у": "y", "і": "i", "ј": "j", "ѕ": "s", "к": "k", "м": "m", "т": "t", "в": "b", "н": "h", "α": "a", "ο": "o", "ρ": "p", "ε": "e", "ι": "i", "κ": "k", "ν": "v", "τ": "t", "υ": "u", "χ": "x", "0": "o", "1": "l" };
+export function skeleton(name: string): string {
+  return [...name.normalize("NFKC").toLowerCase()].map((ch) => LOOKALIKE[ch] ?? ch).join("").replace(/[\s_.\-]/g, "");
+}
 /** Rows of the players table sent to a page. */
 export const BOARD_ROWS = 100;
 /** How long one reading of the engine's state serves every reader, in milliseconds. */
@@ -72,7 +79,9 @@ const clean = (s: string | undefined, max: number): string => (s ?? "").replace(
 
 type Advice = { qualifies: boolean; vagueness: number; reason: string };
 type Listing = { handle: string; postId: string; text?: string; realIf: string; half: number; opening: number; vagueness: number | null };
-type Pending = { id: number; player: number; at: number; handle: string; postId: string; text?: string; advice?: Advice };
+type Pending = { id: number; player: number; at: number; handle: string; postId: string; text?: string; advice?: Advice;
+  /** What the sender thinks should count as real: a suggestion for the moderator, who sets the terms. */
+  suggest?: string };
 
 type Event =
   | { t: "signup"; name: string; token: string }
@@ -214,7 +223,7 @@ export class PerpGame {
     if (player < 0 || player === this.house()) return Promise.resolve(refuse("No player has that name."));
     const tidy = to.trim().slice(0, 24) || `player ${player}`;
     if (!/^[\p{L}\p{N}_ .-]{2,24}$/u.test(tidy)) return Promise.resolve(refuse("Names are 2 to 24 letters, digits, spaces, dots, dashes or underscores."));
-    if (this.players.some((p, i) => i !== player && p.name.toLowerCase() === tidy.toLowerCase())) return Promise.resolve(refuse("That name is taken."));
+    if (this.players.some((p, i) => i !== player && skeleton(p.name) === skeleton(tidy))) return Promise.resolve(refuse("That name is taken."));
     return this.apply({ t: "rename", player, name: tidy });
   }
 
@@ -231,8 +240,8 @@ export class PerpGame {
   signup(name: string): Promise<Result> {
     const tidy = name.trim().slice(0, 24);
     if (!/^[\p{L}\p{N}_ .-]{2,24}$/u.test(tidy)) return Promise.resolve(refuse("Names are 2 to 24 letters, digits, spaces, dots, dashes or underscores."));
-    if (this.players.some((p) => p.name.toLowerCase() === tidy.toLowerCase())) return Promise.resolve(refuse("That name is taken."));
-    if (RESERVED.test(tidy.replace(/[\s_.-]/g, ""))) return Promise.resolve(refuse("That name is kept for the game itself. Pick another."));
+    if (this.players.some((p) => skeleton(p.name) === skeleton(tidy))) return Promise.resolve(refuse("That name is taken."));
+    if (RESERVED.test(skeleton(tidy)) || RESERVED.test(tidy.replace(/[\s_.-]/g, ""))) return Promise.resolve(refuse("That name is kept for the game itself. Pick another."));
     return this.apply({ t: "signup", name: tidy, token: randomBytes(24).toString("hex") });
   }
 
@@ -271,7 +280,7 @@ export class PerpGame {
   }
 
   /** A player sends a post to the moderator. Nothing opens until the moderator approves it. */
-  async submit(player: number, post: { link: string; text?: string; bigAccount: boolean }, now: number): Promise<Result> {
+  async submit(player: number, post: { link: string; text?: string; bigAccount: boolean; suggest?: string }, now: number): Promise<Result> {
     const recent = (this.attempts.get(player) ?? []).filter((t) => t > now - 3600);
     if (recent.length >= MAX_SUBMISSIONS_PER_HOUR) return refuse("You can send 3 posts an hour. Try again later.");
     this.attempts.set(player, [...recent, now]);
@@ -289,7 +298,7 @@ export class PerpGame {
       if (verdict.off_limits.length > 0) return refuse(`Off limits: ${verdict.off_limits.join(", ")}.`);
       advice = { qualifies: verdict.qualifies && verdict.vagueness >= 60, vagueness: verdict.vagueness, reason: verdict.reason };
     }
-    const sent = await this.apply({ t: "pending", now, post: { id: this.pendingSeen, player, at: now, handle: link.handle, postId: link.postId, text, advice } });
+    const sent = await this.apply({ t: "pending", now, post: { id: this.pendingSeen, player, at: now, handle: link.handle, postId: link.postId, text, advice, suggest: clean(post.suggest, 200) || undefined } });
     return sent.ok ? { ok: true, pending: true } : sent;
   }
 
@@ -309,6 +318,12 @@ export class PerpGame {
     return this.finished.get(season);
   }
 
+  /** The last things players did, newest first. Kept, but no longer sent to the page: with few players it mostly
+   *  showed who was a test account. */
+  recent(now: number): Array<{ ago: number; name?: string; ticker: string; what: string; paid?: unknown }> {
+    return this.feed.slice(-12).reverse().map((f) => ({ ago: Math.max(0, now - f.now), name: this.players[f.player]?.name, ticker: f.ticker, what: f.what, paid: f.paid }));
+  }
+
   /** The words of a market for its share card and link preview: the live market with that ticker, else the latest. */
   share(ticker: string): { ticker: string; handle: string; text?: string; realIf: string; live: boolean } | undefined {
     const same = this.markets.filter((m) => m.ticker === ticker);
@@ -321,7 +336,7 @@ export class PerpGame {
       ok: true,
       opening_next: this.openingLevel(),
       calls: this.markets.flatMap((m, k) => (m.outcome === "live" && m.call ? [{ market: k, ticker: m.ticker, real_if: m.realIf, by: this.players[m.call.claimant]?.name, evidence: m.call.evidence, disputed_by: m.call.disputer === undefined ? null : this.players[m.call.disputer]?.name, counter: m.call.counter ?? null }] : [])),
-      queue: this.waiting(now).map((p) => ({ id: p.id, by: this.players[p.player]?.name, link: `https://x.com/${p.handle}/status/${p.postId}`, handle: p.handle, sent_minutes_ago: Math.floor((now - p.at) / 60), posted_minutes_ago: Math.max(0, Math.floor((this.wallClock() - postTime(p.postId)) / 60)), text: p.text ?? null, advice: p.advice ?? null })),
+      queue: this.waiting(now).map((p) => ({ id: p.id, suggest: p.suggest ?? null, by: this.players[p.player]?.name, link: `https://x.com/${p.handle}/status/${p.postId}`, handle: p.handle, sent_minutes_ago: Math.floor((now - p.at) / 60), posted_minutes_ago: Math.max(0, Math.floor((this.wallClock() - postTime(p.postId)) / 60)), text: p.text ?? null, advice: p.advice ?? null })),
     };
   }
 
@@ -358,9 +373,12 @@ export class PerpGame {
   }
 
   /** The moderator rules a post real, with a link to the evidence. Everything settles at 100. */
-  rule(market: number, evidence: string, now: number): Promise<Result> {
+  async rule(market: number, evidence: string, now: number): Promise<Result> {
     const url = evidence.trim();
-    if (!/^https:\/\/[^\s<>"']{4,300}$/.test(url)) return Promise.resolve(refuse("Give a link (https://...) to what makes it real."));
+    if (!/^https:\/\/[^\s<>"']{4,300}$/.test(url)) return refuse("Give a link (https://...) to what makes it real.");
+    // The timer runs first, so the ruling finds the market as the rules leave it at this moment: a long already
+    // under its margin is liquidated before the ruling, not paid at 100 because the ruling came before the timer.
+    if (this.markets[market]?.outcome === "live") await this.tick(now);
     return this.apply({ t: "rule", market, now, evidence: url });
   }
   /** A player calls a post real, with a link as evidence, and posts the bond. If nobody disputes it within the
@@ -414,6 +432,37 @@ export class PerpGame {
     return PerpGame.pass(await this.engine.send({ cmd: "quote", market, size, now: Math.max(now, this.lastNow), ...(player === undefined ? {} : { player, amount }) }));
   }
 
+  /**
+   * For testing: a named player places `count` random bets, as if they had tapped the buttons themselves. A
+   * random live market, a random side, a random amount from what is in their wallet. The sizes come from the
+   * engine's own quotes, the way the page finds them, and every bet is an ordinary deposit and trade in the log.
+   */
+  async randomBets(name: string, count: number, now: number, random: () => number = Math.random): Promise<Result> {
+    const player = this.players.findIndex((p) => p.name.toLowerCase() === name.trim().toLowerCase());
+    if (player < 0 || player === this.house()) return refuse("No player has that name.");
+    const placed: string[] = [];
+    for (let i = 0; i < Math.min(Math.max(1, Math.floor(count) || 1), 10); i++) {
+      const view = (await this.view(now, player)) as { markets: Array<{ k: number; open: boolean; ticker: string; price: unknown }>; me: { wallet: unknown } };
+      const live = view.markets.filter((m) => m.open), wallet = Number(view.me.wallet);
+      if (!live.length) return placed.length ? { ok: true, placed } : refuse("There is no live market to bet on.");
+      if (wallet < 50 * POINT) break;
+      const m = live[Math.floor(random() * live.length)], side = random() < 0.5 ? 1 : -1;
+      const amount = Math.round(Math.min(wallet * 0.4, (100 + random() * 1400) * POINT));
+      const price = Math.max(Number(m.price), 10_000);
+      let size = Math.max(1, Math.floor(side > 0 ? (amount / price) * POINT : (amount / (100 * POINT - price)) * POINT * 1.2)), fits = false;
+      for (let tries = 0; tries < 16 && size >= 1; tries++, size = Math.floor(size * 0.9)) {
+        const q = (await this.quote(m.k, side * size, now, player, amount)) as { ok: boolean; accepted?: boolean };
+        if (q.ok && q.accepted) { fits = true; break; }
+      }
+      if (!fits) continue;
+      if (!(await this.fund(player, m.k, amount, now)).ok) continue;
+      const traded = await this.trade(player, m.k, side * size, now);
+      if (traded.ok) placed.push(`${side > 0 ? "long" : "short"} ${m.ticker}-USDC with ${Math.round(amount / POINT).toLocaleString("en-US")}`);
+      else await this.cashOut(player, m.k, now); // refused after all: the deposit goes back
+    }
+    return placed.length ? { ok: true, placed } : refuse("No bet went through: the wallet may be empty.");
+  }
+
   /** The words shown for a listed post's terms, by its link. Not logged: the starter list sets them at every start. */
   retext(link: string, realIf: string): void {
     const match = X_LINK.exec(link.trim());
@@ -423,7 +472,20 @@ export class PerpGame {
 
   /** The timer: marks follow prices, longs under maintenance margin are liquidated, faded markets settle. */
   async tick(now: number): Promise<Result> {
-    const result = await this.apply({ t: "tick", now });
+    let result = await this.apply({ t: "tick", now });
+    // The engine's tick looks at a market's price before it liquidates there. A liquidation is a sale, and a sale
+    // can take the price to 0.5 or under: such a market would stay live, refusing every trade, until the next
+    // tick. So after a tick that liquidated someone, look once more at the same moment (at most three times;
+    // each look is an ordinary tick in the saved game).
+    type Row = { market: number; liquidated: number[]; faded: boolean; upheld: boolean; mark: unknown };
+    for (let look = 0; look < 3 && result.ok; look++) {
+      const rows = result.markets as Row[];
+      if (!rows.some((r) => r.liquidated.length > 0 && !r.faded && !r.upheld)) break;
+      const again = await this.apply({ t: "tick", now });
+      if (!again.ok) break;
+      const later = new Map((again.markets as Row[]).map((r) => [r.market, r]));
+      result = { ...result, quiet: false, markets: rows.map((r) => { const l = later.get(r.market); return l ? { ...r, liquidated: [...r.liquidated, ...l.liquidated], faded: l.faded, upheld: l.upheld, mark: l.mark } : r; }) };
+    }
     // A season ends on time: a week after it began, every market still live is closed at its mark (the engine's
     // void: positions are paid at the mark, bonds of an open call go back), and then the season resets.
     if (result.ok && now >= this.seasonStart + SEASON_SECONDS && this.players.length > 0) {
@@ -485,7 +547,6 @@ export class PerpGame {
       // Which build is answering (the commit Render deployed), so a deploy can be confirmed from outside.
       build: (process.env.RENDER_GIT_COMMIT ?? "").slice(0, 7) || undefined,
       markets,
-      activity: this.feed.slice(-12).reverse().map((f) => ({ ago: Math.max(0, at - f.now), name: this.players[f.player]?.name, ticker: f.ticker, what: f.what, paid: f.paid })),
       leaderboard,
       players: board.length,
       me: player === undefined ? null : { player, name: this.players[player]?.name, wallet: wallets[player], notices: (this.notices.get(player) ?? []).slice().reverse(), waiting: this.waiting(at).filter((p) => p.player === player).map((p) => ({ handle: p.handle, link: `https://x.com/${p.handle}/status/${p.postId}` })) },
@@ -616,10 +677,13 @@ export class PerpGame {
       case "fund":
       case "defund": {
         const reply = await this.engine.send({ cmd: event.t, now: this.at(event.now), player: event.player, market: event.market, amount: event.amount });
+        if (!reply.ok && reply.error === "refused") return refuse(event.t === "fund" ? "You do not have that much play money in your wallet, or that market has ended." : "You cannot take that much out: your bet there needs it as margin.");
         return PerpGame.pass(reply);
       }
       case "cashout": {
-        return PerpGame.pass(await this.engine.send({ cmd: "cash_out", now: this.at(event.now), player: event.player, market: event.market }));
+        const reply = await this.engine.send({ cmd: "cash_out", now: this.at(event.now), player: event.player, market: event.market });
+        if (!reply.ok && reply.error === "refused") return refuse("There is nothing of yours to take out of that market, or you still have a bet open there.");
+        return PerpGame.pass(reply);
       }
       case "trade": {
         const meta = this.markets[event.market];

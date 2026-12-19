@@ -1,7 +1,8 @@
 # Keeps the game awake. Render's free plan puts a service to sleep after 15 quiet minutes, and the next
 # visitor then waits about a minute for it to start: the worst moment to lose someone who clicked a link.
 # One request every ten minutes stops that. It asks for the game's state, which changes nothing and is not
-# counted as a visit. GitHub runs schedules late when it is busy, so a sleep can still slip through.
+# counted as a visit. GitHub runs schedules late when it is busy, so a sleep can still slip through. A host that
+# is just waking can answer 502 for a minute, so the request is tried for two minutes before it counts as a failure.
 name: awake
 on:
   schedule:
@@ -11,9 +12,9 @@ permissions: {}
 jobs:
   ping:
     runs-on: ubuntu-latest
-    timeout-minutes: 4
+    timeout-minutes: 6
     steps:
       - run: |
-          curl -fsS --retry 2 --retry-delay 20 --max-time 100 -o /tmp/state.json -w "%{http_code} in %{time_total}s\n" https://tradesoon.onrender.com/api/state
+          curl -fsS --retry 6 --retry-delay 20 --max-time 100 -o /tmp/state.json -w "%{http_code} in %{time_total}s\n" https://tradesoon.onrender.com/api/state
           # Which build answered, which season, how many players and live markets: enough to see a deploy landed.
           python3 -c "import json; s=json.load(open('/tmp/state.json')); print('build', s.get('build'), '| season', s.get('season'), '| players', s.get('players'), '| live markets', sum(1 for m in s.get('markets', []) if m.get('outcome') == 'live'))"

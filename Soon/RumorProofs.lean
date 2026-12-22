@@ -783,4 +783,62 @@ it does not. -/
 example : fadedAt < price ⟨99 * unit, 0, 1⟩ 0 0 * 5100 / unit ∧ price ⟨99 * unit, 0, 1⟩ 0 0 * 5050 / unit ≤ fadedAt := by
   decide +kernel
 
+/-! ## The floor under the shorts
+
+Issue #133. `underFloor` is what the game refuses. These are the facts about one trade; the game-level
+theorem, over any sequence of trades, is `Soon.RumorGame.selling_cannot_fade`. -/
+
+/-- The floor (2.0) is above the level a market fades at (0.5). -/
+theorem shortFloor_above_faded : fadedAt < shortFloor := by decide
+
+/-- A purchase is never under the floor. -/
+theorem buy_not_underFloor (c : Curve) (t : Nat) (net : Int) {size : Int} (h : 0 ≤ size) :
+    ¬ underFloor c t net size := fun hu => absurd hu.1 (by omega)
+
+/-- **A long can always close.** A sale that leaves the players' net position at or above zero is never under
+the floor, at any time, on any line, however low the price is. -/
+theorem close_not_underFloor (c : Curve) (t : Nat) {net size : Int} (h : 0 ≤ net + size) :
+    ¬ underFloor c t net size := fun hu => absurd hu.2.1 (by omega)
+
+/-- **One trade that is not under the floor cannot take the price to 0.5.** If the price at net zero and the
+price now are both above `fadedAt`, so is the price after the trade: a purchase raises the price; a sale that
+leaves the players flat or long leaves it at or above the price at net zero; any other sale that is not
+refused leaves it at or above `shortFloor`. -/
+theorem floor_keeps_above {c : Curve} {t : Nat} {net size : Int} (h0 : fadedAt < price c t 0)
+    (h1 : fadedAt < price c t net) (hf : ¬ underFloor c t net size) : fadedAt < price c t (net + size) := by
+  by_cases hs : 0 ≤ size
+  · exact Nat.lt_of_lt_of_le h1 (price_mono c t (by omega))
+  · by_cases hn : 0 ≤ net + size
+    · exact Nat.lt_of_lt_of_le h0 (price_mono c t hn)
+    · have hp : ¬ price c t (net + size) < shortFloor := fun hp => hf ⟨by omega, by omega, hp⟩
+      have := shortFloor_above_faded
+      omega
+
+/-! ### What a liquidation may sell (issue #152) -/
+
+/-- **Whatever `sellable` returns, a sale of that size is not under the floor.** -/
+theorem sellable_ok (c : Curve) (t : Nat) (net q : Int) : ¬ underFloor c t net (-(sellable c t net q)) := by
+  unfold sellable
+  split
+  · assumption
+  · split
+    · assumption
+    · exact fun hu => absurd hu.1 (by omega)
+
+/-- A sale that is not under the floor is let through whole. -/
+theorem sellable_of_not_under {c : Curve} {t : Nat} {net q : Int} (h : ¬ underFloor c t net (-q)) :
+    sellable c t net q = q := by
+  simp [sellable, h]
+
+/-- `sellable` is between nothing and the whole position. -/
+theorem sellable_bounds (c : Curve) (t : Nat) (net : Int) {q : Int} (hq : 0 ≤ q) :
+    0 ≤ sellable c t net q ∧ sellable c t net q ≤ q := by
+  have hs : 0 ≤ sellTo c t net q ∧ sellTo c t net q ≤ q := by
+    unfold sellTo; simp only; omega
+  unfold sellable
+  split
+  · omega
+  · split <;> omega
+
+
 end Soon.Rumor

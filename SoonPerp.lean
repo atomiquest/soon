@@ -12,8 +12,10 @@ The process has no clock and no storage. Every command that depends on time carr
 same commands always give the same state: to restore a game, replay its accepted commands.
 
 Before a command acts on a market it brings that market up to `now` (`syncG`: the mark follows the price, the
-market fades if the price is at or below 0.5). `tick` does that for every market, liquidates longs under
-maintenance margin and settles the markets that have faded.
+market fades if the price is at or below 0.5). `tick` and `rule_real` are the engine's own
+(`Soon/Tick.lean`): a tick brings every market to `now`, liquidates longs under maintenance margin (selling
+only what the floor under the shorts lets through), looks at the price again, and settles the markets that
+have faded; a ruling does the same to its market before anything is paid at 100.
 
 What is proven is the functions this file calls. This file itself (parsing, printing, the loops) is tested by
 `tests/perp/`, not proven. Every reply to a state-changing command reports `conserved`, computed from the
@@ -55,7 +57,7 @@ def tableJson (k : Nat) (t : Table) (now : Nat) : Json :=
     ("status", toJson (statusName t.market.status)), ("settled", toJson t.settled),
     ("price", toJson (priceNow t now)), ("mark", toJson o),
     ("opening", toJson c.opening), ("slope", toJson c.slope), ("half", toJson c.half),
-    ("bleed", toJson (Rumor.bleed c.half (now - t.market.openedAt))), ("net", toJson (net t)),
+    ("bleed", toJson (Rumor.bleed c.half (now - t.market.openedAt))), ("net", toJson (net t)), ("floored", toJson t.floored),
     ("vault", toJson t.engine.vault), ("loss_accum", toJson t.engine.lossAccum),
     ("drift", toJson (drift t.engine o)),
     ("house", (t.engine.accounts[0]?.map (accountJson · o)).getD Json.null), ("seats", Json.arr seats.toArray)]
@@ -73,6 +75,16 @@ def ok (g : Game) (extra : List (String × Json)) : Json :=
 
 def refused (why : String) : Json := Json.mkObj [("ok", toJson false), ("error", toJson why)]
 
+/-- The reason given when the floor under the shorts refuses a trade. -/
+def floorReason : String := "Too many shorts already: the index cannot be pushed lower."
+
+/-- Is a trade of `size` at table `k` one the floor refuses (`Rumor.underFloor`) on a live table? Only this
+question is asked here; the refusal itself is `tradeG`'s. -/
+def underFloorNow (g : Game) (now k : Nat) (size : Int) : Bool :=
+  match g.tables[k]? with
+  | none => false
+  | some t => decide (Live t ∧ Rumor.underFloor t.market.curve (now - t.market.openedAt) (net t) size)
+
 def seatJson (g : Game) (p k : Nat) : Json :=
   match g.tables[k]? with
   | none => Json.null
@@ -84,25 +96,9 @@ def seatJson (g : Game) (p k : Nat) : Json :=
 /-- Bring table `k` up to `now` if it is not settled; otherwise leave the game as it is. -/
 def synced (g : Game) (now k : Nat) : Game := (syncG g now k).getD g
 
-/-- Liquidate every long seat of table `k` that is under maintenance margin. Returns the players liquidated. -/
-def sweep (g : Game) (now k : Nat) : Game × List Nat :=
-  match g.tables[k]? with
-  | none => (g, [])
-  | some t =>
-    (List.range t.seats.length).foldl (fun (g, done) j =>
-      match liquidateG g now k (j + 1) with
-      | some g' => (g', done ++ [t.seats[j]?.getD 0])
-      | none => (g, done)) (g, [])
-
-/-- One market's part of a tick: sync, liquidate, and settle if it has faded. -/
-def tickOne (g : Game) (now k : Nat) : Game × Json :=
-  let g1 := synced g now k
-  let (g2, liq) := sweep g1 now k
-  let (g3, faded) := match fadeG g2 k with
-    | some g' => (g', true)
-    | none => (g2, false)
-  (g3, Json.mkObj [("market", toJson k), ("liquidated", toJson liq), ("faded", toJson faded),
-    ("mark", toJson ((g2.tables[k]?.map (·.market.mark)).getD 0))])
+/-- The players who hold the given engine accounts at table `k` (account `i` is seat `i - 1`). -/
+def playersOf (g : Game) (k : Nat) (accounts : List Nat) : List Nat :=
+  accounts.map (fun i => (g.tables[k]?.bind (·.seats[i - 1]?)).getD 0)
 
 /-- Apply one command. Returns the new state and the reply. -/
 def step (g : Game) (j : Json) : Except String (Game × Json) := do
@@ -124,13 +120,6 @@ def step (g : Game) (j : Json) : Except String (Game × Json) := do
     if c.half = 0 ∨ c.opening = 0 ∨ Rumor.maxLevel < c.opening then return (g, refused "bad curve") else
     return step1 (openTable g now c (← nat j "spotter"))
       (fun g' => [("market", toJson g.tables.length), ("price", toJson (priceOf g' g.tables.length now))])
-  | "tick" =>
-    let now ← nat j "now"
-    let (g', rows) := (List.range g.tables.length).foldl (fun (g, rows) k =>
-      match g.tables[k]? with
-      | some t => if t.settled then (g, rows) else let (g', r) := tickOne g now k; (g', rows ++ [r])
-      | none => (g, rows)) (g, [])
-    return (g', ok g' [("markets", Json.arr rows.toArray), ("wallets", toJson g'.wallets)])
   | "quote" =>
     let now ← nat j "now"; let k ← nat j "market"; let size ← int j "size"
     match (synced g now k).tables[k]? with
@@ -150,7 +139,8 @@ def step (g : Game) (j : Json) : Except String (Game × Json) := do
       return (g, Json.mkObj ([("ok", toJson true), ("cost", toJson cost), ("fee", toJson (Rumor.fee cost)),
         ("paid", toJson (cost + Rumor.fee cost)), ("price_before", toJson (priceNow t now)),
         ("price_after", toJson (Rumor.priceAt t.market now (n + size))),
-        ("allowed", toJson (decide (Rumor.allowed t.market.curve (n + size)))), ("mark", toJson t.market.mark)]
+        ("allowed", toJson (decide (Rumor.allowed t.market.curve (n + size)))),
+        ("under_floor", toJson (underFloorNow (synced g now k) now k size)), ("mark", toJson t.market.mark)]
         ++ accepted))
   | "fund" =>
     let now ← nat j "now"; let p ← nat j "player"; let k ← nat j "market"
@@ -169,12 +159,11 @@ def step (g : Game) (j : Json) : Except String (Game × Json) := do
     let g1 := synced g now k
     let paid := (g1.tables[k]?.map (fun t =>
       Rumor.pay t.market.curve (now - t.market.openedAt) (net t) size)).getD 0
-    return step1 (tradeG g1 now p k size)
+    let r := tradeG g1 now p k size
+    if r.isNone ∧ underFloorNow g1 now k size then return (g, refused floorReason) else
+    return step1 r
       (fun g' => [("paid", toJson paid), ("price", toJson (priceOf g' k now)), ("mark", toJson (markOf g' k)),
         ("seat", seatJson g' p k)])
-  | "rule_real" =>
-    let now ← nat j "now"; let k ← nat j "market"
-    return step1 (ruleG (synced g now k) k) (fun g' => [("settled_at", toJson Rumor.top), ("wallets", toJson g'.wallets)])
   | "void_market" =>
     let now ← nat j "now"; let k ← nat j "market"
     let g1 := synced g now k
@@ -206,24 +195,10 @@ def okC (c : Court) (extra : List (String × Json)) : Json :=
 
 def hasClaim (c : Court) (k : Nat) : Bool := (c.claims[k]?.bind id).isSome
 
-/-- One market's part of a tick: sync, liquidate; then an unchallenged claim whose window has passed stands;
-otherwise settle the market if it has faded, returning the bonds of any claim still open on it. -/
-def tickCourt (c : Court) (now k : Nat) : Court × Json :=
-  let g1 := synced c.game now k
-  let (g2, liq) := sweep g1 now k
-  let c2 : Court := { c with game := g2 }
-  let mark := (g2.tables[k]?.map (·.market.mark)).getD 0
-  let row (c' : Court) (faded upheld : Bool) : Court × Json :=
-    (c', Json.mkObj [("market", toJson k), ("liquidated", toJson liq), ("faded", toJson faded),
-      ("upheld", toJson upheld), ("mark", toJson mark)])
-  match Court.expire c2 now k with
-  | some c3 => row c3 false true
-  | none =>
-    match fadeG g2 k with
-    | none => row c2 false false
-    | some g3 =>
-      let c3 : Court := { c2 with game := g3 }
-      row ((Court.refund c3 k).getD c3) true false
+/-- One market's row in the reply to `tick`, from what `Soon.Tick.tickMarket` reports. -/
+def rowJson (g : Game) (r : Soon.Tick.Row) : Json :=
+  Json.mkObj [("market", toJson r.market), ("liquidated", toJson (playersOf g r.market r.liquidated)),
+    ("faded", toJson r.faded), ("upheld", toJson r.upheld), ("mark", toJson r.mark)]
 
 /-- Apply one command to the court. Commands the court does not know go to the game. -/
 def stepCourt (c : Court) (j : Json) : Except String (Court × Json) := do
@@ -253,11 +228,15 @@ def stepCourt (c : Court) (j : Json) : Except String (Court × Json) := do
     let now ← nat j "now"; let k ← nat j "market"
     return done (Court.reject (at_ now k) k) (fun c' => [("wallets", toJson c'.game.wallets)])
   | "rule_real" =>
-    -- The moderator rules a post real. If a claim is open on it, that claim stands.
+    -- The moderator rules a post real (`Soon.Tick.ruleAt`): the market is brought to `now` first, so longs
+    -- under maintenance margin are liquidated before anything is paid at 100. If a claim is open on it, that
+    -- claim stands. A market that fades on the way is refused, like any market that has ended.
     let now ← nat j "now"; let k ← nat j "market"
-    let c1 := at_ now k
-    let r := if hasClaim c1 k then Court.uphold c1 k else Court.lift c1 (ruleG · k)
-    return done r (fun c' => [("settled_at", toJson Rumor.top), ("wallets", toJson c'.game.wallets)])
+    match Soon.Tick.ruleAt c now k with
+    | none => return (c, refused "refused")
+    | some (c', liquidated) =>
+      return (c', okC c' [("settled_at", toJson Rumor.top),
+        ("liquidated", toJson (playersOf c'.game k liquidated)), ("wallets", toJson c'.game.wallets)])
   | "void_market" =>
     -- An admin removes a market. Bonds of a claim still open on it go back.
     let now ← nat j "now"; let k ← nat j "market"
@@ -266,12 +245,11 @@ def stepCourt (c : Court) (j : Json) : Except String (Court × Json) := do
     let r := (Court.lift c1 (voidTable · k)).map (fun c2 => (Court.refund c2 k).getD c2)
     return done r (fun c' => [("settled_at", toJson mark), ("wallets", toJson c'.game.wallets)])
   | "tick" =>
+    -- The tick is the engine's (`Soon.Tick.tickAll`): each unsettled market is synced, its longs under
+    -- maintenance margin are liquidated, and only then is it decided whether the market has faded.
     let now ← nat j "now"
-    let (c', rows) := (List.range c.game.tables.length).foldl (fun (c, rows) k =>
-      match c.game.tables[k]? with
-      | some t => if t.settled then (c, rows) else let (c', r) := tickCourt c now k; (c', rows ++ [r])
-      | none => (c, rows)) (c, [])
-    return (c', okC c' [("markets", Json.arr rows.toArray), ("wallets", toJson c'.game.wallets)])
+    let (c', rows) := Soon.Tick.tickAll c now
+    return (c', okC c' [("markets", Json.arr (rows.map (rowJson c'.game)).toArray), ("wallets", toJson c'.game.wallets)])
   | "season_reset" =>
     return done (Court.seasonReset c) (fun c' => [("wallets", toJson c'.game.wallets)])
   | "state" =>

@@ -21,7 +21,14 @@ every account, paying out).
   and the price. When its equity at the mark falls under a sixth it is liquidated: its
   position is sold back to the house along the line, like any sale.
 - **A short** must be `Rumor.covered`: worth at least zero even if the index goes to 100.
-- A trade that only reduces a position is always allowed.
+- A trade that only reduces a position is always allowed by the margin rule.
+- **The floor under the shorts**: a sale that would leave the players net short with the price under 2.0
+  (`Rumor.underFloor`) is refused, whoever makes it. A purchase, and a sale that leaves the players flat or
+  net long, never is.
+- **A liquidation at the floor** (`liquidateFloorG`): the long's whole position goes to the house, but only
+  the part the floor lets through is sold along the line and paid for (`Rumor.sellable`). The rest is taken
+  over for nothing, and the table counts those units (`floored`) so that the position the price is read from
+  does not fall. A liquidation can then not take the price under the floor either.
 - When a post is **ruled real**, everything settles at 100. When a market has **faded**, everything settles
   at its mark. Either way every player is paid what their account is worth, back into the wallet.
 - The house is the mint, as before.
@@ -47,6 +54,9 @@ structure Table where
   engine : Engine
   seats : List Nat
   settled : Bool
+  /-- Units the house took over from liquidated longs at the floor without selling them along the line. The
+  house holds them, but the price is read as if the players still did: see `net`. -/
+  floored : Int := 0
 deriving Repr
 
 structure Game where
@@ -67,8 +77,10 @@ def empty : Game := ⟨[], [], 0, 0⟩
 /-- The engine account a player holds at a table, if any. -/
 def seatOf (t : Table) (p : Nat) : Option Nat := (t.seats.findIdx? (· == p)).map (· + 1)
 
-/-- What the players hold in total at a table: the opposite of the house. -/
-def net (t : Table) : Int := playersNet t.engine 0
+/-- The net position the price is read from: what the players hold in total (the opposite of the house), plus
+the units the house took over at the floor (`floored`), which the line goes on counting. With nothing taken
+over it is what the players hold. -/
+def net (t : Table) : Int := playersNet t.engine 0 + t.floored
 
 /-- The price at a table right now. -/
 def priceNow (t : Table) (now : Nat) : Nat := Rumor.priceAt t.market now (net t)
@@ -113,7 +125,7 @@ def openTable (g : Game) (now : Nat) (c : Rumor.Curve) (spotter : Nat) : Option 
   | none => none
   | some w => some { g with
       wallets := g.wallets.set spotter (w + spotterBonus)
-      tables := g.tables ++ [⟨Rumor.openMarket c now, freshEngine, [], false⟩]
+      tables := g.tables ++ [⟨Rumor.openMarket c now, freshEngine, [], false, 0⟩]
       minted := g.minted + spotterBonus + lpSeed }
 
 /-- Bring a table's market up to `now`: the mark follows the price, and the market fades if the price is at
@@ -203,7 +215,8 @@ def tradeCost (e : Engine) (u lp : Nat) (size paid : Int) (o : Nat) : Option Eng
     else none
   | _, _ => none
 
-/-- A player trades against the house at a live table. The players' net position must stay on the line. The
+/-- A player trades against the house at a live table. The players' net position must stay on the line, and
+a sale may not leave the players net short with the price under `Rumor.shortFloor` (`Rumor.underFloor`). The
 seat must meet the margin rule afterwards, at the lower of the mark and the new price, unless the trade only
 reduces its position. -/
 def tradeG (g : Game) (now p k : Nat) (size : Int) : Option Game :=
@@ -217,7 +230,8 @@ def tradeG (g : Game) (now p k : Nat) (size : Int) : Option Game :=
       | none => none
       | some a0 =>
         let n := net t
-        if Live t ∧ Rumor.allowed t.market.curve (n + size) then
+        if Live t ∧ Rumor.allowed t.market.curve (n + size)
+            ∧ ¬ Rumor.underFloor t.market.curve (now - t.market.openedAt) n size then
           match tradeCost t.engine i 0 size (Rumor.pay t.market.curve (now - t.market.openedAt) n size)
               t.market.mark with
           | none => none
@@ -252,6 +266,40 @@ def liquidateG (g : Game) (now k i : Nat) : Option Game :=
         ((tradeCost t.engine i 0 (-a.pos)
             (Rumor.pay t.market.curve (now - t.market.openedAt) (net t) (-a.pos)) o).bind (closeAt · i o)).map
           (fun e => { g with tables := g.tables.set k { t with engine := e } })
+      else none
+
+/-- **Liquidation with the floor**: what the game does to a long seat under maintenance margin. As in
+`liquidateG`, the seat's whole position goes to the house at the mark and the seat is then closed. The
+difference is what the seat is paid: `Rumor.pay` for selling only `Rumor.sellable` units along the line, the
+part of the position a sale could move before the floor stops it. The rest is taken over by the house **for
+nothing**, and counted in `floored`, so the net position the price is read from falls by the part sold and no
+further. When the whole sale is not under the floor this is `liquidateG` exactly (`liquidateFloorG_plain`).
+
+Why nothing, and not the floor price or the line's price for those units: any payment for units that leave
+without moving the price can be collected again and again. One account buys just above the floor, another
+sells the price back down to it, the first is liquidated and paid, and the price has not moved: the round can
+be repeated, each time leaving one more short opened at about the floor for the house to pay as the index
+bleeds. Paid nothing, a round costs the two accounts the fees and gains them nothing. So it is the liquidated
+long that pays: it loses what the units under the floor would have fetched on the line, which is under
+`shortFloor` a unit. The house pays nothing for them (`liquidateFloorG_equity`). -/
+def liquidateFloorG (g : Game) (now k i : Nat) : Option Game :=
+  match g.tables[k]? with
+  | none => none
+  | some t =>
+    match t.engine.accounts[i]? with
+    | none => none
+    | some a =>
+      let o := t.market.mark
+      if Live t ∧ i ≠ 0 ∧ 0 < a.pos ∧
+          longOk o maintBps (exitGap t.market.curve (now - t.market.openedAt) a.pos) (settle o a) = false then
+        ((tradeCost t.engine i 0 (-a.pos)
+            (Rumor.pay t.market.curve (now - t.market.openedAt) (net t)
+              (-(Rumor.sellable t.market.curve (now - t.market.openedAt) (net t) a.pos))) o).bind
+          (closeAt · i o)).map
+          (fun e => { g with tables := g.tables.set k { t with
+            engine := e
+            floored := t.floored
+              + (a.pos - Rumor.sellable t.market.curve (now - t.market.openedAt) (net t) a.pos) } })
       else none
 
 /-- Settle a table at index `o`: close every position there, pay every player what their account is worth,
@@ -489,6 +537,18 @@ theorem tradeG_conserved {g g' : Game} {now p k : Nat} {size : Int} (h : tradeG 
 theorem liquidateG_conserved {g g' : Game} {now k i : Nat} (h : liquidateG g now k i = some g')
     (hc : Conserved g) : Conserved g' := by
   unfold liquidateG at h; split at h
+  · cases h
+  · rename_i t ht; split at h
+    · cases h
+    · simp only at h; split at h
+      · obtain ⟨e, hd, rfl⟩ := Option.map_eq_some_iff.mp h
+        obtain ⟨e1, h1, h2⟩ := Option.bind_eq_some_iff.mp hd
+        exact set_same_vault ht (by rw [closeAt_vault h2, tradeCost_vault h1]) hc
+      · cases h
+
+theorem liquidateFloorG_conserved {g g' : Game} {now k i : Nat} (h : liquidateFloorG g now k i = some g')
+    (hc : Conserved g) : Conserved g' := by
+  unfold liquidateFloorG at h; split at h
   · cases h
   · rename_i t ht; split at h
     · cases h

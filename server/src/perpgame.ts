@@ -690,7 +690,7 @@ export class PerpGame {
         if (!meta || meta.outcome !== "live") return refuse("That market is not live.");
         const now = this.at(event.now);
         const reply = await this.engine.send({ cmd: "trade", now, player: event.player, market: event.market, size: event.size });
-        if (!reply.ok) return refuse("The engine refused that trade: the margin is short, or the index cannot go that far.");
+        if (!reply.ok) return refuse(reply.error && reply.error !== "refused" ? String(reply.error) : "The engine refused that trade: the margin is short, or the index cannot go that far.");
         this.note(meta, now, reply.price);
         // What changed hands, as the engine reported it: paid by a buyer, received by a seller. The page only shows it.
         this.did(now, event.player, meta.ticker, event.size > 0 ? "bought" : "sold", String(reply.paid ?? "").replace(/^-/, ""));

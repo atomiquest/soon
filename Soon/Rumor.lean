@@ -18,6 +18,8 @@ the post hints at turns out real. There is no outside price.
 - **The mark** follows the price but moves at most one point a minute. Liquidations use the mark.
 - **Status.** A market is live until it is ruled real (everything settles at 100) or fades (the price falls
   to 0.5 or below, and everything settles at the mark).
+- **The floor under the shorts.** A sale that leaves the players net short with the price under 2.0 is
+  refused, so selling alone cannot take a market to 0.5: only the bleed can.
 
 Index points, position sizes and play USDC all have six decimals, like the engine's prices. Times are in
 seconds. One whole unit at an index of one point is worth one USDC.
@@ -38,6 +40,10 @@ def fadedAt : Nat := unit / 2
 
 /-- No trade may push the level of the line above this: 99.0. The price can then never reach `top` by trading. -/
 def maxLevel : Nat := 99 * unit
+
+/-- No sale may leave the players net short with the price under this: 2.0. It is above `fadedAt`, so a
+market cannot be sold down to where it fades (`Soon.RumorGame.selling_cannot_fade`). -/
+def shortFloor : Nat := 2 * unit
 
 /-! ## The bleed -/
 
@@ -69,6 +75,35 @@ instance (c : Curve) (net : Int) : Decidable (allowed c net) := by unfold allowe
 /-- The price `t` seconds after opening, with the players net long `net`. -/
 def price (c : Curve) (t : Nat) (net : Int) : Nat :=
   ((bleed c.half t : Int) * levelE c net).toNat / (unit * unit)
+
+/-- **The floor under the shorts.** A trade of `size` from net position `net` at time `t` is under the floor
+when it sells, leaves the players net short, and leaves the price under `shortFloor`. The game refuses such a
+trade. A purchase never is, and neither is a sale that leaves the players flat or net long: at net zero the
+price is the bled opening level, which no trade moves. -/
+def underFloor (c : Curve) (t : Nat) (net size : Int) : Prop :=
+  size < 0 ∧ net + size < 0 ∧ price c t (net + size) < shortFloor
+
+instance (c : Curve) (t : Nat) (net size : Int) : Decidable (underFloor c t net size) := by
+  unfold underFloor; exact inferInstance
+
+/-- How far a sale of `q` units can go before the floor stops it: the lowest the players' net position may be
+taken is zero when the price at net zero is already under `shortFloor`, and otherwise the net position at
+which the price is exactly at `shortFloor` (the level `shortFloor / bleed`, found by one division). Between 0
+and `q`. Only used when the whole sale is under the floor. -/
+def sellTo (c : Curve) (t : Nat) (net q : Int) : Int :=
+  let b : Int := bleed c.half t
+  let room := if price c t 0 < shortFloor then net
+    else net + (b * levelE c 0 - (shortFloor : Int) * unit * unit) / (b * c.slope)
+  max 0 (min q room)
+
+/-- **How much of a sale of `q` units the floor lets through.** All of it when the whole sale is not under the
+floor. Otherwise the part that can be sold before the floor stops it (`sellTo`), and that part is checked
+against `underFloor` itself: if the check failed it would be zero. So whatever this returns, a sale of that
+size is not under the floor (`sellable_ok`). A liquidation sells this much along the line. -/
+def sellable (c : Curve) (t : Nat) (net q : Int) : Int :=
+  if ¬ underFloor c t net (-q) then q
+  else if ¬ underFloor c t net (-(sellTo c t net q)) then sellTo c t net q
+  else 0
 
 /-- Twice the area under the line from `net` to `net + size`, times `unit`. Exact, and it adds up:
 `area2 c n a + area2 c (n + a) b = area2 c n (a + b)`. Negative for a sale. -/
@@ -176,6 +211,31 @@ example : cost example15 0 0 1000000 = 15004000 ∧ fee 15004000 = 75020
 /-- 720 units of net long take the price from 15 to 20.76; a day later the same position prices at 10.38. -/
 example : price example15 0 0 = 15000000 ∧ price example15 0 720000000 = 20760000
     ∧ price example15 86400 720000000 = 10380000 := by decide +kernel
+
+/-- The floor on the example curve at its opening: 1,625 units of net short take the price from 15 to exactly
+2.0, and that sale is accepted; one more unit short is refused; so is one short of 1,626 units from flat. A
+long that sells into a net long or flat book is never refused, and neither is a purchase. A day later the
+bled level is 7.5 and the floor is reached at 1,375 units of net short. -/
+example : price example15 0 (-1625000000) = 2000000 ∧ ¬ underFloor example15 0 0 (-1625000000)
+    ∧ underFloor example15 0 (-1625000000) (-1000000) ∧ underFloor example15 0 0 (-1626000000)
+    ∧ ¬ underFloor example15 0 100000000 (-100000000) ∧ ¬ underFloor example15 0 (-1625000000) 1000000
+    ∧ price example15 86400 (-1375000000) = 2000000 ∧ underFloor example15 86400 (-1375000000) (-1000000) := by
+  decide +kernel
+
+/-- What the floor lets a liquidation sell, on the example curve. At its opening the floor is at a net
+position of −1,625 units. With the players already there, nothing of a 250-unit long can be sold. From −1,000
+a 1,000-unit long sells 625 units, and one millionth of a unit more would be under the floor. A long whose
+sale leaves the players net long sells all of it. From +100 a 2,000-unit long sells 1,725. Three days later
+the price at net zero is 1.875, under the floor: a long sells down to a flat book and no further. -/
+example : sellable example15 0 (-1625000000) 250000000 = 0
+    ∧ sellable example15 0 (-1000000000) 1000000000 = 625000000
+    ∧ underFloor example15 0 (-1000000000) (-625000001)
+    ∧ sellable example15 0 250000000 250000000 = 250000000
+    ∧ sellable example15 0 100000000 2000000000 = 1725000000
+    ∧ price example15 259200 0 = 1875000
+    ∧ sellable example15 259200 100000000 300000000 = 100000000
+    ∧ sellable example15 259200 (-5) 300 = 0 := by
+  decide +kernel
 
 /-- The mark moves at most one point a minute toward the price, and stops there. -/
 example : follow 15000000 20760000 (markRate * 120) = 16999920 ∧ follow 15000000 15500000 (markRate * 120) = 15500000

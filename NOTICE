@@ -4,6 +4,8 @@ Soon/Engine.lean is a Lean port of parts of Percolator by Anatoly Yakovenko
 (https://github.com/aeyakovenko/percolator), licensed under the Apache License 2.0.
 Soon/EngineFixed.lean takes its field widths and its bounds (MAX_ORACLE_PRICE, MAX_POSITION_ABS_Q,
 MAX_VAULT_TVL, MAX_MARGIN_BPS) from the same project, as of its commit afdadec (2026-11-25).
+EngineProgram.lean takes its shape from the same project (a fixed slab of accounts, the two kinds of account, the
+empty new account), as of its commit 1dc4466 (2026-05-10), the last shape with a slab.
 
 Program.lean, lakefile.toml and tests/ began from the program template of lean-solana-kit by Lean Client
 (https://github.com/Lean-Client/lean-solana-kit), licensed under the Apache License 2.0, and build against it

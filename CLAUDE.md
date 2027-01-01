@@ -38,7 +38,10 @@ Status: v0 research code. Not audited. Never describe it as safe for real funds.
 - `Program.lean`: the on-chain program, compiled to sBPF by lean-svm through lean-solana-kit
   (https://github.com/Lean-Client/lean-solana-kit, pinned in `lakefile.toml`). Today it is the SOON index market and its status
   (`open`, `rule`, `fade`), with no trading.
-- `tests/`: LiteSVM tests (Rust) that run the compiled `build/soon.so`.
+- `EngineProgram.lean`: a second on-chain program, the engine's state for one market and adding accounts to it
+  (issue #3, first part), with proofs that its bytes read as the engine of `Soon/EngineLimbs.lean`. Separate from
+  `Program.lean` because of the prover's limits below. Tested by `scripts/engine-test.sh`, which `lsk test` does not run.
+- `tests/`: LiteSVM tests (Rust) that run the compiled `build/soon.so` and, in `src/bin/`, the other programs.
 - `Repro/`: minimal programs that show three lean-svm problems (`docs/lean-svm-bugs.md`,
   `scripts/lean-svm-bugs.sh`). Not a default target, never deployed.
 
@@ -50,6 +53,7 @@ Needs Lean 4.36.0 (elan reads `lean-toolchain`), Rust 1.97.1+, Node 18+, and a c
     lake build      # checks every proof; must pass with no `sorry`
     scripts/perp-test.sh     # the scripted SOON index game through the soon-perp binary
     scripts/limbs-test.sh    # the limb arithmetic, compiled by lean-svm, against Rust's u128
+    scripts/engine-test.sh   # the engine program (EngineProgram.lean) in LiteSVM
     lsk build       # build/soon.so
     lsk test        # LiteSVM tests
     lsk prove       # axioms of Program.lean's theorems, then the bytecode-matches-source proof

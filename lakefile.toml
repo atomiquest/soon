@@ -1,6 +1,6 @@
 name = "soon"
 version = "0.1.0"
-defaultTargets = ["Program", "Soon", "soon-perp", "LimbsProgram"]
+defaultTargets = ["Program", "Soon", "soon-perp", "LimbsProgram", "EngineProgram"]
 
 # lean-solana-kit: Kit (proven building blocks; it brings lean-svm, the compiler from Lean to sBPF), and the sBPF
 # semantics and automatic bytecode prover that `lsk prove` uses (nothing is built from them unless imported)
@@ -32,6 +32,11 @@ root = "SoonPerp"
 # A tiny on-chain program that runs the limb arithmetic of Soon/Limbs.lean, to show lean-svm compiles it
 [[lean_lib]]
 name = "LimbsProgram"
+
+# The engine on chain: its state account and adding accounts (issue #3). A program of its own, built by
+# scripts/engine-test.sh
+[[lean_lib]]
+name = "EngineProgram"
 
 # Minimal reproductions of three lean-svm problems (docs/lean-svm-bugs.md, scripts/lean-svm-bugs.sh).
 # Not a default target and never deployed.

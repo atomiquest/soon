@@ -33,7 +33,7 @@ root = "SoonPerp"
 [[lean_lib]]
 name = "LimbsProgram"
 
-# The engine on chain: its state account and adding accounts (issue #3). A program of its own, built by
+# The engine on chain: its account and one per trader (issue #3). A program of its own, built by
 # scripts/engine-test.sh
 [[lean_lib]]
 name = "EngineProgram"

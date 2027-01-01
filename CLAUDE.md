@@ -38,9 +38,10 @@ Status: v0 research code. Not audited. Never describe it as safe for real funds.
 - `Program.lean`: the on-chain program, compiled to sBPF by lean-svm through lean-solana-kit
   (https://github.com/Lean-Client/lean-solana-kit, pinned in `lakefile.toml`). Today it is the SOON index market and its status
   (`open`, `rule`, `fade`), with no trading.
-- `EngineProgram.lean`: a second on-chain program, the engine's state for one market and adding accounts to it
-  (issue #3, first part), with proofs that its bytes read as the engine of `Soon/EngineLimbs.lean`. Separate from
-  `Program.lean` because of the prover's limits below. Tested by `scripts/engine-test.sh`, which `lsk test` does not run.
+- `EngineProgram.lean`: a second on-chain program, the engine's account for one market and one account per trader
+  (issue #3, first part; the owner chose this over a fixed slab), with proofs that their bytes read as the engine
+  of `Soon/EngineLimbs.lean`. Separate from `Program.lean` because of the prover's limits below. Tested by
+  `scripts/engine-test.sh`, which `lsk test` does not run.
 - `tests/`: LiteSVM tests (Rust) that run the compiled `build/soon.so` and, in `src/bin/`, the other programs.
 - `Repro/`: minimal programs that show three lean-svm problems (`docs/lean-svm-bugs.md`,
   `scripts/lean-svm-bugs.sh`). Not a default target, never deployed.

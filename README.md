@@ -61,7 +61,7 @@ The **heat game** that came before (a market's price was how loud X was about a 
 | `Soon/Limbs.lean`, `Soon/LimbsMargin.lean` | 128-bit arithmetic on two 64-bit words, the form lean-svm can compile. So far: unsigned add and subtract with overflow reported, compare, min; signed (two's complement) add, subtract, negate, sign test, compare, absolute value; multiply, divide by 1,000,000 and the mark PnL; the margin comparison; the equity sum. | 74 theorems, checked by Lean; and `LimbsProgram.lean`, a test program that runs them, compared with Rust's `u128` and `i128` in LiteSVM on 10,226 cases per operation (`scripts/limbs-test.sh`) |
 | `Soon/Table.lean` | What the SOON index game does to one market's engine besides trading: a fresh engine with the house LP, a new account, closing one position or all of them at a price, turning a flat account's profit into capital, the house taking over a position, and paying closed accounts into wallets. Moved here unchanged from the heat game's `Soon/Lite.lean` and `Soon/Game.lean`, which are deleted. | 17 theorems, checked by Lean |
 | `Program.lean` | The on-chain market, compiled to Solana bytecode with [lean-solana-kit](https://github.com/Lean-Client/lean-solana-kit). One 80-byte account per post: the authority, the opening level, the slope, the half-life, the open time, the mark and a status word (0 uninitialized, 1 live, 2 real, 3 faded). Three instructions: `open`, `rule` (the authority rules it real) and `fade` (anyone, once the price computed from the stored fields and the cluster's clock is at or below 0.5). No trading on chain. | 13 theorems: the 64-bit arithmetic is `Rumor.bleed`, `Rumor.price` and `Rumor.follow` (`touch_on_chain`), and what each instruction requires and stores (`open_ok`, `rule_ok`, `fade_ok`); 102 LiteSVM checks, among them 3,034 markets compared with the rules; the build is tested, **not** proven to match its source (`lsk prove` prints `bytecode: NOT PROVEN`) |
-| `EngineProgram.lean` | The engine's state on chain, a second program (issue #3, first part): one 6272-byte account per market, holding the totals of `Soon/EngineLimbs.lean`'s engine and 64 slots for accounts, and the instructions that create it (`init`, by the market's authority) and add a user or an LP. No deposits, trades or tokens yet: every balance it writes is zero. | Theorems: `init_ok` (the bytes read as an empty engine), `add_ok` (they read as the same engine with one empty account added, every other slot and total as it was), `add_model` and `add_inv` (that is `Table.addAccount`, and the books stay balanced). `scripts/engine-test.sh`: 69 LiteSVM checks, next to the real market program |
+| `EngineProgram.lean` | The engine's state on chain, a second program (issue #3, first part): one 128-byte account per market with the totals of `Soon/EngineLimbs.lean`'s engine, and one 128-byte account per trader that names its engine and its owner, as in today's Percolator. Instructions: `init` (by the market's authority), add a user, add an LP. No deposits, trades or tokens yet: every balance it writes is zero. | Theorems: `init_ok` and `add_ok` (what each requires and stores, and that no other word of memory changes), `add_other` (every other trader's account is as it was), `add_engine`, `add_model` and `add_inv` (whatever the other traders hold, it is the same engine with one empty account added, `Table.addAccount`, and the books stay balanced). `scripts/engine-test.sh`: 100 LiteSVM checks, next to the real market program |
 
 ### What the engine proofs say
 
@@ -225,19 +225,22 @@ says nothing about this program.
 - The bounded engine can refuse where the unbounded one would not (overflow, a price or position past
   Percolator's bounds). The proofs go one way only: nothing shows it accepts every step that fits.
 - The market program is only the market and its status: no trading, no positions, no tokens. Of the engine, only
-  its state account and adding accounts to it are on chain (`EngineProgram.lean`); deposits, withdrawals,
+  its account, the traders' accounts and the instructions that create them are on chain (`EngineProgram.lean`); deposits, withdrawals,
   trades, liquidations and token transfers are not. With no trading the players' net position is zero, so the
   on-chain price is the bleed times the opening level; the stored slope is not read.
 - Nothing proves that `build/soon.so` does what `Program.lean` says (see the section above). When `lsk prove`
   does pass, it proves the build against the kit's Lean semantics of sBPF, which are tested against Agave and
   not proven equal to it, and it says nothing about compute limits or memory faults.
 - `EngineProgram.lean`: the theorems are about the Lean source; its build is tested, not proven (`lsk prove` is
-  run for `Program.lean` only). They assume the loader does not place the account at the very end of memory, and
-  they say nothing about the bytes past the used slots or about any other memory. Anyone who signs can
-  add accounts for free, so one person can fill the 64 slots; deposits have to close that. Nothing stops a market
-  from having more than one engine, or an engine from being made for a market of some other program: the engine
-  stores which program owned the market, and a reader must check it. "Live" is the market's stored status: a market
-  whose price has fallen to 0.5 takes new accounts until someone calls `fade`.
+  run for `Program.lean` only). They assume that the loader places accounts without overlap and not at the very end
+  of memory. They speak of one instruction at a time: nothing proves that the traders' accounts that exist are
+  exactly as many as the engine has counted, or that their balances add up to its totals over a whole history.
+  The accounts must exist already (allocated, owned by the program, 128 zero bytes), and whoever signs first
+  becomes a trader's account's owner: allocate and add in one transaction. An account cannot be closed yet, so its
+  rent cannot be taken back. Nothing stops a market from having more than one engine, or an engine from being
+  made for a market of some other program: the engine stores which program owned the market, and a reader must
+  check it. "Live" is the market's stored status: a market whose price has fallen to 0.5 takes new accounts
+  until someone calls `fade`.
 - `open` takes an account that already exists (allocated, owned by the program, 80 zero bytes) and whoever
   signs first becomes its authority; the program does not create the account itself, and the tests allocate
   it directly. Allocate and `open` in one transaction. `open` checks only the status word for zero, not all 80
@@ -275,7 +278,7 @@ Needs Lean 4.36.0 (elan), Rust for tests, and a clone of lean-solana-kit for `ls
     (cd server && npm test)  # the game server end to end against the binary (Node 22.18+)
     (cd server && npm run fuzz)  # random players through the real binary, every check after every step; --seed, --steps, --runs
     (cd server && npm run bots)  # what a no-skill strategy earns; if it multiplies its money, the rules are broken
-    scripts/engine-test.sh   # compiles EngineProgram.lean and runs its 69 checks in LiteSVM
+    scripts/engine-test.sh   # compiles EngineProgram.lean and runs its 100 checks in LiteSVM
     lsk build           # build/soon.so
     lsk test            # the 102 LiteSVM checks (needs rustc 1.97.1+; with 1.97.0 add --ignore-rust-version to cargo)
 
